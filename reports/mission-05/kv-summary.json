@@ -1,0 +1,198 @@
+[
+  {
+    "run": "kv-arithmetic-fr-both",
+    "format": "nvfp4",
+    "bytes_per_token": 41472,
+    "pass": false,
+    "ids": [
+      16,
+      20,
+      18,
+      151645
+    ],
+    "oracle_ids": [
+      16,
+      20,
+      18,
+      151645
+    ],
+    "prefill_rms": 1.268984211221486,
+    "prefill_kl": 3.4151894895063606e-09,
+    "generate_ms": [
+      19.436835,
+      19.434851,
+      19.450852
+    ],
+    "binary_sha256": "1a0cc00de45cdacde5f40317963b615f5b36b16018c3f4f133899f904c204887"
+  },
+  {
+    "run": "kv-arithmetic-fr-full",
+    "format": "fp32",
+    "bytes_per_token": 294912,
+    "pass": true,
+    "ids": [
+      16,
+      20,
+      18,
+      151645
+    ],
+    "oracle_ids": [
+      16,
+      20,
+      18,
+      151645
+    ],
+    "prefill_rms": 8.975030493455305e-06,
+    "prefill_kl": 1.4523531626170884e-16,
+    "generate_ms": [
+      19.083255,
+      19.059972,
+      19.083787
+    ],
+    "binary_sha256": "1a0cc00de45cdacde5f40317963b615f5b36b16018c3f4f133899f904c204887"
+  },
+  {
+    "run": "kv-arithmetic-fr-k",
+    "format": "k-nvfp4",
+    "bytes_per_token": 168192,
+    "pass": false,
+    "ids": [
+      16,
+      20,
+      18,
+      151645
+    ],
+    "oracle_ids": [
+      16,
+      20,
+      18,
+      151645
+    ],
+    "prefill_rms": 0.9288452849766875,
+    "prefill_kl": 1.3522596987493792e-08,
+    "generate_ms": [
+      19.206809,
+      19.193875,
+      19.206089
+    ],
+    "binary_sha256": "1a0cc00de45cdacde5f40317963b615f5b36b16018c3f4f133899f904c204887"
+  },
+  {
+    "run": "kv-arithmetic-fr-v",
+    "format": "v-nvfp4",
+    "bytes_per_token": 168192,
+    "pass": false,
+    "ids": [
+      16,
+      20,
+      18,
+      151645
+    ],
+    "oracle_ids": [
+      16,
+      20,
+      18,
+      151645
+    ],
+    "prefill_rms": 0.2857126207884967,
+    "prefill_kl": 4.985628863848226e-09,
+    "generate_ms": [
+      19.298934,
+      19.320164,
+      19.332477
+    ],
+    "binary_sha256": "1a0cc00de45cdacde5f40317963b615f5b36b16018c3f4f133899f904c204887"
+  },
+  {
+    "run": "kv-retrieval-fr-both",
+    "format": "nvfp4",
+    "bytes_per_token": 41472,
+    "pass": false,
+    "ids": [
+      1370,
+      324,
+      151645
+    ],
+    "oracle_ids": [
+      1370,
+      324,
+      151645
+    ],
+    "prefill_rms": 0.850952166588553,
+    "prefill_kl": 0.17888733740352944,
+    "generate_ms": [
+      20.179592,
+      20.17274
+    ],
+    "binary_sha256": "1a0cc00de45cdacde5f40317963b615f5b36b16018c3f4f133899f904c204887"
+  },
+  {
+    "run": "kv-retrieval-fr-full",
+    "format": "fp32",
+    "bytes_per_token": 294912,
+    "pass": true,
+    "ids": [
+      1370,
+      324,
+      151645
+    ],
+    "oracle_ids": [
+      1370,
+      324,
+      151645
+    ],
+    "prefill_rms": 4.951849625204068e-06,
+    "prefill_kl": 2.3147625236642616e-12,
+    "generate_ms": [
+      19.548497,
+      19.548457
+    ],
+    "binary_sha256": "1a0cc00de45cdacde5f40317963b615f5b36b16018c3f4f133899f904c204887"
+  },
+  {
+    "run": "kv-retrieval-fr-k",
+    "format": "k-nvfp4",
+    "bytes_per_token": 168192,
+    "pass": false,
+    "ids": [
+      1370,
+      324,
+      151645
+    ],
+    "oracle_ids": [
+      1370,
+      324,
+      151645
+    ],
+    "prefill_rms": 0.5596749122760648,
+    "prefill_kl": 0.07890459730052539,
+    "generate_ms": [
+      19.688392,
+      19.685617
+    ],
+    "binary_sha256": "1a0cc00de45cdacde5f40317963b615f5b36b16018c3f4f133899f904c204887"
+  },
+  {
+    "run": "kv-retrieval-fr-v",
+    "format": "v-nvfp4",
+    "bytes_per_token": 168192,
+    "pass": false,
+    "ids": [
+      1370,
+      324,
+      151645
+    ],
+    "oracle_ids": [
+      1370,
+      324,
+      151645
+    ],
+    "prefill_rms": 0.2899090041666075,
+    "prefill_kl": 0.04854099318536184,
+    "generate_ms": [
+      20.036071,
+      20.050648
+    ],
+    "binary_sha256": "1a0cc00de45cdacde5f40317963b615f5b36b16018c3f4f133899f904c204887"
+  }
+]

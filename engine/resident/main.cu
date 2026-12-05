@@ -46,6 +46,13 @@ struct DeviceFree {
 
 template<class T> using Device = std::unique_ptr<T, DeviceFree>;
 
+struct KVPrecision {
+    bool key_fp4 = false;
+    bool value_fp4 = false;
+
+    bool compressed() const { return key_fp4 || value_fp4; }
+};
+
 struct Layer {
     Device<BF16> pre, post, q, k, v, o, qnorm, knorm, gate, up, down;
     Device<float> keys, values;
@@ -113,7 +120,7 @@ struct Stage {
     }
 
     void load_stage(const Model& model, const Config& c, size_t capacity,
-                    size_t first, size_t end, bool kv_nvfp4, std::span<unsigned char> staging) {
+                    size_t first, size_t end, KVPrecision kv, std::span<unsigned char> staging) {
         init();
         const size_t qw = c.heads * c.dim, kw = c.kv_heads * c.dim;
         residual = allocate<float>(c.hidden);
@@ -127,22 +134,16 @@ struct Stage {
         up = allocate<float>(c.intermediate);
         frequencies = allocate<float>(c.dim / 2);
         coefficients = allocate<float2>(c.dim / 2);
-        if (kv_nvfp4) {
-            unpacked_key = allocate<float>(kw);
-            unpacked_value = allocate<float>(kw);
-        }
+        if (kv.key_fp4) unpacked_key = allocate<float>(kw);
+        if (kv.value_fp4) unpacked_value = allocate<float>(kw);
 
         layers.resize(end - first);
         for (auto& layer : layers) {
-            if (kv_nvfp4) {
-                const size_t count = elements({kw / nvfp4_group, capacity});
-                layer.packed_keys = allocate<NVFP4Block>(count);
-                layer.packed_values = allocate<NVFP4Block>(count);
-            } else {
-                const size_t count = elements({kw, capacity});
-                layer.keys = allocate<float>(count);
-                layer.values = allocate<float>(count);
-            }
+            const size_t count = elements({kw, capacity});
+            if (kv.key_fp4) layer.packed_keys = allocate<NVFP4Block>(count / nvfp4_group);
+            else layer.keys = allocate<float>(count);
+            if (kv.value_fp4) layer.packed_values = allocate<NVFP4Block>(count / nvfp4_group);
+            else layer.values = allocate<float>(count);
         }
         if (first == 0)
             embedding = load(model, "model.embed_tokens.weight", {c.vocab, c.hidden}, staging);
@@ -189,8 +190,8 @@ struct Stage {
         linear_fused<<<grid(rows, warps), warps * warp, 0, stream>>>(x, width, first, second, third, value_step);
     }
 
-    template<class Cache>
-    void attend(const Config& c, size_t length, const Cache* keys, const Cache* values,
+    template<class KeyCache, class ValueCache>
+    void attend(const Config& c, size_t length, const KeyCache* keys, const ValueCache* values,
                 const DecodeStep* step = nullptr) {
         const size_t groups = c.heads / c.kv_heads;
         attention_scores<<<dim3(grid(length, warps), c.heads), warp * warps, 0, stream>>>(
@@ -200,7 +201,7 @@ struct Stage {
             scores.get(), values, attention.get(), c.dim, c.kv_heads, groups, length, step);
     }
 
-    void forward(const Config& c, size_t position, bool kv_nvfp4, bool fused_projections,
+    void forward(const Config& c, size_t position, KVPrecision kv, bool fused_projections,
                  const DecodeStep* step = nullptr, size_t graph_capacity = 0) {
         const size_t qw = c.heads * c.dim, kw = c.kv_heads * c.dim;
         const size_t length = step ? graph_capacity : position + 1;
@@ -208,8 +209,8 @@ struct Stage {
         rope_coefficients<<<grid(c.dim / 2), block, 0, stream>>>(
             frequencies.get(), coefficients.get(), c.dim / 2, position, step);
         for (const auto& layer : layers) {
-            auto* key = kv_nvfp4 ? unpacked_key.get() : layer.keys.get() + position * kw;
-            auto* value = kv_nvfp4 ? unpacked_value.get() : layer.values.get() + position * kw;
+            auto* key = kv.key_fp4 ? unpacked_key.get() : layer.keys.get() + position * kw;
+            auto* value = kv.value_fp4 ? unpacked_value.get() : layer.values.get() + position * kw;
             rms<<<1, block, 0, stream>>>(residual.get(), layer.pre.get(), norm.get(), c.hidden, epsilon);
             if (fused_projections) {
                 project_fused(norm.get(), c.hidden, {layer.q.get(), q.get(), qw},
@@ -222,11 +223,17 @@ struct Stage {
             prepare_heads<<<c.heads + c.kv_heads, block, 0, stream>>>(
                 q.get(), k.get(), layer.qnorm.get(), layer.knorm.get(), key, coefficients.get(),
                 c.dim, c.heads, epsilon, step);
-            if (kv_nvfp4) {
+            if (kv.compressed()) {
                 const size_t groups = kw / nvfp4_group, offset = position * groups;
                 store_nvfp4<<<grid(groups), block, 0, stream>>>(
-                    key, value, layer.packed_keys.get() + offset, layer.packed_values.get() + offset, groups);
-                attend(c, length, layer.packed_keys.get(), layer.packed_values.get());
+                    key, value, kv.key_fp4 ? layer.packed_keys.get() + offset : nullptr,
+                    kv.value_fp4 ? layer.packed_values.get() + offset : nullptr, groups);
+                if (kv.key_fp4 && kv.value_fp4)
+                    attend(c, length, layer.packed_keys.get(), layer.packed_values.get());
+                else if (kv.key_fp4)
+                    attend(c, length, layer.packed_keys.get(), layer.values.get());
+                else
+                    attend(c, length, layer.keys.get(), layer.packed_values.get());
             } else {
                 attend(c, length, layer.keys.get(), layer.values.get(), step);
             }
@@ -265,7 +272,7 @@ struct Stage {
                 embed<<<grid(c.hidden), block, 0, stream>>>(
                     embedding.get(), residual.get(), c.hidden, 0, decode_step.get());
             // Capacity bounds the grid. The device cursor supplies the actual context length.
-            forward(c, 0, false, fused, decode_step.get(), capacity);
+            forward(c, 0, {}, fused, decode_step.get(), capacity);
             if (head) predict(c);
         } catch (...) {
             cudaStreamEndCapture(stream, &graph);
@@ -293,7 +300,7 @@ double ms(Clock::time_point start, Clock::time_point end) {
 class Session {
     const Config c;
     const size_t capacity;
-    const bool kv_nvfp4;
+    const KVPrecision kv;
     const bool fused_projections;
     size_t position = 0;
     size_t graph_steps = 0;
@@ -318,13 +325,13 @@ class Session {
     }
 
 public:
-    Session(const Model& model, Config config, size_t length, size_t split, bool compressed, bool fused)
-        : c(config), capacity(length), kv_nvfp4(compressed), fused_projections(fused) {
+    Session(const Model& model, Config config, size_t length, size_t split, KVPrecision precision, bool fused)
+        : c(config), capacity(length), kv(precision), fused_projections(fused) {
         if (split == 0 || split >= c.layers || c.heads % c.kv_heads || c.dim % 2 ||
             !(float(c.epsilon) > 0) || !(float(c.theta) > 0) ||
             !std::isfinite(float(c.epsilon)) || !std::isfinite(float(c.theta)))
             throw std::runtime_error("Invalid resident Qwen configuration or layer split");
-        if (kv_nvfp4 && c.dim % nvfp4_group)
+        if (kv.compressed() && c.dim % nvfp4_group)
             throw std::runtime_error("NVFP4 KV requires a head dimension divisible by 16");
         int count = 0;
         check(cudaGetDeviceCount(&count), "query CUDA device count");
@@ -337,8 +344,8 @@ public:
         check(cudaDeviceEnablePeerAccess(first.id, 0), "enable peer access from CUDA1 to CUDA0");
 
         std::vector<unsigned char> staging(2 * mib);
-        first.load_stage(model, c, capacity, 0, split, kv_nvfp4, staging);
-        second.load_stage(model, c, capacity, split, c.layers, kv_nvfp4, staging);
+        first.load_stage(model, c, capacity, 0, split, kv, staging);
+        second.load_stage(model, c, capacity, split, c.layers, kv, staging);
     }
 
     ~Session() {
@@ -364,7 +371,7 @@ public:
         } else {
             embed<<<grid(c.hidden), block, 0, first.stream>>>(
                 first.embedding.get(), first.residual.get(), c.hidden, id);
-            first.forward(c, position, kv_nvfp4, fused_projections);
+            first.forward(c, position, kv, fused_projections);
         }
         // The next GPU0 forward can overlap GPU1. Its copy must wait until GPU1 releases its residual.
         if (position)
@@ -379,7 +386,7 @@ public:
             second.launch_decode(position, id);
             ++graph_steps;
         } else {
-            second.forward(c, position, kv_nvfp4, fused_projections);
+            second.forward(c, position, kv, fused_projections);
             if (predict) second.predict(c);
         }
         int result = -1;
@@ -404,9 +411,14 @@ public:
     size_t boundary_bytes() const { return position * c.hidden * sizeof(float); }
 
     void report_kv() const {
-        const size_t head_bytes = kv_nvfp4 ? c.dim / nvfp4_group * sizeof(NVFP4Block) : c.dim * sizeof(float);
-        std::cout << ",\"kv_format\":\"" << (kv_nvfp4 ? "nvfp4" : "fp32") << '"'
-                  << ",\"kv_bytes_per_token\":" << 2 * c.layers * c.kv_heads * head_bytes;
+        const size_t compressed_bytes = c.dim / nvfp4_group * sizeof(NVFP4Block);
+        const size_t full_bytes = c.dim * sizeof(float);
+        const size_t key_bytes = kv.key_fp4 ? compressed_bytes : full_bytes;
+        const size_t value_bytes = kv.value_fp4 ? compressed_bytes : full_bytes;
+        const char* format = kv.key_fp4 ? (kv.value_fp4 ? "nvfp4" : "k-nvfp4") :
+                                         (kv.value_fp4 ? "v-nvfp4" : "fp32");
+        std::cout << ",\"kv_format\":\"" << format << '"'
+                  << ",\"kv_bytes_per_token\":" << c.layers * c.kv_heads * (key_bytes + value_bytes);
     }
 
     void report_transfers() const {
@@ -438,7 +450,7 @@ public:
 
 constexpr std::string_view usage =
     "Usage: sm120-resident MODEL --ids ID[,ID...] [--generate N] [--split N] "
-    "[--kv-nvfp4] [--cuda-graphs] [--fused-projections] [--logits] [--timings]";
+    "[--kv-nvfp4] [--k-nvfp4] [--v-nvfp4] [--cuda-graphs] [--fused-projections] [--logits] [--timings]";
 
 size_t natural(std::string_view value) {
     size_t n = 0;
@@ -476,14 +488,17 @@ int run(int argc, char** argv) {
     if (argc < 2) throw std::runtime_error(std::string(usage));
     std::vector<size_t> ids;
     size_t count = 1, split = 0;
-    bool show_logits = false, timings = false, has_split = false, kv_nvfp4 = false, fused_projections = false;
+    bool show_logits = false, timings = false, has_split = false, fused_projections = false;
+    KVPrecision kv;
     bool cuda_graphs = false;
     for (int i = 2; i < argc; ++i) {
         const std::string_view flag(argv[i]);
         if (flag == "--json") continue;
         if (flag == "--cuda-graphs") { cuda_graphs = true; continue; }
         if (flag == "--logits") { show_logits = true; continue; }
-        if (flag == "--kv-nvfp4") { kv_nvfp4 = true; continue; }
+        if (flag == "--kv-nvfp4") { kv = {true, true}; continue; }
+        if (flag == "--k-nvfp4") { kv.key_fp4 = true; continue; }
+        if (flag == "--v-nvfp4") { kv.value_fp4 = true; continue; }
         if (flag == "--fused-projections") { fused_projections = true; continue; }
         if (flag == "--timings") { timings = true; continue; }
         if (flag != "--ids" && flag != "--generate" && flag != "--split")
@@ -495,7 +510,7 @@ int run(int argc, char** argv) {
     }
     if (ids.empty()) throw std::runtime_error("A nonempty prompt is required");
 
-    if (cuda_graphs && kv_nvfp4) throw std::runtime_error("CUDA Graphs require FP32 KV");
+    if (cuda_graphs && kv.compressed()) throw std::runtime_error("CUDA Graphs require FP32 KV");
     const auto start = Clock::now();
     const Model model{std::filesystem::path(argv[1])};
     const auto c = Config::read(model);
@@ -504,7 +519,7 @@ int run(int argc, char** argv) {
         throw std::runtime_error("Prompt token ID is outside the vocabulary");
     if (!has_split) split = c.layers / 2;
     const double eos = model.number("eos_token_id", -1);
-    Session session(model, c, ids.size() + count, split, kv_nvfp4, fused_projections);
+    Session session(model, c, ids.size() + count, split, kv, fused_projections);
     const auto loaded = Clock::now();
 
     std::vector<float> logits(show_logits ? c.vocab : 0);

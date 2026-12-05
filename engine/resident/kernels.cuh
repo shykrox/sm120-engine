@@ -49,8 +49,8 @@ __global__ void store_nvfp4(const float* key, const float* value, NVFP4Block* ke
                             size_t groups) {
     const size_t i = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
     if (i >= groups) return;
-    quantize_block(key + i * nvfp4_group, keys[i]);
-    quantize_block(value + i * nvfp4_group, values[i]);
+    if (keys) quantize_block(key + i * nvfp4_group, keys[i]);
+    if (values) quantize_block(value + i * nvfp4_group, values[i]);
 }
 
 __device__ float cached(const float* cache, size_t i) { return cache[i]; }

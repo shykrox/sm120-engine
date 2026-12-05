@@ -24,3 +24,9 @@ python3 engine/validation/compare.py engine/build/resident-check.json engine/bui
 `--fused-projections` permet de mesurer le coût des lancements en regroupant Q/K/V et Gate/Up en deux kernels. Chaque warp garde la même accumulation d'une ligne. La disposition des poids en mémoire reste celle du checkpoint. `projection_kernel_launches` inclut les projections des couches et celles du head.
 
 Pour revenir à la référence CUDA résidente, utiliser les options par défaut et rejouer le prompt. Pour revenir à un backend M03, utiliser `sm120-run` ou `run_cuda.py` avec ses options M03 et rejouer le prompt depuis le début. [Commandes M03](../README.md) · [Prévol partagé](../../benchmarks/mission-02/README.md)
+
+## Expériences M05
+
+`--cuda-graphs` capture le decode du pipeline par étage avec curseur dynamique. Le P2P de frontière reste explicite. Le temps de préparation est séparé du TTFT et des pas de decode. Utiliser le KV FP32 pour cette option. `--k-nvfp4` et `--v-nvfp4` quantifient séparément les deux composantes du cache dense; ces modes expérimentaux échouent à la garde de fidélité. Pour le placement par têtes et projections, voir [TP2](TP2.md).
+
+[Résultats graphes](../../reports/mission-05/graphs.md) · [Ablation K/V](../../reports/mission-05/kv.md)

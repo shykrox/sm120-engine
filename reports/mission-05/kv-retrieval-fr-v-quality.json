@@ -1,0 +1,34 @@
+{
+  "generated_ids": [
+    1370,
+    324,
+    151645
+  ],
+  "reference_ids": [
+    1370,
+    324,
+    151645
+  ],
+  "matching_prefix": 3,
+  "common_prefix_steps": [
+    {
+      "max_abs": 1.8388710334472655,
+      "rms": 0.2899090041666075,
+      "kl_reference_candidate": 0.04854099318536184,
+      "top10_overlap": 9
+    },
+    {
+      "max_abs": 1.2264655237273558,
+      "rms": 0.20961170426449965,
+      "kl_reference_candidate": 2.0254846390282577e-13,
+      "top10_overlap": 9
+    },
+    {
+      "max_abs": 1.11169749051651,
+      "rms": 0.21022288111212106,
+      "kl_reference_candidate": 1.2316710252133227e-07,
+      "top10_overlap": 9
+    }
+  ],
+  "baseline_fidelity_gate": false
+}
