@@ -142,8 +142,13 @@ def run_experiment(options, forwarded, source, artifact):
                                             '--env', 'NCCL_DEBUG_SUBSYS=INIT,GRAPH,P2P,SHM']
                     if options.nccl_host:
                         runtime_environment += ['--env', 'NCCL_P2P_DISABLE=1']
-                args = [*container_args(run_name, temporary, True), *runtime_environment,
-                        '--entrypoint', '/work/benchmark', IMAGE, *forwarded]
+                launch = ['--entrypoint', '/work/benchmark', IMAGE]
+                if options.ncu:
+                    launch = ['--entrypoint', '/usr/local/cuda/bin/ncu', IMAGE, '--csv', '--page', 'raw',
+                              '--log-file', '/work/ncu.csv', '--kernel-name', 'regex:warp_mma',
+                              '--launch-count', '1', '--launch-skip', '7', '--metrics',
+                              'sm__cycles_elapsed.avg,sm__inst_executed_pipe_tensor.sum', '/work/benchmark']
+                args = [*container_args(run_name, temporary, True), *runtime_environment, *launch, *forwarded]
                 metadata['run_command'] = args
                 with (artifact / 'stdout.csv').open('w') as out, (artifact / 'stderr.log').open('w') as err:
                     with subprocess.Popen(args, stdout=out, stderr=err) as process:
@@ -173,8 +178,9 @@ def run_experiment(options, forwarded, source, artifact):
                 metadata['containers_removed'] = {name: remove_own_container(name) for name in (build_name, run_name)}
                 if not all(metadata['containers_removed'].values()):
                     raise RuntimeError('Own temporary container did not stop')
-                if (temporary / 'nccl.log').is_file():
-                    (artifact / 'nccl.log').write_bytes((temporary / 'nccl.log').read_bytes())
+                for log_name in ('nccl.log', 'ncu.csv'):
+                    if (temporary / log_name).is_file():
+                        (artifact / log_name).write_bytes((temporary / log_name).read_bytes())
         finally:
             if all(metadata.get('containers_removed', {}).values()):
                 cleanup(temporary, source.name)
@@ -197,7 +203,7 @@ def cleanup(directory, source_name):
     if entries and subprocess.run(['fuser', str(directory), *map(str, entries)],
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
         raise RuntimeError(f'temporary work is still in use: {directory}')
-    expected = {source_name, 'benchmark', 'benchmark.sass', 'nccl.log'}
+    expected = {source_name, 'benchmark', 'benchmark.sass', 'nccl.log', 'ncu.csv'}
     if any(not entry.is_file() or entry.is_symlink() or entry.name not in expected for entry in entries):
         raise RuntimeError(f'preserving temporary work with unexpected files: {directory}')
     for entry in entries:
@@ -213,6 +219,7 @@ def main():
     parser.add_argument('--timeout', type=float, default=30)
     parser.add_argument('--preflight-only', action='store_true')
     parser.add_argument('--nccl-host', action='store_true', help='disable peer transport in this NCCL experiment only')
+    parser.add_argument('--ncu', action='store_true', help='profile one warp_mma launch with untouched driver permissions')
     argv = sys.argv[1:]
     split = argv.index('--') if '--' in argv else len(argv)
     options = parser.parse_args(argv[:split])
