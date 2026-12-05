@@ -47,3 +47,13 @@ M03-CPU	coordination	Validated	reports/mission-03/campaign.md	Étendre l’oracl
 M03-NVFP4	nvfp4_specialist	Review	agents/checkpoints/m03-nvfp4.md	W4A4 exécuté, garde de fidélité rejetée; tester W4A16, mixte et calibration
 M03-GPU	cuda_kernel_specialist	Review	agents/checkpoints/m03-cuda-projection.md	Projections sur deux cartes; porter KV et attention à CUDA avec frontière P2P
 M03-TUNE	automation_specialist	Review	reports/mission-03/cpu-profile.json	Étendre des threads CPU aux configurations GPU et au retour stable
+M04-SCOPE	architecture_synthesizer	Validated	engine/documentation/adr/0002-autonomie.md	Moteur autonome, les rapports historiques sont conservés
+M04-PROFILE	benchmark_designer	Review	reports/mission-04/profile-report.md	Baseline instrumentée; compléter chronologie système et décomposition à froid
+M04-RESIDENT	cuda_kernel_specialist	Validated	agents/checkpoints/m04-resident.md	BF16 résident deux GPU avec frontière P2P, tester davantage de contextes
+M04-NVFP4	nvfp4_specialist	Validated	reports/mission-04/nvfp4.md	Trace W4A4 reproduite par quantification et arrondi de sortie; calibrage généralisé ouvert
+M04-PREPACK	model_compiler_specialist	Validated	engine/documentation/packed-m04.md	253 fichiers vérifiés et inférence identique au pack à la volée; ajouter layouts à preuve égale
+M04-FUSION	cuda_kernel_specialist	Validated	reports/mission-04/gpu-tune-resident-final.json	Fusion QKV et Gate/Up évaluée, gain sur le prompt court
+M04-KV	attention_kv_specialist	Review	reports/mission-04/corpus-nvfp4.json	Stockage NVFP4 exécuté, garde fidélité rejetée; tester QK natif et autres précisions
+M04-TUNE	automation_specialist	Validated	reports/mission-04/gpu-tune-resident-final.json	Choix entre chemins GPU sur fixture fixe puis lancement; élargir formes et charge
+M04-TP2	multi_gpu_specialist	Pending	reports/mission-04/resume.md	Construire le TP2 natif et comparer au pipeline P2P déjà validé
+M04-VALIDATION	independent_validator	Validated	reports/mission-04/independent.md	Recalcul du prépack et reproduction GPU de la fusion

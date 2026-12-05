@@ -76,6 +76,26 @@ public:
     explicit Model(std::filesystem::path path):root(std::filesystem::canonical(path)) { config=detail::parse(detail::read_text(root/"config.json"));if(config.at("model_type").str()!="qwen3") throw std::runtime_error("unsupported model type");validate_config();
         auto index=root/"model.safetensors.index.json";if(std::filesystem::exists(index)){auto doc=detail::parse(detail::read_text(index));const auto& wm=doc.at("weight_map");if(wm.type!=detail::Json::object||wm.fields.empty()) throw std::runtime_error("invalid index");std::map<std::string,std::string> mapping;std::map<std::string,bool> files;for(const auto& item:wm.fields){auto name=item.second.str();mapping.emplace(item.first,name);files[name]=true;}for(const auto& file:files) load_shard(file.first,&mapping);if(tensors.size()!=mapping.size()) throw std::runtime_error("index coverage mismatch");}else{std::vector<std::string> files;for(const auto& e:std::filesystem::directory_iterator(root)) if(e.path().extension()==".safetensors") files.push_back(e.path().filename().string());if(files.size()!=1) throw std::runtime_error("expected one shard or index");load_shard(files[0],nullptr);} }
     double number(const std::string& key,double fallback) const {if(config.type!=detail::Json::object) throw std::runtime_error("invalid config");auto i=config.fields.find(key);if(i==config.fields.end()) return fallback;if(i->second.type==detail::Json::boolean && key=="tie_word_embeddings") return i->second.text=="true";if(i->second.type!=detail::Json::number) throw std::runtime_error("config value is not a number: "+key);double n=std::stod(i->second.text);if(!std::isfinite(n)) throw std::runtime_error("config number not finite");return n;}
+    template<class Consumer>
+    void read_tensor_bf16(const std::string& name, const std::vector<size_t>& expected_shape,
+                          unsigned char* buffer, size_t buffer_size, Consumer&& consume) const {
+        const auto& e = tensors.at(name);
+        if (e.shape != expected_shape) throw std::runtime_error("tensor shape mismatch: " + name);
+        if (!buffer || buffer_size < 2 || buffer_size % 2 ||
+            buffer_size > static_cast<size_t>(std::numeric_limits<std::streamsize>::max()))
+            throw std::invalid_argument("invalid BF16 read buffer");
+        std::ifstream file(e.path, std::ios::binary);
+        if (!file || e.offset > static_cast<size_t>(std::numeric_limits<std::streamoff>::max()) ||
+            !file.seekg(static_cast<std::streamoff>(e.offset)))
+            throw std::runtime_error("cannot open tensor: " + name);
+        for (size_t offset = 0; offset < e.bytes;) {
+            const size_t count = std::min(buffer_size, e.bytes - offset);
+            if (!file.read(reinterpret_cast<char*>(buffer), static_cast<std::streamsize>(count)))
+                throw std::runtime_error("truncated tensor: " + name);
+            consume(offset, static_cast<const unsigned char*>(buffer), count);
+            offset += count;
+        }
+    }
     std::vector<float> tensor(std::string name,std::vector<size_t> expected_shape) const {const auto& e=tensors.at(name);if(e.shape!=expected_shape) throw std::runtime_error("tensor shape mismatch: "+name);std::ifstream f(e.path,std::ios::binary);if(!f || e.offset>static_cast<size_t>(std::numeric_limits<std::streamoff>::max())) throw std::runtime_error("cannot open tensor");f.seekg(static_cast<std::streamoff>(e.offset));std::vector<unsigned char> data(e.bytes);if(e.bytes && !f.read(reinterpret_cast<char*>(data.data()),static_cast<std::streamsize>(e.bytes))) throw std::runtime_error("truncated tensor");std::vector<float> result(e.bytes/2);for(size_t i=0;i<result.size();++i){uint32_t bits=(uint32_t(data[2*i]) | (uint32_t(data[2*i+1])<<8))<<16;std::memcpy(&result[i],&bits,4);}return result;}
 };
 }

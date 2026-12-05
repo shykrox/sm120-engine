@@ -1,0 +1,5 @@
+[
+  {"id":"arithmetic-fr","prompt":"Calcule 17 fois 9. Réponds uniquement par le nombre.","expected":"153","generate":6},
+  {"id":"python-range","prompt":"Reply with the integer only. In Python, what is len(list(range(2, 10, 2)))?","expected":"4","generate":6},
+  {"id":"retrieval-fr","prompt":"Notes du registre. Le dossier A contient des dates et des couleurs. Le code de la porte Nord est azur. Les archives de septembre sont en rayon trois. Le dossier B mentionne la porte Sud, dont le code est jade. Une caisse est arrivée lundi et une autre vendredi. Les estimations de coût sont à vérifier. Quel est le code de la porte Nord ? Réponds par un mot.","expected":"azur","generate":6}
+]

@@ -1,0 +1,339 @@
+{
+  "identity": {
+    "gpus": [
+      "GPU-149fb451-673f-fa05-6934-47cbb52b064e, 00000000:01:00.0, NVIDIA GeForce RTX 5080, 12.0, 16303, 620.73.04",
+      "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997, 00000000:03:00.0, NVIDIA GeForce RTX 5080, 12.0, 16303, 620.73.04"
+    ],
+    "kernel": "7.3.6-300.fc45.x86_64",
+    "checkpoint_sha256": "743c20e8c6025bcb1a629f562234c08efd626384b926ffdf4519efb6fa69ece3",
+    "oracle_sha256": "a681a454562b3a08926bc53ab0d70c707a34e419756f77d272f11bd2b336b5e8",
+    "image": "711046230a9bffebb05cffe74b3b2d83f33ff16dc40e61e1d83ba1e71bc1ff60",
+    "ids": [
+      155,
+      284,
+      220,
+      17
+    ],
+    "generate": 4,
+    "binaries": {
+      "host-bf16": "c3105030d522a4e1c1fb30eccb92423c72efd6cf964212f55f7daa05058623ef",
+      "resident-bf16": "23ae6d74139f19101443f438103bae463f9fee24c985d6fb4f48c96b7352cb5a",
+      "packed-w4a4": "c3105030d522a4e1c1fb30eccb92423c72efd6cf964212f55f7daa05058623ef"
+    },
+    "packed_manifest_sha256": "f70882a3cc75440bdb250a7e2d342fa63213486e531121b46045bf80a98f396a"
+  },
+  "trials_per_candidate": 2,
+  "measurements": {
+    "host-bf16": [
+      {
+        "status": "accepted",
+        "decode_step_ms": [
+          26.00918,
+          26.640195,
+          27.140322
+        ],
+        "first_token_ms": 15846.2185,
+        "quality": {
+          "prefill": {
+            "max_abs": 1.0970992431857951e-05,
+            "rms": 2.361057950210605e-06,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          "decode": [
+            {
+              "max_abs": 3.099843139686698e-05,
+              "rms": 4.501049729852593e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 2.2883868408207775e-05,
+              "rms": 3.686575594610598e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 2.8134227294529524e-05,
+              "rms": 3.6959893997431177e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            }
+          ],
+          "generated_ids": [
+            15,
+            15,
+            15,
+            15
+          ],
+          "reference_ids": [
+            15,
+            15,
+            15,
+            15
+          ]
+        },
+        "manifest": "host-bf16-0-manifest.json"
+      },
+      {
+        "status": "accepted",
+        "decode_step_ms": [
+          25.884603,
+          25.96789,
+          26.289751
+        ],
+        "first_token_ms": 14649.4011,
+        "quality": {
+          "prefill": {
+            "max_abs": 1.0970992431857951e-05,
+            "rms": 2.361057950210605e-06,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          "decode": [
+            {
+              "max_abs": 3.099843139686698e-05,
+              "rms": 4.501049729852593e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 2.2883868408207775e-05,
+              "rms": 3.686575594610598e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 2.8134227294529524e-05,
+              "rms": 3.6959893997431177e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            }
+          ],
+          "generated_ids": [
+            15,
+            15,
+            15,
+            15
+          ],
+          "reference_ids": [
+            15,
+            15,
+            15,
+            15
+          ]
+        },
+        "manifest": "host-bf16-1-manifest.json"
+      }
+    ],
+    "resident-bf16": [
+      {
+        "status": "accepted",
+        "decode_step_ms": [
+          19.473909,
+          19.46916,
+          19.462698
+        ],
+        "first_token_ms": 1300.49581,
+        "quality": {
+          "prefill": {
+            "max_abs": 1.2400350341668087e-05,
+            "rms": 3.6652556639464184e-06,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          "decode": [
+            {
+              "max_abs": 3.14684313966751e-05,
+              "rms": 5.034626878477757e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 2.2890957031229675e-05,
+              "rms": 3.4739472689782018e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 3.0044227295356052e-05,
+              "rms": 3.602936487098497e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            }
+          ],
+          "generated_ids": [
+            15,
+            15,
+            15,
+            15
+          ],
+          "reference_ids": [
+            15,
+            15,
+            15,
+            15
+          ]
+        },
+        "manifest": "resident-bf16-0-manifest.json"
+      },
+      {
+        "status": "accepted",
+        "decode_step_ms": [
+          19.474551,
+          19.481063,
+          19.463028
+        ],
+        "first_token_ms": 1325.23664,
+        "quality": {
+          "prefill": {
+            "max_abs": 1.2400350341668087e-05,
+            "rms": 3.6652556639464184e-06,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          "decode": [
+            {
+              "max_abs": 3.14684313966751e-05,
+              "rms": 5.034626878477757e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 2.2890957031229675e-05,
+              "rms": 3.4739472689782018e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 3.0044227295356052e-05,
+              "rms": 3.602936487098497e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            }
+          ],
+          "generated_ids": [
+            15,
+            15,
+            15,
+            15
+          ],
+          "reference_ids": [
+            15,
+            15,
+            15,
+            15
+          ]
+        },
+        "manifest": "resident-bf16-1-manifest.json"
+      }
+    ],
+    "packed-w4a4": [
+      {
+        "status": "quality-failed",
+        "decode_step_ms": [
+          13.75198,
+          13.811684,
+          13.912073
+        ],
+        "first_token_ms": 1408.68247,
+        "quality": {
+          "prefill": {
+            "max_abs": 4.057347297668457,
+            "rms": 0.929539507895163,
+            "logits": 151936,
+            "top10_overlap": 8
+          },
+          "decode": [
+            {
+              "max_abs": 3.683626174926758,
+              "rms": 0.7679666953549801,
+              "logits": 151936,
+              "top10_overlap": 7
+            },
+            {
+              "max_abs": 3.419858932495117,
+              "rms": 0.7314278330532956,
+              "logits": 151936,
+              "top10_overlap": 7
+            },
+            {
+              "max_abs": 3.48457670211792,
+              "rms": 0.7143389664344362,
+              "logits": 151936,
+              "top10_overlap": 10
+            }
+          ],
+          "generated_ids": [
+            15,
+            15,
+            15,
+            15
+          ],
+          "reference_ids": [
+            15,
+            15,
+            15,
+            15
+          ]
+        },
+        "manifest": "packed-w4a4-0-manifest.json"
+      },
+      {
+        "status": "quality-failed",
+        "decode_step_ms": [
+          13.527896,
+          13.703269,
+          13.852451
+        ],
+        "first_token_ms": 1464.36022,
+        "quality": {
+          "prefill": {
+            "max_abs": 4.057347297668457,
+            "rms": 0.929539507895163,
+            "logits": 151936,
+            "top10_overlap": 8
+          },
+          "decode": [
+            {
+              "max_abs": 3.683626174926758,
+              "rms": 0.7679666953549801,
+              "logits": 151936,
+              "top10_overlap": 7
+            },
+            {
+              "max_abs": 3.419858932495117,
+              "rms": 0.7314278330532956,
+              "logits": 151936,
+              "top10_overlap": 7
+            },
+            {
+              "max_abs": 3.48457670211792,
+              "rms": 0.7143389664344362,
+              "logits": 151936,
+              "top10_overlap": 10
+            }
+          ],
+          "generated_ids": [
+            15,
+            15,
+            15,
+            15
+          ],
+          "reference_ids": [
+            15,
+            15,
+            15,
+            15
+          ]
+        },
+        "manifest": "packed-w4a4-1-manifest.json"
+      }
+    ]
+  },
+  "admissible_decode_medians_ms": {
+    "host-bf16": 26.3040425,
+    "resident-bf16": 19.4718555
+  },
+  "selected": "resident-bf16"
+}

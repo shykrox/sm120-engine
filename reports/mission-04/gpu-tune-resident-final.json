@@ -1,0 +1,547 @@
+{
+  "identity": {
+    "gpus": [
+      "GPU-149fb451-673f-fa05-6934-47cbb52b064e, 00000000:01:00.0, NVIDIA GeForce RTX 5080, 12.0, 16303, 620.73.04",
+      "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997, 00000000:03:00.0, NVIDIA GeForce RTX 5080, 12.0, 16303, 620.73.04"
+    ],
+    "kernel": "7.3.6-300.fc45.x86_64",
+    "checkpoint_sha256": "743c20e8c6025bcb1a629f562234c08efd626384b926ffdf4519efb6fa69ece3",
+    "oracle_sha256": "a681a454562b3a08926bc53ab0d70c707a34e419756f77d272f11bd2b336b5e8",
+    "image": "711046230a9bffebb05cffe74b3b2d83f33ff16dc40e61e1d83ba1e71bc1ff60",
+    "ids": [
+      155,
+      284,
+      220,
+      17
+    ],
+    "generate": 4,
+    "binaries": {
+      "resident-bf16": "860a7358432b26d39e2ad3b980b48c9140db7c33e8004a2bed6f98f3a6b78038",
+      "resident-fused": "860a7358432b26d39e2ad3b980b48c9140db7c33e8004a2bed6f98f3a6b78038",
+      "resident-split-12": "860a7358432b26d39e2ad3b980b48c9140db7c33e8004a2bed6f98f3a6b78038",
+      "resident-split-24": "860a7358432b26d39e2ad3b980b48c9140db7c33e8004a2bed6f98f3a6b78038",
+      "resident-kv-nvfp4": "860a7358432b26d39e2ad3b980b48c9140db7c33e8004a2bed6f98f3a6b78038"
+    },
+    "packed_manifest_sha256": null
+  },
+  "trials_per_candidate": 2,
+  "measurements": {
+    "resident-bf16": [
+      {
+        "status": "accepted",
+        "decode_step_ms": [
+          19.523794,
+          19.519105,
+          19.526178
+        ],
+        "first_token_ms": 1342.87601,
+        "quality": {
+          "prefill": {
+            "max_abs": 1.2400350341668087e-05,
+            "rms": 3.6652556639464184e-06,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          "decode": [
+            {
+              "max_abs": 3.14684313966751e-05,
+              "rms": 5.034626878477757e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 2.2890957031229675e-05,
+              "rms": 3.4739472689782018e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 3.0044227295356052e-05,
+              "rms": 3.602936487098497e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            }
+          ],
+          "generated_ids": [
+            15,
+            15,
+            15,
+            15
+          ],
+          "reference_ids": [
+            15,
+            15,
+            15,
+            15
+          ]
+        },
+        "manifest": "resident-bf16-0-manifest.json"
+      },
+      {
+        "status": "accepted",
+        "decode_step_ms": [
+          19.523303,
+          19.519646,
+          19.524936
+        ],
+        "first_token_ms": 1330.14357,
+        "quality": {
+          "prefill": {
+            "max_abs": 1.2400350341668087e-05,
+            "rms": 3.6652556639464184e-06,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          "decode": [
+            {
+              "max_abs": 3.14684313966751e-05,
+              "rms": 5.034626878477757e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 2.2890957031229675e-05,
+              "rms": 3.4739472689782018e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 3.0044227295356052e-05,
+              "rms": 3.602936487098497e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            }
+          ],
+          "generated_ids": [
+            15,
+            15,
+            15,
+            15
+          ],
+          "reference_ids": [
+            15,
+            15,
+            15,
+            15
+          ]
+        },
+        "manifest": "resident-bf16-1-manifest.json"
+      }
+    ],
+    "resident-fused": [
+      {
+        "status": "accepted",
+        "decode_step_ms": [
+          18.886627,
+          18.870387,
+          18.899402
+        ],
+        "first_token_ms": 1327.22774,
+        "quality": {
+          "prefill": {
+            "max_abs": 1.2400350341668087e-05,
+            "rms": 3.6652556639464184e-06,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          "decode": [
+            {
+              "max_abs": 3.14684313966751e-05,
+              "rms": 5.034626878477757e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 2.2890957031229675e-05,
+              "rms": 3.4739472689782018e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 3.0044227295356052e-05,
+              "rms": 3.602936487098497e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            }
+          ],
+          "generated_ids": [
+            15,
+            15,
+            15,
+            15
+          ],
+          "reference_ids": [
+            15,
+            15,
+            15,
+            15
+          ]
+        },
+        "manifest": "resident-fused-0-manifest.json"
+      },
+      {
+        "status": "accepted",
+        "decode_step_ms": [
+          18.880075,
+          18.87751,
+          18.88818
+        ],
+        "first_token_ms": 1333.16454,
+        "quality": {
+          "prefill": {
+            "max_abs": 1.2400350341668087e-05,
+            "rms": 3.6652556639464184e-06,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          "decode": [
+            {
+              "max_abs": 3.14684313966751e-05,
+              "rms": 5.034626878477757e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 2.2890957031229675e-05,
+              "rms": 3.4739472689782018e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 3.0044227295356052e-05,
+              "rms": 3.602936487098497e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            }
+          ],
+          "generated_ids": [
+            15,
+            15,
+            15,
+            15
+          ],
+          "reference_ids": [
+            15,
+            15,
+            15,
+            15
+          ]
+        },
+        "manifest": "resident-fused-1-manifest.json"
+      }
+    ],
+    "resident-split-12": [
+      {
+        "status": "accepted",
+        "decode_step_ms": [
+          19.53221,
+          19.521961,
+          19.528784
+        ],
+        "first_token_ms": 1336.32973,
+        "quality": {
+          "prefill": {
+            "max_abs": 1.2400350341668087e-05,
+            "rms": 3.6652556639464184e-06,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          "decode": [
+            {
+              "max_abs": 3.14684313966751e-05,
+              "rms": 5.034626878477757e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 2.2890957031229675e-05,
+              "rms": 3.4739472689782018e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 3.0044227295356052e-05,
+              "rms": 3.602936487098497e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            }
+          ],
+          "generated_ids": [
+            15,
+            15,
+            15,
+            15
+          ],
+          "reference_ids": [
+            15,
+            15,
+            15,
+            15
+          ]
+        },
+        "manifest": "resident-split-12-0-manifest.json"
+      },
+      {
+        "status": "accepted",
+        "decode_step_ms": [
+          19.520708,
+          19.522141,
+          19.537169
+        ],
+        "first_token_ms": 1329.77656,
+        "quality": {
+          "prefill": {
+            "max_abs": 1.2400350341668087e-05,
+            "rms": 3.6652556639464184e-06,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          "decode": [
+            {
+              "max_abs": 3.14684313966751e-05,
+              "rms": 5.034626878477757e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 2.2890957031229675e-05,
+              "rms": 3.4739472689782018e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 3.0044227295356052e-05,
+              "rms": 3.602936487098497e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            }
+          ],
+          "generated_ids": [
+            15,
+            15,
+            15,
+            15
+          ],
+          "reference_ids": [
+            15,
+            15,
+            15,
+            15
+          ]
+        },
+        "manifest": "resident-split-12-1-manifest.json"
+      }
+    ],
+    "resident-split-24": [
+      {
+        "status": "accepted",
+        "decode_step_ms": [
+          19.501943,
+          19.499868,
+          19.515909
+        ],
+        "first_token_ms": 1340.40989,
+        "quality": {
+          "prefill": {
+            "max_abs": 1.2400350341668087e-05,
+            "rms": 3.6652556639464184e-06,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          "decode": [
+            {
+              "max_abs": 3.14684313966751e-05,
+              "rms": 5.034626878477757e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 2.2890957031229675e-05,
+              "rms": 3.4739472689782018e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 3.0044227295356052e-05,
+              "rms": 3.602936487098497e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            }
+          ],
+          "generated_ids": [
+            15,
+            15,
+            15,
+            15
+          ],
+          "reference_ids": [
+            15,
+            15,
+            15,
+            15
+          ]
+        },
+        "manifest": "resident-split-24-0-manifest.json"
+      },
+      {
+        "status": "accepted",
+        "decode_step_ms": [
+          19.521029,
+          19.526349,
+          19.520327
+        ],
+        "first_token_ms": 1334.8213,
+        "quality": {
+          "prefill": {
+            "max_abs": 1.2400350341668087e-05,
+            "rms": 3.6652556639464184e-06,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          "decode": [
+            {
+              "max_abs": 3.14684313966751e-05,
+              "rms": 5.034626878477757e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 2.2890957031229675e-05,
+              "rms": 3.4739472689782018e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 3.0044227295356052e-05,
+              "rms": 3.602936487098497e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            }
+          ],
+          "generated_ids": [
+            15,
+            15,
+            15,
+            15
+          ],
+          "reference_ids": [
+            15,
+            15,
+            15,
+            15
+          ]
+        },
+        "manifest": "resident-split-24-1-manifest.json"
+      }
+    ],
+    "resident-kv-nvfp4": [
+      {
+        "status": "quality-failed",
+        "decode_step_ms": [
+          19.785119,
+          19.776613,
+          19.779509
+        ],
+        "first_token_ms": 1324.82831,
+        "quality": {
+          "prefill": {
+            "max_abs": 1.8465408059414674,
+            "rms": 0.5194319960376867,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          "decode": [
+            {
+              "max_abs": 1.6043910740112306,
+              "rms": 0.3812408584279761,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 1.3859591502136226,
+              "rms": 0.3592071661523985,
+              "logits": 151936,
+              "top10_overlap": 8
+            },
+            {
+              "max_abs": 1.6315050167858889,
+              "rms": 0.41106786973036563,
+              "logits": 151936,
+              "top10_overlap": 9
+            }
+          ],
+          "generated_ids": [
+            15,
+            15,
+            15,
+            15
+          ],
+          "reference_ids": [
+            15,
+            15,
+            15,
+            15
+          ]
+        },
+        "manifest": "resident-kv-nvfp4-0-manifest.json"
+      },
+      {
+        "status": "quality-failed",
+        "decode_step_ms": [
+          19.788675,
+          19.774609,
+          19.784397
+        ],
+        "first_token_ms": 1330.2127,
+        "quality": {
+          "prefill": {
+            "max_abs": 1.8465408059414674,
+            "rms": 0.5194319960376867,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          "decode": [
+            {
+              "max_abs": 1.6043910740112306,
+              "rms": 0.3812408584279761,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 1.3859591502136226,
+              "rms": 0.3592071661523985,
+              "logits": 151936,
+              "top10_overlap": 8
+            },
+            {
+              "max_abs": 1.6315050167858889,
+              "rms": 0.41106786973036563,
+              "logits": 151936,
+              "top10_overlap": 9
+            }
+          ],
+          "generated_ids": [
+            15,
+            15,
+            15,
+            15
+          ],
+          "reference_ids": [
+            15,
+            15,
+            15,
+            15
+          ]
+        },
+        "manifest": "resident-kv-nvfp4-1-manifest.json"
+      }
+    ]
+  },
+  "admissible_decode_medians_ms": {
+    "resident-bf16": 19.523548499999997,
+    "resident-fused": 18.883351,
+    "resident-split-12": 19.525462500000003,
+    "resident-split-24": 19.511485999999998
+  },
+  "selected": "resident-fused"
+}

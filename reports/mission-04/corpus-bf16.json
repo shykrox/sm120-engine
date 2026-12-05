@@ -1,0 +1,325 @@
+{
+  "kv_nvfp4": false,
+  "all_pass": true,
+  "cases": [
+    {
+      "id": "arithmetic-fr",
+      "expected": "153",
+      "oracle_text": "153",
+      "oracle_matches_target": true,
+      "input_ids": [
+        151644,
+        872,
+        198,
+        47168,
+        1111,
+        220,
+        16,
+        22,
+        36191,
+        220,
+        24,
+        13,
+        50123,
+        3511,
+        82,
+        28021,
+        1114,
+        1346,
+        512,
+        12736,
+        13,
+        151645,
+        198,
+        151644,
+        77091,
+        198,
+        151667,
+        271,
+        151668,
+        271
+      ],
+      "quality": {
+        "generated_ids": [
+          16,
+          20,
+          18,
+          151645
+        ],
+        "reference_ids": [
+          16,
+          20,
+          18,
+          151645
+        ],
+        "matching_prefix": 4,
+        "common_prefix_steps": [
+          {
+            "max_abs": 3.42875366214912e-05,
+            "rms": 8.975030493455305e-06,
+            "kl_reference_candidate": 1.4523531626170884e-16,
+            "top10_overlap": 10
+          },
+          {
+            "max_abs": 4.00534960931509e-05,
+            "rms": 8.72564012496925e-06,
+            "kl_reference_candidate": 2.5192657151145415e-16,
+            "top10_overlap": 10
+          },
+          {
+            "max_abs": 3.6243193359375425e-05,
+            "rms": 8.509537977349825e-06,
+            "kl_reference_candidate": -4.216560868078494e-18,
+            "top10_overlap": 10
+          },
+          {
+            "max_abs": 2.9326156005815562e-05,
+            "rms": 6.9719957156914145e-06,
+            "kl_reference_candidate": 5.848573209057953e-16,
+            "top10_overlap": 10
+          }
+        ],
+        "baseline_fidelity_gate": true
+      },
+      "boundary_bytes": 540672,
+      "boundary_transport": "p2p",
+      "decode_step_ms": [
+        19.549453,
+        19.51153,
+        19.518173
+      ],
+      "manifest": "arithmetic-fr-manifest.json"
+    },
+    {
+      "id": "python-range",
+      "expected": "4",
+      "oracle_text": "5",
+      "oracle_matches_target": false,
+      "input_ids": [
+        151644,
+        872,
+        198,
+        20841,
+        448,
+        279,
+        7546,
+        1172,
+        13,
+        758,
+        13027,
+        11,
+        1128,
+        374,
+        2422,
+        7307,
+        22345,
+        7,
+        17,
+        11,
+        220,
+        16,
+        15,
+        11,
+        220,
+        17,
+        7705,
+        30,
+        151645,
+        198,
+        151644,
+        77091,
+        198,
+        151667,
+        271,
+        151668,
+        271
+      ],
+      "quality": {
+        "generated_ids": [
+          20,
+          151645
+        ],
+        "reference_ids": [
+          20,
+          151645
+        ],
+        "matching_prefix": 2,
+        "common_prefix_steps": [
+          {
+            "max_abs": 4.57862304692469e-05,
+            "rms": 9.503649602161113e-06,
+            "kl_reference_candidate": 3.250114756007155e-15,
+            "top10_overlap": 10
+          },
+          {
+            "max_abs": 3.05222656251658e-05,
+            "rms": 5.5193440585810275e-06,
+            "kl_reference_candidate": -1.0694052805874783e-16,
+            "top10_overlap": 10
+          }
+        ],
+        "baseline_fidelity_gate": true
+      },
+      "boundary_bytes": 622592,
+      "boundary_transport": "p2p",
+      "decode_step_ms": [
+        19.543872
+      ],
+      "manifest": "python-range-manifest.json"
+    },
+    {
+      "id": "retrieval-fr",
+      "expected": "azur",
+      "oracle_text": "azur",
+      "oracle_matches_target": true,
+      "input_ids": [
+        151644,
+        872,
+        198,
+        21667,
+        3845,
+        31247,
+        265,
+        13,
+        1967,
+        52476,
+        362,
+        683,
+        1167,
+        939,
+        12713,
+        1842,
+        939,
+        3933,
+        76560,
+        13,
+        1967,
+        2038,
+        409,
+        1187,
+        59072,
+        29181,
+        1788,
+        12376,
+        324,
+        13,
+        11615,
+        38004,
+        409,
+        94643,
+        14789,
+        662,
+        18299,
+        263,
+        55221,
+        13,
+        1967,
+        52476,
+        425,
+        6286,
+        811,
+        1187,
+        59072,
+        26333,
+        11,
+        15522,
+        512,
+        2038,
+        1788,
+        85015,
+        13,
+        38683,
+        2162,
+        15398,
+        1788,
+        67903,
+        7888,
+        326,
+        55898,
+        1842,
+        6185,
+        46738,
+        18672,
+        64599,
+        13,
+        11615,
+        14932,
+        804,
+        409,
+        136491,
+        14789,
+        3784,
+        76580,
+        3049,
+        13,
+        3406,
+        301,
+        1788,
+        512,
+        2038,
+        409,
+        1187,
+        59072,
+        29181,
+        937,
+        50123,
+        3511,
+        82,
+        1346,
+        650,
+        3852,
+        13,
+        151645,
+        198,
+        151644,
+        77091,
+        198,
+        151667,
+        271,
+        151668,
+        271
+      ],
+      "quality": {
+        "generated_ids": [
+          1370,
+          324,
+          151645
+        ],
+        "reference_ids": [
+          1370,
+          324,
+          151645
+        ],
+        "matching_prefix": 3,
+        "common_prefix_steps": [
+          {
+            "max_abs": 3.1474145507637274e-05,
+            "rms": 4.951849625204068e-06,
+            "kl_reference_candidate": 2.3147625236642616e-12,
+            "top10_overlap": 10
+          },
+          {
+            "max_abs": 3.432916015633225e-05,
+            "rms": 7.181777715870414e-06,
+            "kl_reference_candidate": -4.95476374535338e-17,
+            "top10_overlap": 10
+          },
+          {
+            "max_abs": 2.908741076657062e-05,
+            "rms": 5.958579533823289e-06,
+            "kl_reference_candidate": 8.231481097561903e-16,
+            "top10_overlap": 10
+          }
+        ],
+        "baseline_fidelity_gate": true
+      },
+      "boundary_bytes": 1753088,
+      "boundary_transport": "p2p",
+      "decode_step_ms": [
+        19.678688,
+        19.687093
+      ],
+      "manifest": "retrieval-fr-manifest.json"
+    }
+  ]
+}

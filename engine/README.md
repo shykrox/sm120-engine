@@ -51,3 +51,13 @@ podman run --rm --name m03-chat --network=none --pull=never --read-only --memory
 Démarrer depuis la racine du dépôt. Le client et le runtime partagent la DRAM de la machine; éviter de lancer simultanément un autre parcours du modèle entier. [Validation du chat](../reports/mission-03/chat-validation.json).
 
 La suite locale s’exécute avec `bash engine/tools/test.sh` après import des métadonnées officielles.
+
+## Optimisations M04
+
+```sh
+bash engine/tools/build.sh -C resident all test
+python3 -B engine/tools/run_cuda.py --resident --fused-projections --ids 155,284,220,17 --generate 4 --timings
+python3 -B engine/autotune/tune_gpu.py --output engine/build/profil-nouveau
+```
+
+[GPU résident](resident/README.md) · [Format et prépacking](documentation/packed-m04.md) · [Rapport M04](../reports/mission-04/campaign.md).

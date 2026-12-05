@@ -37,3 +37,7 @@ Branche de recherche `research/mission-02-sm120`, à partir de `c767f8f`, avec r
 ## Mission 03
 
 Branche `research/mission-03-engine` issue de `ba56d9a`. Le moteur C++ indépendant a été construit et exécuté avec le pin Qwen3-8B officiel. Les tests de fidélité et l’état par jalon figurent dans [le rapport de campagne](reports/mission-03/campaign.md). L’ADR initial et les interfaces permettent de remplacer séparément le placement, les projections et le cache.
+
+## Mission 04
+
+Branche research/mission-04-optimization. L’[ADR 0002](engine/documentation/adr/0002-autonomie.md) fixe le périmètre autonome. La référence M03 a été profilée en isolation. Le pipeline BF16 résident, le P2P de frontière et la fusion optionnelle sont validés sur le vrai Qwen3-8B. Le prépack NVFP4 v1 charge directement 253 matrices et reproduit le W4A4 à la volée. Le diagnostic isole la quantification et l’arrondi de sortie du chemin testé. W4A4 et KV NVFP4 restent expérimentaux. [Campagne](reports/mission-04/campaign.md) · [Reprise](reports/mission-04/resume.md).

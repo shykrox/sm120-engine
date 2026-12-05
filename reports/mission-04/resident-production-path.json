@@ -1,0 +1,1 @@
+{"generated_ids":[15,15,15,15],"load_ms":1292.07955,"prefill_ms":46.51333,"first_token_ms":1338.59288,"decode_step_ms":[19.406652,19.415789,19.406191],"layer_split":[18,18],"resident_bytes":[8192097024,8192712964],"boundary_transport":"p2p","boundary_bytes":114688}
