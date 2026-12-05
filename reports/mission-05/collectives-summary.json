@@ -1,0 +1,244 @@
+{
+  "modes": {
+    "p2p": {
+      "short_verify": {
+        "generated_ids": [
+          15,
+          15,
+          15,
+          15
+        ],
+        "load_ms": 1914.05705,
+        "prefill_ms": 40.310503,
+        "first_token_ms": 1954.36756,
+        "decode_step_ms": [
+          11.167929,
+          11.124036,
+          11.127372
+        ],
+        "placement": "tp2",
+        "collective_transport": "p2p-peer-load",
+        "fused_projections": true,
+        "resident_bytes": [
+          8192349440,
+          9437625092
+        ],
+        "kv_format": "fp32",
+        "kv_bytes_per_token": 294912,
+        "transfers": {
+          "forward_steps": 7,
+          "fp32_collectives": 504,
+          "collective_vector_bytes": 8257536,
+          "peer_partial_reads": 1008,
+          "peer_partial_read_bytes": 16515072,
+          "weight_upload_bytes": 17626738688,
+          "host_to_device_token_args": 14,
+          "host_to_device_token_arg_bytes": 56,
+          "device_to_host_token_ids": 4,
+          "device_to_host_token_id_bytes": 16,
+          "device_to_host_logit_copies": 4,
+          "device_to_host_logit_bytes": 2430976,
+          "host_activation_bytes": 0
+        }
+      },
+      "median_per_trial_ms": [
+        11.063331,
+        11.056758,
+        11.062549
+      ],
+      "median_ms": 11.062549
+    },
+    "nccl": {
+      "short_verify": {
+        "generated_ids": [
+          15,
+          15,
+          15,
+          15
+        ],
+        "load_ms": 2285.54101,
+        "prefill_ms": 56.279899,
+        "first_token_ms": 2341.82091,
+        "decode_step_ms": [
+          11.375582,
+          11.374209,
+          11.385081
+        ],
+        "placement": "tp2",
+        "collective_transport": "nccl",
+        "nccl_version": 23203,
+        "fused_projections": true,
+        "resident_bytes": [
+          8192349440,
+          9437625092
+        ],
+        "kv_format": "fp32",
+        "kv_bytes_per_token": 294912,
+        "transfers": {
+          "forward_steps": 7,
+          "fp32_collectives": 504,
+          "collective_vector_bytes": 8257536,
+          "peer_partial_reads": 0,
+          "peer_partial_read_bytes": 0,
+          "weight_upload_bytes": 17626738688,
+          "host_to_device_token_args": 14,
+          "host_to_device_token_arg_bytes": 56,
+          "device_to_host_token_ids": 4,
+          "device_to_host_token_id_bytes": 16,
+          "device_to_host_logit_copies": 4,
+          "device_to_host_logit_bytes": 2430976,
+          "host_activation_bytes": 0
+        }
+      },
+      "median_per_trial_ms": [
+        11.32655,
+        11.33219,
+        11.331007
+      ],
+      "median_ms": 11.331007
+    }
+  },
+  "context_1024": {
+    "pipeline": {
+      "generated_ids": [
+        155,
+        284,
+        220,
+        17,
+        155,
+        284
+      ],
+      "load_ms": 1269.84339,
+      "prefill_ms": 10568.4448,
+      "first_token_ms": 11838.2882,
+      "decode_step_ms": [
+        25.246062,
+        25.263164,
+        25.273784,
+        25.29282,
+        25.269897
+      ],
+      "layer_split": [
+        18,
+        18
+      ],
+      "resident_bytes": [
+        8342927872,
+        8343543812
+      ],
+      "boundary_transport": "p2p",
+      "boundary_bytes": 16859136,
+      "kv_format": "fp32",
+      "kv_bytes_per_token": 294912,
+      "transfers": {
+        "forward_steps": 1029,
+        "peer_residual_copies": 1029,
+        "peer_residual_bytes": 16859136,
+        "weight_upload_bytes": 16381470720,
+        "host_to_device_token_args": 1029,
+        "host_to_device_token_arg_bytes": 4116,
+        "device_to_host_token_ids": 6,
+        "device_to_host_token_id_bytes": 24,
+        "device_to_host_logit_copies": 6,
+        "device_to_host_logit_bytes": 3646464,
+        "host_activation_bytes": 0
+      },
+      "fused_projections": true,
+      "projection_kernel_launches": 148182,
+      "graph_decode_steps": 0,
+      "graph_launches": 0,
+      "graph_prepare_ms": 0
+    },
+    "p2p": {
+      "generated_ids": [
+        155,
+        284,
+        220,
+        17,
+        155,
+        284
+      ],
+      "load_ms": 1909.28625,
+      "prefill_ms": 10883.1795,
+      "first_token_ms": 12792.4658,
+      "decode_step_ms": [
+        13.105129,
+        13.096012,
+        13.120268,
+        13.107954,
+        13.118445
+      ],
+      "placement": "tp2",
+      "collective_transport": "p2p-peer-load",
+      "fused_projections": true,
+      "resident_bytes": [
+        8343114880,
+        9588390532
+      ],
+      "kv_format": "fp32",
+      "kv_bytes_per_token": 294912,
+      "transfers": {
+        "forward_steps": 1029,
+        "fp32_collectives": 74088,
+        "collective_vector_bytes": 1213857792,
+        "peer_partial_reads": 148176,
+        "peer_partial_read_bytes": 2427715584,
+        "weight_upload_bytes": 17626738688,
+        "host_to_device_token_args": 2058,
+        "host_to_device_token_arg_bytes": 8232,
+        "device_to_host_token_ids": 6,
+        "device_to_host_token_id_bytes": 24,
+        "device_to_host_logit_copies": 6,
+        "device_to_host_logit_bytes": 3646464,
+        "host_activation_bytes": 0
+      },
+      "exact_logits_vs_pipeline": false
+    },
+    "nccl": {
+      "generated_ids": [
+        155,
+        284,
+        220,
+        17,
+        155,
+        284
+      ],
+      "load_ms": 2147.64962,
+      "prefill_ms": 11164.1732,
+      "first_token_ms": 13311.8228,
+      "decode_step_ms": [
+        13.375802,
+        13.419515,
+        13.383737,
+        13.387735,
+        13.364301
+      ],
+      "placement": "tp2",
+      "collective_transport": "nccl",
+      "nccl_version": 23203,
+      "fused_projections": true,
+      "resident_bytes": [
+        8343114880,
+        9588390532
+      ],
+      "kv_format": "fp32",
+      "kv_bytes_per_token": 294912,
+      "transfers": {
+        "forward_steps": 1029,
+        "fp32_collectives": 74088,
+        "collective_vector_bytes": 1213857792,
+        "peer_partial_reads": 0,
+        "peer_partial_read_bytes": 0,
+        "weight_upload_bytes": 17626738688,
+        "host_to_device_token_args": 2058,
+        "host_to_device_token_arg_bytes": 8232,
+        "device_to_host_token_ids": 6,
+        "device_to_host_token_id_bytes": 24,
+        "device_to_host_logit_copies": 6,
+        "device_to_host_logit_bytes": 3646464,
+        "host_activation_bytes": 0
+      },
+      "exact_logits_vs_pipeline": false
+    }
+  }
+}
