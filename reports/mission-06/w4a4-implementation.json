@@ -1,0 +1,40 @@
+{
+  "category": "same_recipe_implementation",
+  "pass": true,
+  "compared_logits": 607744,
+  "steps": [
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "kl_reference_candidate": 0.0,
+      "top10_overlap": 10,
+      "top_k": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "kl_reference_candidate": 0.0,
+      "top10_overlap": 10,
+      "top_k": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "kl_reference_candidate": 0.0,
+      "top10_overlap": 10,
+      "top_k": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "kl_reference_candidate": 0.0,
+      "top10_overlap": 10,
+      "top_k": 10
+    }
+  ],
+  "same_recipe_declaration": "M04 W4A4 E2M1/E4M3, sorties de projection BF16, positions 155,284,220,17,15,15,15",
+  "sha256": {
+    "w4a4-quantized-oracle.json:0": "7a4ee5d5f462da248b7f3d6dcbc090ef2573bb03e18f6803dc122fdb9bdcf609",
+    "fp4-first.json:1": "5a90231798c7b22d939905fecc764ba14fe9d1dd220e8de0a8f0fab9a6928582"
+  }
+}

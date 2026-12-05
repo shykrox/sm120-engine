@@ -1,0 +1,24 @@
+{
+  "pin": "210d026faf9955653af8916fad021475a3f00453",
+  "source_sha256": "395a5c88d1580d69855fbaee9450270578df1ad5af6259771cd0a42c20e99f05",
+  "split": "validation",
+  "fixture_sha256": "9ad25c20288d5eeae92442b778a5fdd6c6d2a7b99103c069a065292fb4305c88",
+  "ids": [
+    "Mercury_7207620",
+    "MCAS_1998_4_8",
+    "Mercury_7085820",
+    "NCEOGA_2013_8_40",
+    "Mercury_7190155",
+    "Mercury_7026198",
+    "Mercury_7246995",
+    "Mercury_7251668",
+    "Mercury_7103215",
+    "Mercury_SC_400339",
+    "Mercury_7242743",
+    "VASoL_2008_5_19",
+    "Mercury_417146",
+    "Mercury_7141698",
+    "Mercury_7115273",
+    "Mercury_7135310"
+  ]
+}
