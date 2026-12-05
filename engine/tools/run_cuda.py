@@ -21,12 +21,13 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--resident", action="store_true")
     modes.add_argument("--tp2", action="store_true")
+    modes.add_argument("--tp2-nccl", action="store_true")
     parser.add_argument("--manifest", type=Path, default=ROOT / "engine/build/cuda-manifest.json")
     options, forward = parser.parse_known_args()
     pack_verification = None
     if "--packed" in forward:
         position = forward.index("--packed")
-        if options.resident or options.tp2 or "--nvfp4" not in forward or position + 1 >= len(forward):
+        if options.resident or options.tp2 or options.tp2_nccl or "--nvfp4" not in forward or position + 1 >= len(forward):
             parser.error("--packed requires --nvfp4 and a directory under /src/checkpoints")
         relative = Path(forward[position + 1])
         if relative.parent != Path("/src/checkpoints") or relative.name in ("", ".", ".."):
@@ -37,7 +38,13 @@ def main():
         pack_verification = json.loads(subprocess.check_output([
             sys.executable, "-B", str(ROOT / "engine/compiler/packed_manifest.py"), str(path)
         ], text=True))
-    binary_name = "sm120-tp2" if options.tp2 else "sm120-resident" if options.resident else "sm120-cuda"
+    binary_name = "sm120-cuda"
+    if options.resident:
+        binary_name = "sm120-resident"
+    elif options.tp2:
+        binary_name = "sm120-tp2"
+    elif options.tp2_nccl:
+        binary_name = "sm120-tp2-nccl"
     backend = ["--cuda"] if binary_name == "sm120-cuda" and "--nvfp4" not in forward else []
     args = ["podman", "run", "--rm", "--name", name, "--pull=never", "--network=none",
             "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",

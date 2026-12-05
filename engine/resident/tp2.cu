@@ -3,6 +3,10 @@
 #include "../model_formats/model.hpp"
 #include "../runtime/qwen.hpp"
 
+#ifdef SM120_TP2_NCCL
+#include <nccl.h>
+#endif
+
 #include <array>
 #include <charconv>
 #include <chrono>
@@ -49,6 +53,61 @@ struct Layer {
     Device<BF16> pre, post, q, k, v, o, qnorm, knorm, gate, up, down;
     Device<float> keys, values;
 };
+
+#ifdef SM120_TP2_NCCL
+void check_nccl(ncclResult_t status, const char* operation) {
+    if (status != ncclSuccess)
+        throw std::runtime_error(std::string(operation) + ": " + ncclGetErrorString(status));
+}
+
+class NcclPair {
+    std::array<ncclComm_t, 2> comm{};
+
+public:
+    int version = 0;
+
+    void initialize() {
+        const int devices[] = {0, 1};
+        check_nccl(ncclGetVersion(&version), "query NCCL version");
+        check_nccl(ncclCommInitAll(comm.data(), int(comm.size()), devices), "initialize two NCCL ranks");
+    }
+
+    void sum(float* first, float* second, size_t count, cudaStream_t stream0, cudaStream_t stream1) {
+        check_nccl(ncclGroupStart(), "start NCCL all-reduce group");
+        const auto rank0 = ncclAllReduce(first, first, count, ncclFloat32, ncclSum, comm[0], stream0);
+        const auto rank1 = ncclAllReduce(second, second, count, ncclFloat32, ncclSum, comm[1], stream1);
+        const auto end = ncclGroupEnd();
+        check_nccl(rank0, "enqueue NCCL all-reduce rank 0");
+        check_nccl(rank1, "enqueue NCCL all-reduce rank 1");
+        check_nccl(end, "complete NCCL all-reduce group");
+    }
+
+    void finish() {
+        check_nccl(ncclGroupStart(), "start NCCL finalization group");
+        const auto rank0 = ncclCommFinalize(comm[0]);
+        const auto rank1 = ncclCommFinalize(comm[1]);
+        const auto end = ncclGroupEnd();
+        check_nccl(rank0, "finalize NCCL rank 0");
+        check_nccl(rank1, "finalize NCCL rank 1");
+        check_nccl(end, "complete NCCL finalization group");
+        for (auto& rank : comm) {
+            check_nccl(ncclCommDestroy(rank), "destroy NCCL rank");
+            rank = nullptr;
+        }
+    }
+
+    void abort() noexcept {
+        if ((!comm[0] && !comm[1]) || ncclGroupStart() != ncclSuccess) return;
+        for (auto& rank : comm) {
+            if (rank) (void)ncclCommAbort(rank);
+            rank = nullptr;
+        }
+        (void)ncclGroupEnd();
+    }
+
+    ~NcclPair() { abort(); }
+};
+#endif
 
 struct Rank {
     const int id;
@@ -116,12 +175,15 @@ struct Rank {
         return weight;
     }
 
-    void initialize(const Model& model, const Config& c, size_t capacity, std::span<unsigned char> staging) {
+    void initialize(const Model& model, const Config& c, size_t capacity, bool use_p2p,
+                    std::span<unsigned char> staging) {
         select();
-        check(cudaDeviceEnablePeerAccess(1 - id, 0), "enable TP2 peer access");
         check(cudaStreamCreateWithFlags(&stream, cudaStreamNonBlocking), "create TP2 rank stream");
-        check(cudaEventCreateWithFlags(&attention_ready, cudaEventDisableTiming), "create TP2 attention event");
-        check(cudaEventCreateWithFlags(&mlp_ready, cudaEventDisableTiming), "create TP2 MLP event");
+        if (use_p2p) {
+            check(cudaDeviceEnablePeerAccess(1 - id, 0), "enable TP2 peer access");
+            check(cudaEventCreateWithFlags(&attention_ready, cudaEventDisableTiming), "create TP2 attention event");
+            check(cudaEventCreateWithFlags(&mlp_ready, cudaEventDisableTiming), "create TP2 MLP event");
+        }
         const size_t qw = c.heads * c.dim, kw = c.kv_heads * c.dim;
         const size_t cache_size = product(capacity, kw / 2);
         residual = allocate<float>(c.hidden);
@@ -253,8 +315,35 @@ class TP2 {
     const Config c;
     const size_t capacity;
     const bool fused;
+    const bool use_nccl;
     size_t position = 0, returned_ids = 0, logit_copies = 0;
     Rank first{0}, second{1};
+#ifdef SM120_TP2_NCCL
+    NcclPair nccl;
+
+    void all_reduce(float* a, float* b) {
+        nccl.sum(a, b, c.hidden, first.stream, second.stream);
+        first.select();
+        add_residual<<<grid(c.hidden), block, 0, first.stream>>>(first.residual.get(), a, c.hidden);
+        check(cudaGetLastError(), "add rank 0 NCCL result to the residual");
+        second.select();
+        add_residual<<<grid(c.hidden), block, 0, second.stream>>>(second.residual.get(), b, c.hidden);
+        check(cudaGetLastError(), "add rank 1 NCCL result to the residual");
+    }
+
+    void layer_nccl(size_t i) {
+        first.select();
+        first.attention_rank(c, i, position, fused);
+        second.select();
+        second.attention_rank(c, i, position, fused);
+        all_reduce(first.attention_partial.get(), second.attention_partial.get());
+        first.select();
+        first.mlp_rank(c, i, fused);
+        second.select();
+        second.mlp_rank(c, i, fused);
+        all_reduce(first.mlp_partial.get(), second.mlp_partial.get());
+    }
+#endif
 
     void check_rank(int rank) const {
         cudaDeviceProp property{};
@@ -267,14 +356,16 @@ class TP2 {
             blocks_for(std::max({projection_rows, c.intermediate, c.hidden, c.vocab, capacity}), warps) >
                 size_t(property.maxGridSize[0]))
             throw std::runtime_error("TP2 requires compatible SM120 devices and launch shapes");
-        int peer = 0;
-        check(cudaDeviceCanAccessPeer(&peer, rank, 1 - rank), "query bilateral CUDA P2P access");
-        if (!peer) throw std::runtime_error("TP2 requires bilateral CUDA P2P access");
+        if (!use_nccl) {
+            int peer = 0;
+            check(cudaDeviceCanAccessPeer(&peer, rank, 1 - rank), "query bilateral CUDA P2P access");
+            if (!peer) throw std::runtime_error("Custom TP2 requires bilateral CUDA P2P access");
+        }
     }
 
 public:
-    TP2(const Model& model, Config config, size_t length, bool fused_projections)
-        : c(config), capacity(length), fused(fused_projections) {
+    TP2(const Model& model, Config config, size_t length, bool fused_projections, bool nccl_collective)
+        : c(config), capacity(length), fused(fused_projections), use_nccl(nccl_collective) {
         if (c.heads % 2 || c.kv_heads % 2 || c.heads % c.kv_heads || c.dim % 2 || c.intermediate % 2 ||
             !(float(c.epsilon) > 0) || !(float(c.theta) > 0) ||
             !std::isfinite(float(c.epsilon)) || !std::isfinite(float(c.theta)))
@@ -284,12 +375,18 @@ public:
         if (visible < 2) throw std::runtime_error("TP2 requires two visible CUDA devices");
         check_rank(first.id);
         check_rank(second.id);
+#ifdef SM120_TP2_NCCL
+        if (use_nccl) nccl.initialize();
+#endif
         std::vector<unsigned char> staging(2 * mib);
-        first.initialize(model, c, capacity, staging);
-        second.initialize(model, c, capacity, staging);
+        first.initialize(model, c, capacity, !use_nccl, staging);
+        second.initialize(model, c, capacity, !use_nccl, staging);
     }
 
     ~TP2() {
+#ifdef SM120_TP2_NCCL
+        nccl.abort();
+#endif
         if (cudaSetDevice(first.id) == cudaSuccess) cudaStreamSynchronize(first.stream);
         if (cudaSetDevice(second.id) == cudaSuccess) cudaStreamSynchronize(second.stream);
     }
@@ -301,6 +398,12 @@ public:
         first.begin(c, position, input);
         second.begin(c, position, input);
         for (size_t i = 0; i < c.layers; ++i) {
+#ifdef SM120_TP2_NCCL
+            if (use_nccl) {
+                layer_nccl(i);
+                continue;
+            }
+#endif
             first.select();
             first.attention_rank(c, i, position, fused);
             first.publish(first.attention_ready);
@@ -336,15 +439,22 @@ public:
 
     void report() const {
         const size_t collectives = position * c.layers * 2;
-        std::cout << ",\"placement\":\"tp2\",\"collective_transport\":\"p2p-peer-load\""
+        const size_t peer_reads = use_nccl ? 0 : collectives * 2;
+        std::cout << ",\"placement\":\"tp2\",\"collective_transport\":\""
+                  << (use_nccl ? "nccl" : "p2p-peer-load") << '"';
+#ifdef SM120_TP2_NCCL
+        if (use_nccl) std::cout << ",\"nccl_version\":" << nccl.version;
+#endif
+        std::cout
                   << ",\"fused_projections\":" << (fused ? "true" : "false")
                   << ",\"resident_bytes\":[" << first.resident_bytes << ',' << second.resident_bytes << ']'
                   << ",\"kv_format\":\"fp32\",\"kv_bytes_per_token\":"
                   << 2 * c.layers * c.dim * c.kv_heads * sizeof(float)
                   << ",\"transfers\":{\"forward_steps\":" << position
                   << ",\"fp32_collectives\":" << collectives
-                  << ",\"peer_partial_reads\":" << collectives * 2
-                  << ",\"peer_partial_read_bytes\":" << collectives * 2 * c.hidden * sizeof(float)
+                  << ",\"collective_vector_bytes\":" << collectives * c.hidden * sizeof(float)
+                  << ",\"peer_partial_reads\":" << peer_reads
+                  << ",\"peer_partial_read_bytes\":" << peer_reads * c.hidden * sizeof(float)
                   << ",\"weight_upload_bytes\":" << first.uploaded_bytes + second.uploaded_bytes
                   << ",\"host_to_device_token_args\":" << position * 2
                   << ",\"host_to_device_token_arg_bytes\":" << position * 2 * sizeof(int)
@@ -354,10 +464,23 @@ public:
                   << ",\"device_to_host_logit_bytes\":" << logit_copies * c.vocab * sizeof(float)
                   << ",\"host_activation_bytes\":0}";
     }
+
+    void finish() {
+#ifdef SM120_TP2_NCCL
+        if (use_nccl) {
+            first.select();
+            check(cudaStreamSynchronize(first.stream), "drain NCCL rank 0");
+            second.select();
+            check(cudaStreamSynchronize(second.stream), "drain NCCL rank 1");
+            nccl.finish();
+        }
+#endif
+    }
 };
 
 constexpr std::string_view usage =
-    "Usage: sm120-tp2 MODEL --ids ID[,ID...] [--generate N] [--fused-projections] [--logits] [--timings]";
+    "Usage: sm120-tp2 MODEL --ids ID[,ID...] [--generate N] [--fused-projections] "
+    "[--collective p2p|nccl] [--logits] [--timings]";
 
 size_t natural(std::string_view value) {
     size_t n = 0;
@@ -400,19 +523,28 @@ int run(int argc, char** argv) {
     if (argc < 2) throw std::runtime_error(std::string(usage));
     std::vector<size_t> ids;
     size_t count = 1;
-    bool show_logits = false, timings = false, fused = false;
+    bool show_logits = false, timings = false, fused = false, use_nccl = false;
     for (int i = 2; i < argc; ++i) {
         const std::string_view flag(argv[i]);
         if (flag == "--json") continue;
         if (flag == "--logits") { show_logits = true; continue; }
         if (flag == "--fused-projections") { fused = true; continue; }
         if (flag == "--timings") { timings = true; continue; }
-        if (flag != "--ids" && flag != "--generate") throw std::runtime_error("Unknown option: " + std::string(flag));
+        if (flag != "--ids" && flag != "--generate" && flag != "--collective")
+            throw std::runtime_error("Unknown option: " + std::string(flag));
         if (++i == argc) throw std::runtime_error("Missing option value: " + std::string(flag));
         if (flag == "--ids") ids = parse_ids(argv[i]);
-        else count = natural(argv[i]);
+        else if (flag == "--generate") count = natural(argv[i]);
+        else {
+            const std::string_view name(argv[i]);
+            if (name != "p2p" && name != "nccl") throw std::runtime_error("Unknown TP2 collective: " + std::string(name));
+            use_nccl = name == "nccl";
+        }
     }
     if (ids.empty()) throw std::runtime_error("A nonempty prompt is required");
+#ifndef SM120_TP2_NCCL
+    if (use_nccl) throw std::runtime_error("NCCL is available in the optional sm120-tp2-nccl binary");
+#endif
     const auto start = Clock::now();
     const Model model{std::filesystem::path(argv[1])};
     const auto c = Config::read(model);
@@ -420,7 +552,7 @@ int run(int argc, char** argv) {
     if (std::any_of(ids.begin(), ids.end(), [&](size_t id) { return id >= c.vocab; }))
         throw std::runtime_error("Prompt token ID is outside the vocabulary");
     const double eos = model.number("eos_token_id", -1);
-    TP2 runtime(model, c, ids.size() + count, fused);
+    TP2 runtime(model, c, ids.size() + count, fused, use_nccl);
     const auto loaded = Clock::now();
     std::vector<float> logits(show_logits ? c.vocab : 0);
     for (size_t i = 0; i + 1 < ids.size(); ++i) runtime.step(int(ids[i]), false);
@@ -445,6 +577,7 @@ int run(int argc, char** argv) {
             array(logits);
         }
     }
+    runtime.finish();
     if (show_logits) std::cout << "],";
     std::cout << "\"generated_ids\":";
     array(generated);
