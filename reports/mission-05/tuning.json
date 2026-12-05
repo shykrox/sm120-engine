@@ -1,0 +1,511 @@
+{
+  "identity": {
+    "gpus": [
+      "GPU-149fb451-673f-fa05-6934-47cbb52b064e, 00000000:01:00.0, NVIDIA GeForce RTX 5080, 12.0, 16303, 620.73.04",
+      "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997, 00000000:03:00.0, NVIDIA GeForce RTX 5080, 12.0, 16303, 620.73.04"
+    ],
+    "kernel": "7.3.6-300.fc45.x86_64",
+    "checkpoint_sha256": "743c20e8c6025bcb1a629f562234c08efd626384b926ffdf4519efb6fa69ece3",
+    "oracle_sha256": "a681a454562b3a08926bc53ab0d70c707a34e419756f77d272f11bd2b336b5e8",
+    "image": "711046230a9bffebb05cffe74b3b2d83f33ff16dc40e61e1d83ba1e71bc1ff60",
+    "ids": [
+      155,
+      284,
+      220,
+      17
+    ],
+    "generate": 4,
+    "recipes": {
+      "resident-fused": [
+        "--resident",
+        "--fused-projections"
+      ],
+      "resident-graphs": [
+        "--resident",
+        "--fused-projections",
+        "--cuda-graphs"
+      ],
+      "tp2-fused": [
+        "--tp2",
+        "--fused-projections"
+      ],
+      "resident-kv-nvfp4": [
+        "--resident",
+        "--kv-nvfp4"
+      ]
+    },
+    "binaries": {
+      "resident-fused": "1a0cc00de45cdacde5f40317963b615f5b36b16018c3f4f133899f904c204887",
+      "resident-graphs": "1a0cc00de45cdacde5f40317963b615f5b36b16018c3f4f133899f904c204887",
+      "tp2-fused": "8974a0c6abc1d8c1963a822d27203d3349d8d360f24198871b51fb62abfb54c0",
+      "resident-kv-nvfp4": "1a0cc00de45cdacde5f40317963b615f5b36b16018c3f4f133899f904c204887"
+    },
+    "packed_manifest_sha256": null
+  },
+  "trials_per_candidate": 2,
+  "measurements": {
+    "resident-fused": [
+      {
+        "status": "accepted",
+        "decode_step_ms": [
+          18.942338,
+          18.956966,
+          18.932119
+        ],
+        "first_token_ms": 1348.63204,
+        "resident_bytes": [
+          8192097024,
+          8192712964
+        ],
+        "quality": {
+          "prefill": {
+            "max_abs": 1.2400350341668087e-05,
+            "rms": 3.6652556639464184e-06,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          "decode": [
+            {
+              "max_abs": 3.14684313966751e-05,
+              "rms": 5.034626878477757e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 2.2890957031229675e-05,
+              "rms": 3.4739472689782018e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 3.0044227295356052e-05,
+              "rms": 3.602936487098497e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            }
+          ],
+          "generated_ids": [
+            15,
+            15,
+            15,
+            15
+          ],
+          "reference_ids": [
+            15,
+            15,
+            15,
+            15
+          ]
+        },
+        "manifest": "resident-fused-0-manifest.json"
+      },
+      {
+        "status": "accepted",
+        "decode_step_ms": [
+          18.931678,
+          18.928412,
+          18.946937
+        ],
+        "first_token_ms": 1322.0696,
+        "resident_bytes": [
+          8192097024,
+          8192712964
+        ],
+        "quality": {
+          "prefill": {
+            "max_abs": 1.2400350341668087e-05,
+            "rms": 3.6652556639464184e-06,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          "decode": [
+            {
+              "max_abs": 3.14684313966751e-05,
+              "rms": 5.034626878477757e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 2.2890957031229675e-05,
+              "rms": 3.4739472689782018e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 3.0044227295356052e-05,
+              "rms": 3.602936487098497e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            }
+          ],
+          "generated_ids": [
+            15,
+            15,
+            15,
+            15
+          ],
+          "reference_ids": [
+            15,
+            15,
+            15,
+            15
+          ]
+        },
+        "manifest": "resident-fused-1-manifest.json"
+      }
+    ],
+    "resident-graphs": [
+      {
+        "status": "accepted",
+        "decode_step_ms": [
+          18.908615,
+          18.825107,
+          18.828232
+        ],
+        "first_token_ms": 1318.86589,
+        "resident_bytes": [
+          8192097040,
+          8192712980
+        ],
+        "quality": {
+          "prefill": {
+            "max_abs": 1.2400350341668087e-05,
+            "rms": 3.6652556639464184e-06,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          "decode": [
+            {
+              "max_abs": 3.14684313966751e-05,
+              "rms": 5.034626878477757e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 2.2890957031229675e-05,
+              "rms": 3.4739472689782018e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 3.0044227295356052e-05,
+              "rms": 3.602936487098497e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            }
+          ],
+          "generated_ids": [
+            15,
+            15,
+            15,
+            15
+          ],
+          "reference_ids": [
+            15,
+            15,
+            15,
+            15
+          ]
+        },
+        "manifest": "resident-graphs-0-manifest.json"
+      },
+      {
+        "status": "accepted",
+        "decode_step_ms": [
+          18.920076,
+          18.812071,
+          18.827812
+        ],
+        "first_token_ms": 1323.63977,
+        "resident_bytes": [
+          8192097040,
+          8192712980
+        ],
+        "quality": {
+          "prefill": {
+            "max_abs": 1.2400350341668087e-05,
+            "rms": 3.6652556639464184e-06,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          "decode": [
+            {
+              "max_abs": 3.14684313966751e-05,
+              "rms": 5.034626878477757e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 2.2890957031229675e-05,
+              "rms": 3.4739472689782018e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 3.0044227295356052e-05,
+              "rms": 3.602936487098497e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            }
+          ],
+          "generated_ids": [
+            15,
+            15,
+            15,
+            15
+          ],
+          "reference_ids": [
+            15,
+            15,
+            15,
+            15
+          ]
+        },
+        "manifest": "resident-graphs-1-manifest.json"
+      }
+    ],
+    "tp2-fused": [
+      {
+        "status": "accepted",
+        "decode_step_ms": [
+          11.121621,
+          11.112134,
+          11.135477
+        ],
+        "first_token_ms": 1956.33055,
+        "resident_bytes": [
+          8192349440,
+          9437625092
+        ],
+        "quality": {
+          "prefill": {
+            "max_abs": 1.0016143798807775e-05,
+            "rms": 2.1831020253763244e-06,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          "decode": [
+            {
+              "max_abs": 3.28984313968661e-05,
+              "rms": 3.864982552782187e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 2.3840957031673327e-05,
+              "rms": 3.4761782873287496e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 2.6224227294591174e-05,
+              "rms": 3.4048872568304033e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            }
+          ],
+          "generated_ids": [
+            15,
+            15,
+            15,
+            15
+          ],
+          "reference_ids": [
+            15,
+            15,
+            15,
+            15
+          ]
+        },
+        "manifest": "tp2-fused-0-manifest.json"
+      },
+      {
+        "status": "accepted",
+        "decode_step_ms": [
+          11.141469,
+          11.115339,
+          11.112263
+        ],
+        "first_token_ms": 1964.33287,
+        "resident_bytes": [
+          8192349440,
+          9437625092
+        ],
+        "quality": {
+          "prefill": {
+            "max_abs": 1.0016143798807775e-05,
+            "rms": 2.1831020253763244e-06,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          "decode": [
+            {
+              "max_abs": 3.28984313968661e-05,
+              "rms": 3.864982552782187e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 2.3840957031673327e-05,
+              "rms": 3.4761782873287496e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 2.6224227294591174e-05,
+              "rms": 3.4048872568304033e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            }
+          ],
+          "generated_ids": [
+            15,
+            15,
+            15,
+            15
+          ],
+          "reference_ids": [
+            15,
+            15,
+            15,
+            15
+          ]
+        },
+        "manifest": "tp2-fused-1-manifest.json"
+      }
+    ],
+    "resident-kv-nvfp4": [
+      {
+        "status": "quality-failed",
+        "decode_step_ms": [
+          19.826233,
+          19.831913,
+          19.830721
+        ],
+        "first_token_ms": 1317.19613,
+        "resident_bytes": [
+          8191091456,
+          8191707396
+        ],
+        "quality": {
+          "prefill": {
+            "max_abs": 1.8465408059414674,
+            "rms": 0.5194319960376867,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          "decode": [
+            {
+              "max_abs": 1.6043910740112306,
+              "rms": 0.3812408584279761,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 1.3859591502136226,
+              "rms": 0.3592071661523985,
+              "logits": 151936,
+              "top10_overlap": 8
+            },
+            {
+              "max_abs": 1.6315050167858889,
+              "rms": 0.41106786973036563,
+              "logits": 151936,
+              "top10_overlap": 9
+            }
+          ],
+          "generated_ids": [
+            15,
+            15,
+            15,
+            15
+          ],
+          "reference_ids": [
+            15,
+            15,
+            15,
+            15
+          ]
+        },
+        "manifest": "resident-kv-nvfp4-0-manifest.json"
+      },
+      {
+        "status": "quality-failed",
+        "decode_step_ms": [
+          19.835701,
+          19.821574,
+          19.826133
+        ],
+        "first_token_ms": 1333.51843,
+        "resident_bytes": [
+          8191091456,
+          8191707396
+        ],
+        "quality": {
+          "prefill": {
+            "max_abs": 1.8465408059414674,
+            "rms": 0.5194319960376867,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          "decode": [
+            {
+              "max_abs": 1.6043910740112306,
+              "rms": 0.3812408584279761,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 1.3859591502136226,
+              "rms": 0.3592071661523985,
+              "logits": 151936,
+              "top10_overlap": 8
+            },
+            {
+              "max_abs": 1.6315050167858889,
+              "rms": 0.41106786973036563,
+              "logits": 151936,
+              "top10_overlap": 9
+            }
+          ],
+          "generated_ids": [
+            15,
+            15,
+            15,
+            15
+          ],
+          "reference_ids": [
+            15,
+            15,
+            15,
+            15
+          ]
+        },
+        "manifest": "resident-kv-nvfp4-1-manifest.json"
+      }
+    ]
+  },
+  "admissible_decode_medians_ms": {
+    "resident-fused": 18.937008,
+    "resident-graphs": 18.828022,
+    "tp2-fused": 11.11848
+  },
+  "resident_pareto_profiles": {
+    "resident-fused": {
+      "decode_ms": 18.937008,
+      "ttft_ms": 1335.35082,
+      "max_device_explicit_bytes": 8192712964
+    },
+    "resident-graphs": {
+      "decode_ms": 18.828022,
+      "ttft_ms": 1321.25283,
+      "max_device_explicit_bytes": 8192712980
+    },
+    "tp2-fused": {
+      "decode_ms": 11.11848,
+      "ttft_ms": 1960.33171,
+      "max_device_explicit_bytes": 9437625092
+    }
+  },
+  "selected": "tp2-fused"
+}
