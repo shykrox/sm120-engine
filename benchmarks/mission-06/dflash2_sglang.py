@@ -81,6 +81,18 @@ def in_container(options):
             if cfg.architectures != ['DFlash2DraftModel']:
                 raise ValueError('Transformers lost DFlash2 architecture')
             if options.config_only:
+                from sglang.srt.speculative.dflash_utils import (
+                    get_dflash_attention_sliding_window_size, parse_dflash_draft_config,
+                )
+
+                resolved = parse_dflash_draft_config(draft_hf_config=cfg)
+                if (resolved.block_size != 8 or resolved.num_hidden_layers != 5 or
+                        resolved.target_layer_ids != [1, 9, 17, 25, 33] or
+                        (resolved.conv_kernel_size, resolved.conv_group_size) != (2, 16) or
+                        (resolved.selector_rank, resolved.selector_top_k) != (256, 16) or
+                        resolved.mask_token_id != 151669 or cfg.is_causal is not False or
+                        get_dflash_attention_sliding_window_size(cfg) != 2047):
+                    raise ValueError('SGLang changed the normalized DFlash2 configuration')
                 print(json.dumps(mapped, indent=2), flush=True)
                 return 0
             settings = {'speculative_algorithm': 'DFLASH', 'speculative_draft_model_path': str(view),
