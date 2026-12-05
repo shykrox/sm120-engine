@@ -136,7 +136,14 @@ def run_experiment(options, forwarded, source, artifact):
                         metadata.update(status='deferred', issue=issue)
                         return 2
                     time.sleep(0.35)
-                args = [*container_args(run_name, temporary, True), '--entrypoint', '/work/benchmark', IMAGE, *forwarded]
+                runtime_environment = []
+                if '-lnccl' in options.library:
+                    runtime_environment += ['--env', 'NCCL_DEBUG=INFO', '--env', 'NCCL_DEBUG_FILE=/work/nccl.log',
+                                            '--env', 'NCCL_DEBUG_SUBSYS=INIT,GRAPH,P2P,SHM']
+                    if options.nccl_host:
+                        runtime_environment += ['--env', 'NCCL_P2P_DISABLE=1']
+                args = [*container_args(run_name, temporary, True), *runtime_environment,
+                        '--entrypoint', '/work/benchmark', IMAGE, *forwarded]
                 metadata['run_command'] = args
                 with (artifact / 'stdout.csv').open('w') as out, (artifact / 'stderr.log').open('w') as err:
                     with subprocess.Popen(args, stdout=out, stderr=err) as process:
@@ -166,6 +173,8 @@ def run_experiment(options, forwarded, source, artifact):
                 metadata['containers_removed'] = {name: remove_own_container(name) for name in (build_name, run_name)}
                 if not all(metadata['containers_removed'].values()):
                     raise RuntimeError('Own temporary container did not stop')
+                if (temporary / 'nccl.log').is_file():
+                    (artifact / 'nccl.log').write_bytes((temporary / 'nccl.log').read_bytes())
         finally:
             if all(metadata.get('containers_removed', {}).values()):
                 cleanup(temporary, source.name)
@@ -188,7 +197,7 @@ def cleanup(directory, source_name):
     if entries and subprocess.run(['fuser', str(directory), *map(str, entries)],
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
         raise RuntimeError(f'temporary work is still in use: {directory}')
-    expected = {source_name, 'benchmark', 'benchmark.sass'}
+    expected = {source_name, 'benchmark', 'benchmark.sass', 'nccl.log'}
     if any(not entry.is_file() or entry.is_symlink() or entry.name not in expected for entry in entries):
         raise RuntimeError(f'preserving temporary work with unexpected files: {directory}')
     for entry in entries:
@@ -203,6 +212,7 @@ def main():
     parser.add_argument('--library', choices=['-lcublasLt', '-lcublas', '-lnccl'], action='append', default=[])
     parser.add_argument('--timeout', type=float, default=30)
     parser.add_argument('--preflight-only', action='store_true')
+    parser.add_argument('--nccl-host', action='store_true', help='disable peer transport in this NCCL experiment only')
     argv = sys.argv[1:]
     split = argv.index('--') if '--' in argv else len(argv)
     options = parser.parse_args(argv[:split])

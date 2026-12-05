@@ -119,7 +119,7 @@ __global__ void expand_fp4(__nv_bfloat16* output, const uint8_t* packed, size_t 
     }
 }
 
-__global__ void verify(const __nv_bfloat16* output, int m, int n, int k, unsigned* errors) {
+template <class T> __global__ void verify(const T* output, int m, int n, int k, unsigned* errors) {
     const size_t count = size_t(m) * n;
     unsigned mismatch = 0;
     for (size_t i = blockIdx.x * blockDim.x + threadIdx.x; i < count; i += gridDim.x * blockDim.x) {
@@ -127,8 +127,8 @@ __global__ void verify(const __nv_bfloat16* output, int m, int n, int k, unsigne
         const int col = i / m;
         int dot = 0;
         for (int j = 0; j < 8; ++j) dot += sign_value(row, j, false) * sign_value(col, j, true);
-        const auto expected = __float2bfloat16((float)(dot * (k / 8)));
-        mismatch += __bfloat162float(output[i]) != __bfloat162float(expected);
+        const auto expected = convert<T>(dot * (k / 8));
+        mismatch += (float)output[i] != (float)expected;
     }
     if (mismatch) atomicAdd(errors, mismatch);
 }
@@ -189,7 +189,8 @@ int matmul(const Mode& mode, int m, int n, int k, int blocks, int gpu, int repea
     }
     BLAS(cublasLtMatrixLayoutCreate(&blas.a, mode.dtype, k, m, k));
     BLAS(cublasLtMatrixLayoutCreate(&blas.b, mode.dtype, k, n, k));
-    BLAS(cublasLtMatrixLayoutCreate(&blas.c, CUDA_R_16BF, m, n, m));
+    const bool output_fp16 = mode.dtype == CUDA_R_16F;
+    BLAS(cublasLtMatrixLayoutCreate(&blas.c, output_fp16 ? CUDA_R_16F : CUDA_R_16BF, m, n, m));
     BLAS(cublasLtMatmulPreferenceCreate(&blas.preferences));
     BLAS(cublasLtMatmulPreferenceSetAttribute(blas.preferences, CUBLASLT_MATMUL_PREF_MAX_WORKSPACE_BYTES,
                                             &workspace_bytes, sizeof(workspace_bytes)));
@@ -233,7 +234,8 @@ int matmul(const Mode& mode, int m, int n, int k, int blocks, int gpu, int repea
         const float kernel_ms = timer.finish();
         const double host_ms = ms_since(host);
         CUDA(cudaMemset(errors.ptr, 0, sizeof(unsigned)));
-        verify<<<blocks, threads>>>((const __nv_bfloat16*)c.ptr, m, n, k, (unsigned*)errors.ptr);
+        if (output_fp16) verify<<<blocks, threads>>>((const __half*)c.ptr, m, n, k, (unsigned*)errors.ptr);
+        else verify<<<blocks, threads>>>((const __nv_bfloat16*)c.ptr, m, n, k, (unsigned*)errors.ptr);
         unsigned mismatch;
         CUDA(cudaMemcpy(&mismatch, errors.ptr, sizeof(mismatch), cudaMemcpyDeviceToHost));
         failed |= mismatch != 0;
