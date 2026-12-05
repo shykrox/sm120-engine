@@ -66,11 +66,15 @@ def measure(name, folder, count, oracle):
         if outcome.returncode:
             result.append({"status": "execution-failed", "returncode": outcome.returncode})
             continue
+        try:
+            data = json.loads(raw.read_text())
+        except json.JSONDecodeError as error:
+            result.append({"status": "invalid-trace", "error": str(error), "manifest": manifest.name})
+            continue
         oracle_result = subprocess.run([
             sys.executable, "-B", str(ROOT / "engine/validation" /
                 ("quantized.py" if name in UNQUALIFIED else "compare.py")), str(raw), str(oracle)
         ], capture_output=True, text=True, check=False)
-        data = json.loads(raw.read_text())
         status = "accepted" if oracle_result.returncode == 0 else "reference-failed"
         if name in UNQUALIFIED:
             status = "qualification-pending"

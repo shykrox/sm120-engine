@@ -1,0 +1,599 @@
+{
+  "complete": {
+    "speculative_verification": {
+      "feature": "tp2-greedy-block-verify",
+      "semantics": "exact-greedy",
+      "seed_prediction": 15,
+      "candidate_ids": [
+        15,
+        15,
+        15
+      ],
+      "target_after_candidate_ids": [
+        15,
+        15,
+        15
+      ],
+      "sequential_oracle": "passed",
+      "accepted_proposals": 3,
+      "committed_proposals": 3,
+      "stopped_on_eos": false,
+      "logical_rollback_position": 7
+    },
+    "generated_ids": [
+      15,
+      15,
+      15,
+      15
+    ],
+    "load_ms": 1938.77309,
+    "prefill_ms": 40.149993,
+    "first_token_ms": 1978.92308,
+    "verify_block_ms": 24.001522,
+    "sequential_oracle_ms": 33.246,
+    "placement": "tp2",
+    "collective_transport": "p2p-peer-load",
+    "fused_projections": true,
+    "logical_position": 7,
+    "speculative_verify_blocks": 1,
+    "speculative_verified_proposals": 3,
+    "resident_bytes": [
+      8192201920,
+      9437477572
+    ],
+    "kv_format": "fp32",
+    "kv_bytes_per_token": 294912,
+    "transfers": {
+      "forward_steps": 10,
+      "fp32_collectives": 720,
+      "collective_vector_bytes": 11796480,
+      "peer_partial_reads": 1440,
+      "peer_partial_read_bytes": 23592960,
+      "weight_upload_bytes": 17626738688,
+      "host_to_device_token_args": 20,
+      "host_to_device_token_arg_bytes": 80,
+      "device_to_host_token_ids": 7,
+      "device_to_host_token_id_bytes": 28,
+      "device_to_host_logit_copies": 0,
+      "device_to_host_logit_bytes": 0,
+      "host_activation_bytes": 0
+    }
+  },
+  "partial": {
+    "speculative_verification": {
+      "feature": "tp2-greedy-block-verify",
+      "semantics": "exact-greedy",
+      "seed_prediction": 15,
+      "candidate_ids": [
+        15,
+        15,
+        99
+      ],
+      "target_after_candidate_ids": [
+        15,
+        15,
+        198
+      ],
+      "sequential_oracle": "passed",
+      "accepted_proposals": 2,
+      "committed_proposals": 2,
+      "stopped_on_eos": false,
+      "logical_rollback_position": 6
+    },
+    "generated_ids": [
+      15,
+      15,
+      15
+    ],
+    "load_ms": 1903.31527,
+    "prefill_ms": 40.104406,
+    "first_token_ms": 1943.41968,
+    "verify_block_ms": 23.994989,
+    "sequential_oracle_ms": 33.241461,
+    "placement": "tp2",
+    "collective_transport": "p2p-peer-load",
+    "fused_projections": true,
+    "logical_position": 6,
+    "speculative_verify_blocks": 1,
+    "speculative_verified_proposals": 3,
+    "resident_bytes": [
+      8192201920,
+      9437477572
+    ],
+    "kv_format": "fp32",
+    "kv_bytes_per_token": 294912,
+    "transfers": {
+      "forward_steps": 10,
+      "fp32_collectives": 720,
+      "collective_vector_bytes": 11796480,
+      "peer_partial_reads": 1440,
+      "peer_partial_read_bytes": 23592960,
+      "weight_upload_bytes": 17626738688,
+      "host_to_device_token_args": 20,
+      "host_to_device_token_arg_bytes": 80,
+      "device_to_host_token_ids": 7,
+      "device_to_host_token_id_bytes": 28,
+      "device_to_host_logit_copies": 0,
+      "device_to_host_logit_bytes": 0,
+      "host_activation_bytes": 0
+    }
+  },
+  "rejected": {
+    "speculative_verification": {
+      "feature": "tp2-greedy-block-verify",
+      "semantics": "exact-greedy",
+      "seed_prediction": 15,
+      "candidate_ids": [
+        99,
+        15
+      ],
+      "target_after_candidate_ids": [
+        488,
+        13
+      ],
+      "sequential_oracle": "passed",
+      "accepted_proposals": 0,
+      "committed_proposals": 0,
+      "stopped_on_eos": false,
+      "logical_rollback_position": 4
+    },
+    "generated_ids": [
+      15
+    ],
+    "load_ms": 1901.9782,
+    "prefill_ms": 40.115477,
+    "first_token_ms": 1942.09368,
+    "verify_block_ms": 17.498699,
+    "sequential_oracle_ms": 22.17993,
+    "placement": "tp2",
+    "collective_transport": "p2p-peer-load",
+    "fused_projections": true,
+    "logical_position": 4,
+    "speculative_verify_blocks": 1,
+    "speculative_verified_proposals": 2,
+    "resident_bytes": [
+      8192054400,
+      9437330052
+    ],
+    "kv_format": "fp32",
+    "kv_bytes_per_token": 294912,
+    "transfers": {
+      "forward_steps": 8,
+      "fp32_collectives": 576,
+      "collective_vector_bytes": 9437184,
+      "peer_partial_reads": 1152,
+      "peer_partial_read_bytes": 18874368,
+      "weight_upload_bytes": 17626738688,
+      "host_to_device_token_args": 16,
+      "host_to_device_token_arg_bytes": 64,
+      "device_to_host_token_ids": 5,
+      "device_to_host_token_id_bytes": 20,
+      "device_to_host_logit_copies": 0,
+      "device_to_host_logit_bytes": 0,
+      "host_activation_bytes": 0
+    }
+  },
+  "m2": {
+    "speculative_verification": {
+      "feature": "tp2-greedy-block-verify",
+      "semantics": "exact-greedy",
+      "seed_prediction": 15,
+      "candidate_ids": [
+        15,
+        15
+      ],
+      "target_after_candidate_ids": [
+        15,
+        15
+      ],
+      "sequential_oracle": "passed",
+      "accepted_proposals": 2,
+      "committed_proposals": 2,
+      "stopped_on_eos": false,
+      "logical_rollback_position": 6
+    },
+    "generated_ids": [
+      15,
+      15,
+      15
+    ],
+    "load_ms": 1907.85501,
+    "prefill_ms": 40.092884,
+    "first_token_ms": 1947.94789,
+    "verify_block_ms": 17.475576,
+    "sequential_oracle_ms": 22.150004,
+    "placement": "tp2",
+    "collective_transport": "p2p-peer-load",
+    "fused_projections": true,
+    "logical_position": 6,
+    "speculative_verify_blocks": 1,
+    "speculative_verified_proposals": 2,
+    "resident_bytes": [
+      8192054400,
+      9437330052
+    ],
+    "kv_format": "fp32",
+    "kv_bytes_per_token": 294912,
+    "transfers": {
+      "forward_steps": 8,
+      "fp32_collectives": 576,
+      "collective_vector_bytes": 9437184,
+      "peer_partial_reads": 1152,
+      "peer_partial_read_bytes": 18874368,
+      "weight_upload_bytes": 17626738688,
+      "host_to_device_token_args": 16,
+      "host_to_device_token_arg_bytes": 64,
+      "device_to_host_token_ids": 5,
+      "device_to_host_token_id_bytes": 20,
+      "device_to_host_logit_copies": 0,
+      "device_to_host_logit_bytes": 0,
+      "host_activation_bytes": 0
+    }
+  },
+  "m4": {
+    "speculative_verification": {
+      "feature": "tp2-greedy-block-verify",
+      "semantics": "exact-greedy",
+      "seed_prediction": 15,
+      "candidate_ids": [
+        15,
+        15,
+        15,
+        15
+      ],
+      "target_after_candidate_ids": [
+        15,
+        15,
+        15,
+        15
+      ],
+      "sequential_oracle": "passed",
+      "accepted_proposals": 4,
+      "committed_proposals": 4,
+      "stopped_on_eos": false,
+      "logical_rollback_position": 8
+    },
+    "generated_ids": [
+      15,
+      15,
+      15,
+      15,
+      15
+    ],
+    "load_ms": 1905.96693,
+    "prefill_ms": 40.082595,
+    "first_token_ms": 1946.04952,
+    "verify_block_ms": 30.259792,
+    "sequential_oracle_ms": 44.27552,
+    "placement": "tp2",
+    "collective_transport": "p2p-peer-load",
+    "fused_projections": true,
+    "logical_position": 8,
+    "speculative_verify_blocks": 1,
+    "speculative_verified_proposals": 4,
+    "resident_bytes": [
+      8192349440,
+      9437625092
+    ],
+    "kv_format": "fp32",
+    "kv_bytes_per_token": 294912,
+    "transfers": {
+      "forward_steps": 12,
+      "fp32_collectives": 864,
+      "collective_vector_bytes": 14155776,
+      "peer_partial_reads": 1728,
+      "peer_partial_read_bytes": 28311552,
+      "weight_upload_bytes": 17626738688,
+      "host_to_device_token_args": 24,
+      "host_to_device_token_arg_bytes": 96,
+      "device_to_host_token_ids": 9,
+      "device_to_host_token_id_bytes": 36,
+      "device_to_host_logit_copies": 0,
+      "device_to_host_logit_bytes": 0,
+      "host_activation_bytes": 0
+    }
+  },
+  "m8": {
+    "speculative_verification": {
+      "feature": "tp2-greedy-block-verify",
+      "semantics": "exact-greedy",
+      "seed_prediction": 15,
+      "candidate_ids": [
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15
+      ],
+      "target_after_candidate_ids": [
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15
+      ],
+      "sequential_oracle": "passed",
+      "accepted_proposals": 8,
+      "committed_proposals": 8,
+      "stopped_on_eos": false,
+      "logical_rollback_position": 12
+    },
+    "generated_ids": [
+      15,
+      15,
+      15,
+      15,
+      15,
+      15,
+      15,
+      15,
+      15
+    ],
+    "load_ms": 1917.00849,
+    "prefill_ms": 40.10108,
+    "first_token_ms": 1957.10957,
+    "verify_block_ms": 55.354294,
+    "sequential_oracle_ms": 88.609962,
+    "placement": "tp2",
+    "collective_transport": "p2p-peer-load",
+    "fused_projections": true,
+    "logical_position": 12,
+    "speculative_verify_blocks": 1,
+    "speculative_verified_proposals": 8,
+    "resident_bytes": [
+      8192939520,
+      9438215172
+    ],
+    "kv_format": "fp32",
+    "kv_bytes_per_token": 294912,
+    "transfers": {
+      "forward_steps": 20,
+      "fp32_collectives": 1440,
+      "collective_vector_bytes": 23592960,
+      "peer_partial_reads": 2880,
+      "peer_partial_read_bytes": 47185920,
+      "weight_upload_bytes": 17626738688,
+      "host_to_device_token_args": 40,
+      "host_to_device_token_arg_bytes": 160,
+      "device_to_host_token_ids": 17,
+      "device_to_host_token_id_bytes": 68,
+      "device_to_host_logit_copies": 0,
+      "device_to_host_logit_bytes": 0,
+      "host_activation_bytes": 0
+    }
+  },
+  "m16": {
+    "speculative_verification": {
+      "feature": "tp2-greedy-block-verify",
+      "semantics": "exact-greedy",
+      "seed_prediction": 15,
+      "candidate_ids": [
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15
+      ],
+      "target_after_candidate_ids": [
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15
+      ],
+      "sequential_oracle": "passed",
+      "accepted_proposals": 16,
+      "committed_proposals": 16,
+      "stopped_on_eos": false,
+      "logical_rollback_position": 20
+    },
+    "generated_ids": [
+      15,
+      15,
+      15,
+      15,
+      15,
+      15,
+      15,
+      15,
+      15,
+      15,
+      15,
+      15,
+      15,
+      15,
+      15,
+      15,
+      15
+    ],
+    "load_ms": 1918.43171,
+    "prefill_ms": 40.101981,
+    "first_token_ms": 1958.53369,
+    "verify_block_ms": 109.608062,
+    "sequential_oracle_ms": 177.765188,
+    "placement": "tp2",
+    "collective_transport": "p2p-peer-load",
+    "fused_projections": true,
+    "logical_position": 20,
+    "speculative_verify_blocks": 1,
+    "speculative_verified_proposals": 16,
+    "resident_bytes": [
+      8194119680,
+      9439395332
+    ],
+    "kv_format": "fp32",
+    "kv_bytes_per_token": 294912,
+    "transfers": {
+      "forward_steps": 36,
+      "fp32_collectives": 2592,
+      "collective_vector_bytes": 42467328,
+      "peer_partial_reads": 5184,
+      "peer_partial_read_bytes": 84934656,
+      "weight_upload_bytes": 17626738688,
+      "host_to_device_token_args": 72,
+      "host_to_device_token_arg_bytes": 288,
+      "device_to_host_token_ids": 33,
+      "device_to_host_token_id_bytes": 132,
+      "device_to_host_logit_copies": 0,
+      "device_to_host_logit_bytes": 0,
+      "host_activation_bytes": 0
+    }
+  },
+  "eos": {
+    "speculative_verification": {
+      "feature": "tp2-greedy-block-verify",
+      "semantics": "exact-greedy",
+      "seed_prediction": 98848,
+      "candidate_ids": [
+        98848,
+        25,
+        362,
+        151645,
+        99
+      ],
+      "target_after_candidate_ids": [
+        25,
+        362,
+        151645,
+        271,
+        271
+      ],
+      "sequential_oracle": "passed",
+      "accepted_proposals": 4,
+      "committed_proposals": 4,
+      "stopped_on_eos": true,
+      "logical_rollback_position": 92
+    },
+    "generated_ids": [
+      98848,
+      25,
+      362,
+      151645
+    ],
+    "load_ms": 1906.39765,
+    "prefill_ms": 870.785463,
+    "first_token_ms": 2777.18311,
+    "verify_block_ms": 36.729791,
+    "sequential_oracle_ms": 57.92775,
+    "placement": "tp2",
+    "collective_transport": "p2p-peer-load",
+    "fused_projections": true,
+    "logical_position": 92,
+    "speculative_verify_blocks": 1,
+    "speculative_verified_proposals": 5,
+    "resident_bytes": [
+      8204888640,
+      9450164292
+    ],
+    "kv_format": "fp32",
+    "kv_bytes_per_token": 294912,
+    "transfers": {
+      "forward_steps": 98,
+      "fp32_collectives": 7056,
+      "collective_vector_bytes": 115605504,
+      "peer_partial_reads": 14112,
+      "peer_partial_read_bytes": 231211008,
+      "weight_upload_bytes": 17626738688,
+      "host_to_device_token_args": 196,
+      "host_to_device_token_arg_bytes": 784,
+      "device_to_host_token_ids": 11,
+      "device_to_host_token_id_bytes": 44,
+      "device_to_host_logit_copies": 0,
+      "device_to_host_logit_bytes": 0,
+      "host_activation_bytes": 0
+    }
+  },
+  "dflash2-replay": {
+    "speculative_verification": {
+      "feature": "tp2-greedy-block-verify",
+      "semantics": "exact-greedy",
+      "seed_prediction": 239,
+      "candidate_ids": [
+        284,
+        220,
+        17,
+        284,
+        284,
+        220,
+        17
+      ],
+      "target_after_candidate_ids": [
+        220,
+        17,
+        155,
+        220,
+        284,
+        17,
+        155
+      ],
+      "sequential_oracle": "passed",
+      "accepted_proposals": 0,
+      "committed_proposals": 0,
+      "stopped_on_eos": false,
+      "logical_rollback_position": 33
+    },
+    "generated_ids": [
+      239
+    ],
+    "load_ms": 1886.30157,
+    "prefill_ms": 321.979828,
+    "first_token_ms": 2208.2814,
+    "verify_block_ms": 49.102387,
+    "sequential_oracle_ms": 78.805483,
+    "placement": "tp2",
+    "collective_transport": "p2p-peer-load",
+    "fused_projections": true,
+    "logical_position": 33,
+    "speculative_verify_blocks": 1,
+    "speculative_verified_proposals": 7,
+    "resident_bytes": [
+      8197070080,
+      9442345732
+    ],
+    "kv_format": "fp32",
+    "kv_bytes_per_token": 294912,
+    "transfers": {
+      "forward_steps": 47,
+      "fp32_collectives": 3384,
+      "collective_vector_bytes": 55443456,
+      "peer_partial_reads": 6768,
+      "peer_partial_read_bytes": 110886912,
+      "weight_upload_bytes": 17626738688,
+      "host_to_device_token_args": 94,
+      "host_to_device_token_arg_bytes": 376,
+      "device_to_host_token_ids": 15,
+      "device_to_host_token_id_bytes": 60,
+      "device_to_host_logit_copies": 0,
+      "device_to_host_logit_bytes": 0,
+      "host_activation_bytes": 0
+    }
+  }
+}

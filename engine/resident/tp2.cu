@@ -848,6 +848,12 @@ int run(int argc, char** argv) {
     for (size_t i = 0; i + 1 < ids.size(); ++i) runtime.step(int(ids[i]), false);
     int token = runtime.step(int(ids.back()), true, logits);
     const auto prefilled = Clock::now();
+    std::cout << std::setprecision(std::numeric_limits<float>::max_digits10) << '{';
+    if (show_logits) {
+        std::cout << "\"prefill_logits\":";
+        array(logits);
+        std::cout << ",\"decode_logits\":[";
+    }
     const int seed_prediction = token;
     std::vector<int> generated, verified_targets;
     std::vector<double> intervals;
@@ -894,7 +900,6 @@ int run(int argc, char** argv) {
     }
     runtime.finish();
 
-    std::cout << std::setprecision(std::numeric_limits<float>::max_digits10) << '{';
     if (verify_requested) {
         std::cout << "\"speculative_verification\":{\"feature\":\"tp2-greedy-block-verify\",\"semantics\":\"exact-greedy\",\"seed_prediction\":"
                   << seed_prediction << ",\"candidate_ids\":";
@@ -909,11 +914,6 @@ int run(int argc, char** argv) {
                   << ",\"committed_proposals\":" << decision->committed
                   << ",\"stopped_on_eos\":" << (decision->stopped_on_eos ? "true" : "false")
                   << ",\"logical_rollback_position\":" << ids.size() + decision->committed << "},";
-    }
-    if (show_logits) {
-        std::cout << "\"prefill_logits\":";
-        array(logits);
-        std::cout << ",\"decode_logits\":[";
     }
     if (show_logits) std::cout << "],";
     std::cout << "\"generated_ids\":";

@@ -1,0 +1,443 @@
+{
+  "identity": {
+    "gpus": [
+      "GPU-149fb451-673f-fa05-6934-47cbb52b064e, 00000000:01:00.0, NVIDIA GeForce RTX 5080, 12.0, 16303, 620.73.04",
+      "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997, 00000000:03:00.0, NVIDIA GeForce RTX 5080, 12.0, 16303, 620.73.04"
+    ],
+    "kernel": "7.3.6-300.fc45.x86_64",
+    "gate_schema": "m06-separate-admission-v1",
+    "checkpoint_sha256": "743c20e8c6025bcb1a629f562234c08efd626384b926ffdf4519efb6fa69ece3",
+    "oracle_sha256": "a681a454562b3a08926bc53ab0d70c707a34e419756f77d272f11bd2b336b5e8",
+    "image": "711046230a9bffebb05cffe74b3b2d83f33ff16dc40e61e1d83ba1e71bc1ff60",
+    "ids": [
+      155,
+      284,
+      220,
+      17
+    ],
+    "generate": 4,
+    "recipes": {
+      "tp2-fused": [
+        "--tp2",
+        "--fused-projections"
+      ],
+      "resident-fused": [
+        "--resident",
+        "--fused-projections"
+      ],
+      "packed-fos": [
+        "--nvfp4",
+        "--fouroversix",
+        "--packed",
+        "/src/checkpoints/Qwen3-8B-sm120p41-fouroversix"
+      ],
+      "modelopt-p42": [
+        "--modelopt",
+        "Qwen3-8B-modelopt-p42",
+        "--cuda-head"
+      ]
+    },
+    "binaries": {
+      "tp2-fused": "00fcf1f9d2ac2d174b7471af0bc8ac85602a68c475d0e19814d19a6d74d7d93b",
+      "resident-fused": "1a0cc00de45cdacde5f40317963b615f5b36b16018c3f4f133899f904c204887",
+      "packed-fos": "734dc2e4a04aa0a1af2415d4d5c8d8d50e59f36e62640722d1d3d0411c265b86",
+      "modelopt-p42": "734dc2e4a04aa0a1af2415d4d5c8d8d50e59f36e62640722d1d3d0411c265b86"
+    },
+    "packed_manifests": {
+      "packed-fos": "fa75480d5d55fc44e166d21093a15ad83c9843f8c55e31a4332b1b224210c6f0",
+      "modelopt-p42": "16615069c002607f421a62068e2c3703b1b2261e015bb9cbc11a2f6c822b4dd8"
+    }
+  },
+  "trials_per_candidate": 2,
+  "measurements": {
+    "tp2-fused": [
+      {
+        "status": "accepted",
+        "decode_step_ms": [
+          11.134159,
+          11.125923,
+          11.1299
+        ],
+        "first_token_ms": 1942.43674,
+        "resident_bytes": [
+          8192349440,
+          9437625092
+        ],
+        "comparison_kind": "bf16-regression",
+        "comparison": {
+          "prefill": {
+            "max_abs": 1.0016143798807775e-05,
+            "rms": 2.1831020253763244e-06,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          "decode": [
+            {
+              "max_abs": 3.28984313968661e-05,
+              "rms": 3.864982552782187e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 2.3840957031673327e-05,
+              "rms": 3.4761782873287496e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 2.6224227294591174e-05,
+              "rms": 3.4048872568304033e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            }
+          ],
+          "generated_ids": [
+            15,
+            15,
+            15,
+            15
+          ],
+          "reference_ids": [
+            15,
+            15,
+            15,
+            15
+          ]
+        },
+        "manifest": "tp2-fused-0-manifest.json"
+      },
+      {
+        "status": "accepted",
+        "decode_step_ms": [
+          11.148756,
+          11.131334,
+          11.119111
+        ],
+        "first_token_ms": 1961.8402,
+        "resident_bytes": [
+          8192349440,
+          9437625092
+        ],
+        "comparison_kind": "bf16-regression",
+        "comparison": {
+          "prefill": {
+            "max_abs": 1.0016143798807775e-05,
+            "rms": 2.1831020253763244e-06,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          "decode": [
+            {
+              "max_abs": 3.28984313968661e-05,
+              "rms": 3.864982552782187e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 2.3840957031673327e-05,
+              "rms": 3.4761782873287496e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 2.6224227294591174e-05,
+              "rms": 3.4048872568304033e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            }
+          ],
+          "generated_ids": [
+            15,
+            15,
+            15,
+            15
+          ],
+          "reference_ids": [
+            15,
+            15,
+            15,
+            15
+          ]
+        },
+        "manifest": "tp2-fused-1-manifest.json"
+      }
+    ],
+    "resident-fused": [
+      {
+        "status": "accepted",
+        "decode_step_ms": [
+          18.937346,
+          18.934269,
+          18.941033
+        ],
+        "first_token_ms": 1310.60904,
+        "resident_bytes": [
+          8192097024,
+          8192712964
+        ],
+        "comparison_kind": "bf16-regression",
+        "comparison": {
+          "prefill": {
+            "max_abs": 1.2400350341668087e-05,
+            "rms": 3.6652556639464184e-06,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          "decode": [
+            {
+              "max_abs": 3.14684313966751e-05,
+              "rms": 5.034626878477757e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 2.2890957031229675e-05,
+              "rms": 3.4739472689782018e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 3.0044227295356052e-05,
+              "rms": 3.602936487098497e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            }
+          ],
+          "generated_ids": [
+            15,
+            15,
+            15,
+            15
+          ],
+          "reference_ids": [
+            15,
+            15,
+            15,
+            15
+          ]
+        },
+        "manifest": "resident-fused-0-manifest.json"
+      },
+      {
+        "status": "accepted",
+        "decode_step_ms": [
+          18.928389,
+          18.934591,
+          18.953547
+        ],
+        "first_token_ms": 1317.90535,
+        "resident_bytes": [
+          8192097024,
+          8192712964
+        ],
+        "comparison_kind": "bf16-regression",
+        "comparison": {
+          "prefill": {
+            "max_abs": 1.2400350341668087e-05,
+            "rms": 3.6652556639464184e-06,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          "decode": [
+            {
+              "max_abs": 3.14684313966751e-05,
+              "rms": 5.034626878477757e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 2.2890957031229675e-05,
+              "rms": 3.4739472689782018e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            {
+              "max_abs": 3.0044227295356052e-05,
+              "rms": 3.602936487098497e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            }
+          ],
+          "generated_ids": [
+            15,
+            15,
+            15,
+            15
+          ],
+          "reference_ids": [
+            15,
+            15,
+            15,
+            15
+          ]
+        },
+        "manifest": "resident-fused-1-manifest.json"
+      }
+    ],
+    "packed-fos": [
+      {
+        "status": "qualification-pending",
+        "decode_step_ms": [
+          14.685478,
+          14.780979,
+          14.843828
+        ],
+        "first_token_ms": 1397.61505,
+        "resident_bytes": null,
+        "comparison_kind": "bf16-drift-diagnostic",
+        "comparison": {
+          "generated_ids": [
+            13,
+            20,
+            11,
+            220
+          ],
+          "reference_ids": [
+            15,
+            15,
+            15,
+            15
+          ],
+          "matching_prefix": 0,
+          "common_prefix_steps": [
+            {
+              "max_abs": 3.2941434383392334,
+              "rms": 0.7034490505803986,
+              "kl_reference_candidate": 0.1523595501619762,
+              "top10_overlap": 7
+            }
+          ],
+          "baseline_fidelity_gate": false
+        },
+        "manifest": "packed-fos-0-manifest.json"
+      },
+      {
+        "status": "qualification-pending",
+        "decode_step_ms": [
+          14.866612,
+          14.820234,
+          14.936644
+        ],
+        "first_token_ms": 1454.71228,
+        "resident_bytes": null,
+        "comparison_kind": "bf16-drift-diagnostic",
+        "comparison": {
+          "generated_ids": [
+            13,
+            20,
+            11,
+            220
+          ],
+          "reference_ids": [
+            15,
+            15,
+            15,
+            15
+          ],
+          "matching_prefix": 0,
+          "common_prefix_steps": [
+            {
+              "max_abs": 3.2941434383392334,
+              "rms": 0.7034490505803986,
+              "kl_reference_candidate": 0.1523595501619762,
+              "top10_overlap": 7
+            }
+          ],
+          "baseline_fidelity_gate": false
+        },
+        "manifest": "packed-fos-1-manifest.json"
+      }
+    ],
+    "modelopt-p42": [
+      {
+        "status": "qualification-pending",
+        "decode_step_ms": [
+          14.299848,
+          14.292804,
+          14.149343
+        ],
+        "first_token_ms": 2509.49069,
+        "resident_bytes": null,
+        "comparison_kind": "bf16-drift-diagnostic",
+        "comparison": {
+          "generated_ids": [
+            13,
+            15,
+            15,
+            11
+          ],
+          "reference_ids": [
+            15,
+            15,
+            15,
+            15
+          ],
+          "matching_prefix": 0,
+          "common_prefix_steps": [
+            {
+              "max_abs": 2.978414531804199,
+              "rms": 0.7051681954181919,
+              "kl_reference_candidate": 0.07581025778681096,
+              "top10_overlap": 10
+            }
+          ],
+          "baseline_fidelity_gate": false
+        },
+        "manifest": "modelopt-p42-0-manifest.json"
+      },
+      {
+        "status": "qualification-pending",
+        "decode_step_ms": [
+          14.033583,
+          13.845547,
+          14.018685
+        ],
+        "first_token_ms": 2513.62112,
+        "resident_bytes": null,
+        "comparison_kind": "bf16-drift-diagnostic",
+        "comparison": {
+          "generated_ids": [
+            13,
+            15,
+            15,
+            11
+          ],
+          "reference_ids": [
+            15,
+            15,
+            15,
+            15
+          ],
+          "matching_prefix": 0,
+          "common_prefix_steps": [
+            {
+              "max_abs": 2.978414531804199,
+              "rms": 0.7051681954181919,
+              "kl_reference_candidate": 0.07581025778681096,
+              "top10_overlap": 10
+            }
+          ],
+          "baseline_fidelity_gate": false
+        },
+        "manifest": "modelopt-p42-1-manifest.json"
+      }
+    ]
+  },
+  "admissible_decode_medians_ms": {
+    "tp2-fused": 11.130617,
+    "resident-fused": 18.9359685
+  },
+  "resident_pareto_profiles": {
+    "tp2-fused": {
+      "decode_ms": 11.130617,
+      "ttft_ms": 1952.13847,
+      "max_device_explicit_bytes": 9437625092
+    },
+    "resident-fused": {
+      "decode_ms": 18.9359685,
+      "ttft_ms": 1314.2571950000001,
+      "max_device_explicit_bytes": 8192712964
+    }
+  },
+  "selected": "tp2-fused"
+}
