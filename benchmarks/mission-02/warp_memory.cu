@@ -153,7 +153,7 @@ static int overlap(int src, int blocks) {
     const int steps = 8192;
     const size_t outputs = size_t(blocks) * threads * 4;
     uint4 *input, *remote;
-    float *result;
+    float *device_output;
     unsigned *errors;
     CUDA(cudaSetDevice(dst));
     CUDA(cudaMalloc(&remote, bytes));
@@ -161,7 +161,7 @@ static int overlap(int src, int blocks) {
     CUDA(cudaSetDevice(src));
     CUDA(cudaDeviceEnablePeerAccess(dst, 0));
     CUDA(cudaMalloc(&input, bytes));
-    CUDA(cudaMalloc(&result, outputs * sizeof(float)));
+    CUDA(cudaMalloc(&device_output, outputs * sizeof(float)));
     initialize<<<blocks, threads>>>(input, count);
     CUDA(cudaDeviceSynchronize());
     cudaStream_t compute, transfer;
@@ -179,7 +179,7 @@ static int overlap(int src, int blocks) {
             CUDA(cudaSetDevice(src));
             const auto start = std::chrono::steady_clock::now();
             CUDA(cudaEventRecord(mma_timer.start, compute));
-            warp_mma<<<blocks, threads, 0, compute>>>(result, steps, 0x22222222U, 0x22222222U,
+            warp_mma<<<blocks, threads, 0, compute>>>(device_output, steps, 0x22222222U, 0x22222222U,
                                                      0x38383838U, 0x38383838U);
             CUDA(cudaGetLastError());
             CUDA(cudaEventRecord(mma_timer.stop, compute));
@@ -193,7 +193,7 @@ static int overlap(int src, int blocks) {
             float mma_ms, copy_ms;
             CUDA(cudaEventElapsedTime(&mma_ms, mma_timer.start, mma_timer.stop));
             CUDA(cudaEventElapsedTime(&copy_ms, copy_timer.start, copy_timer.stop));
-            CUDA(cudaMemcpy(output.data(), result, outputs * sizeof(float), cudaMemcpyDeviceToHost));
+            CUDA(cudaMemcpy(output.data(), device_output, outputs * sizeof(float), cudaMemcpyDeviceToHost));
             const auto mma_errors = std::count_if(output.begin(), output.end(),
                                                    [](float value) { return value != steps * 64.0f; });
             CUDA(cudaSetDevice(dst));
@@ -213,7 +213,7 @@ static int overlap(int src, int blocks) {
     CUDA(cudaFree(errors));
     CUDA(cudaFree(remote));
     CUDA(cudaSetDevice(src));
-    CUDA(cudaFree(result));
+    CUDA(cudaFree(device_output));
     CUDA(cudaFree(input));
     CUDA(cudaStreamDestroy(transfer));
     CUDA(cudaStreamDestroy(compute));
