@@ -1,0 +1,306 @@
+diff --git a/engine/Makefile b/engine/Makefile
+index 16ed97f..949aed3 100644
+--- a/engine/Makefile
++++ b/engine/Makefile
+@@ -4,14 +4,19 @@ CXXFLAGS ?= -O3 -std=c++20 -Wall -Wextra -Wpedantic -fopenmp
+ 
+ .PHONY: all test
+ all: $(BUILD)/sm120-run
+-test: $(BUILD)/test-runtime
++test: $(BUILD)/test-runtime $(BUILD)/profile-test
+ 	$(BUILD)/test-runtime
++	$(BUILD)/profile-test
+ 
+-$(BUILD)/sm120-run: runtime/main.cpp runtime/qwen.hpp memory/paged_kv.hpp $(wildcard model_formats/*.hpp)
++$(BUILD)/profile-test: tests/profile_test.cpp runtime/profile.hpp
+ 	mkdir -p $(BUILD)
+ 	$(CXX) $(CXXFLAGS) $< -o $@
+ 
+-$(BUILD)/test-runtime: tests/runtime.cpp runtime/qwen.hpp memory/paged_kv.hpp
++$(BUILD)/sm120-run: runtime/main.cpp runtime/qwen.hpp runtime/profile.hpp memory/paged_kv.hpp $(wildcard model_formats/*.hpp)
++	mkdir -p $(BUILD)
++	$(CXX) $(CXXFLAGS) $< -o $@
++
++$(BUILD)/test-runtime: tests/runtime.cpp runtime/qwen.hpp runtime/profile.hpp memory/paged_kv.hpp
+ 	mkdir -p $(BUILD)
+ 	$(CXX) $(CXXFLAGS) $< -o $@
+ 
+@@ -19,15 +24,15 @@ NVCC ?= nvcc
+ .PHONY: cuda
+ cuda: $(BUILD)/sm120-cuda
+ 
+-$(BUILD)/main-cuda.o: runtime/main.cpp runtime/qwen.hpp memory/paged_kv.hpp $(wildcard model_formats/*.hpp) backends/cuda_projection.hpp backends/nvfp4_projection.hpp
++$(BUILD)/main-cuda.o: runtime/main.cpp runtime/qwen.hpp runtime/profile.hpp memory/paged_kv.hpp $(wildcard model_formats/*.hpp) backends/cuda_projection.hpp backends/nvfp4_projection.hpp
+ 	mkdir -p $(BUILD)
+ 	$(CXX) $(CXXFLAGS) -DSM120_ENABLE_CUDA -c $< -o $@
+ 
+-$(BUILD)/cuda-projection.o: backends/cuda_projection.cu backends/cuda_projection.hpp
++$(BUILD)/cuda-projection.o: backends/cuda_projection.cu backends/cuda_projection.hpp runtime/profile.hpp
+ 	mkdir -p $(BUILD)
+ 	$(NVCC) -std=c++20 -O3 -arch=sm_120 -c $< -o $@
+ 
+-$(BUILD)/nvfp4-projection.o: backends/nvfp4_projection.cu backends/nvfp4_projection.hpp
++$(BUILD)/nvfp4-projection.o: backends/nvfp4_projection.cu backends/nvfp4_projection.hpp runtime/profile.hpp
+ 	mkdir -p $(BUILD)
+ 	$(NVCC) -std=c++20 -O3 --generate-code=arch=compute_120a,code=sm_120a -c $< -o $@
+ 
+diff --git a/engine/backends/cuda_projection.cu b/engine/backends/cuda_projection.cu
+index 903eee8..ea65b45 100644
+--- a/engine/backends/cuda_projection.cu
++++ b/engine/backends/cuda_projection.cu
+@@ -1,3 +1,4 @@
++#include "../runtime/profile.hpp"
+ #include "cuda_projection.hpp"
+ 
+ #include <cuda_bf16.h>
+@@ -221,11 +222,11 @@ public:
+         device.reserve(input_bytes, output_bytes, weight.device);
+         auto* input = static_cast<float*>(device.input.get());
+         auto* output = static_cast<float*>(device.output.get());
+-        check(cudaMemcpy(input, x.data(), input_bytes, cudaMemcpyHostToDevice), "upload projection activation");
+-        projection<<<static_cast<unsigned>(blocks), threads_per_block>>>(
++        { profile::GpuScope t("h2d_activation_gpu"); check(cudaMemcpy(input, x.data(), input_bytes, cudaMemcpyHostToDevice), "upload projection activation"); }
++        { profile::GpuScope t("bf16_projection_gpu"); projection<<<static_cast<unsigned>(blocks), threads_per_block>>>(
+             input, static_cast<const __nv_bfloat16*>(weight.data.get()), output, rows, x.size());
+-        check(cudaGetLastError(), "launch projection kernel");
+-        check(cudaMemcpy(y.data(), output, output_bytes, cudaMemcpyDeviceToHost), "download projection activation");
++        check(cudaGetLastError(), "launch projection kernel"); }
++        { profile::GpuScope t("d2h_activation_gpu"); check(cudaMemcpy(y.data(), output, output_bytes, cudaMemcpyDeviceToHost), "download projection activation"); }
+         return y;
+     }
+ };
+diff --git a/engine/backends/nvfp4_projection.cu b/engine/backends/nvfp4_projection.cu
+index 941d02d..be54c75 100644
+--- a/engine/backends/nvfp4_projection.cu
++++ b/engine/backends/nvfp4_projection.cu
+@@ -1,3 +1,4 @@
++#include "../runtime/profile.hpp"
+ #include "nvfp4_projection.hpp"
+ 
+ #include <cublasLt.h>
+@@ -303,17 +304,17 @@ public:
+         if (!(alpha > 0.0f) || !std::isfinite(alpha))
+             throw std::invalid_argument("NVFP4 combined tensor scale is outside the FP32 range");
+ 
+-        CUDA(cudaMemcpy(activation.data.get(), x.data(), input_bytes, cudaMemcpyHostToDevice));
+-        CUDA(cudaMemset(a_scales.data.get(), 0, scales_bytes));
+-        pack_rows(a_payload.data.get(), a_scales.data.get(), activation.data.get(), 1, width, activation_scale);
++        { profile::GpuScope t("h2d_activation_gpu"); CUDA(cudaMemcpy(activation.data.get(), x.data(), input_bytes, cudaMemcpyHostToDevice)); }
++        { profile::GpuScope t("activation_pack_gpu"); CUDA(cudaMemset(a_scales.data.get(), 0, scales_bytes));
++        pack_rows(a_payload.data.get(), a_scales.data.get(), activation.data.get(), 1, width, activation_scale); }
+         weight.plan.set_activation_scales(a_scales.data.get());
+         const float beta = 0.0f;
+         const auto& p = weight.plan;
+-        BLAS(cublasLtMatmul(blas.handle, p.operation, &alpha, a_payload.data.get(), p.a,
++        { profile::GpuScope t("w4a4_matmul_gpu"); BLAS(cublasLtMatmul(blas.handle, p.operation, &alpha, a_payload.data.get(), p.a,
+                            weight.payload.get(), p.b, &beta, output.data.get(), p.c,
+-                           output.data.get(), p.c, &p.choice.algo, workspace.get(), p.choice.workspaceSize, nullptr));
++                           output.data.get(), p.c, &p.choice.algo, workspace.get(), p.choice.workspaceSize, nullptr)); }
+         std::vector<__nv_bfloat16> packed(rows);
+-        CUDA(cudaMemcpy(packed.data(), output.data.get(), output_bytes, cudaMemcpyDeviceToHost));
++        { profile::GpuScope t("d2h_activation_gpu"); CUDA(cudaMemcpy(packed.data(), output.data.get(), output_bytes, cudaMemcpyDeviceToHost)); }
+         Vector y(rows);
+         for (std::size_t row = 0; row < rows; ++row) y[row] = __bfloat162float(packed[row]);
+         return y;
+diff --git a/engine/runtime/main.cpp b/engine/runtime/main.cpp
+index 14497eb..58fa77d 100644
+--- a/engine/runtime/main.cpp
++++ b/engine/runtime/main.cpp
+@@ -51,6 +51,7 @@ int main(int argc, char** argv) try {
+         if (flag == "--fp32-head") { fp32_head = true; continue; }
+         if (flag == "--nvfp4") { fp4 = true; continue; }
+         if (flag == "--cuda") { cuda = true; continue; }
++        if (flag == "--profile") { sm120::profile::enabled = true; continue; }
+         if (flag == "--timings") { timings = true; continue; }
+         if (flag == "--logits") { logits = true; continue; }
+         if (++i == argc) throw std::runtime_error("Missing option value");
+@@ -113,6 +114,7 @@ int main(int argc, char** argv) try {
+         if (i == 0) first_token_time = emitted;
+         if (token == model.number("eos_token_id", -1) ||
+             (config.vocab == 151936 && token == 151643) || i+1 == count) break;
++        sm120::profile::phase = "decode";
+         scores = runtime.step(token);
+         intervals.push_back(ms(emitted, Clock::now()));
+         if (logits) trace.push_back(scores);
+@@ -137,6 +139,7 @@ int main(int argc, char** argv) try {
+         array(std::cout, intervals);
+     }
+     std::cout << "}\n";
++    if (sm120::profile::enabled) { std::cerr << "SM120_PROFILE "; sm120::profile::write(std::cerr); }
+ } catch (const std::exception& e) {
+     std::cerr << "sm120-run: " << e.what() << '\n';
+     return 1;
+diff --git a/engine/runtime/profile.hpp b/engine/runtime/profile.hpp
+new file mode 100644
+index 0000000..edf1980
+--- /dev/null
++++ b/engine/runtime/profile.hpp
+@@ -0,0 +1,33 @@
++#pragma once
++#include <chrono>
++#include <map>
++#include <ostream>
++#include <string>
++namespace sm120::profile {
++struct Stat { unsigned long long count = 0; double ms = 0; };
++inline bool enabled = false;
++inline std::string phase = "prefill";
++inline std::map<std::string, Stat> stats;
++inline void add(const std::string& name, double ms) { auto& s = stats[phase + "/" + name]; ++s.count; s.ms += ms; }
++struct Scope {
++    const char* name;
++    std::chrono::steady_clock::time_point start;
++    explicit Scope(const char* n) : name(n) { if (enabled) start = std::chrono::steady_clock::now(); }
++    ~Scope() { if (enabled) add(name, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now()-start).count()); }
++};
++inline void write(std::ostream& out) {
++    out << "{\"units\":\"ms\",\"stats\":{"; bool first=true;
++    for (const auto& [name,s] : stats) { if (!first) out << ','; first=false; out << '"' << name << "\":{\"count\":" << s.count << ",\"total_ms\":" << s.ms << '}'; }
++    out << "}}\n";
++}
++}
++#ifdef __CUDACC__
++#include <cuda_runtime.h>
++namespace sm120::profile {
++struct GpuScope {
++    const char* name; cudaEvent_t a{}, b{};
++    explicit GpuScope(const char* n):name(n) { if (enabled) { cudaEventCreate(&a); cudaEventCreate(&b); cudaEventRecord(a); } }
++    ~GpuScope() { if (enabled) { cudaEventRecord(b); cudaEventSynchronize(b); float ms=0; cudaEventElapsedTime(&ms,a,b); add(name,ms); cudaEventDestroy(a); cudaEventDestroy(b); } }
++};
++}
++#endif
+diff --git a/engine/runtime/qwen.hpp b/engine/runtime/qwen.hpp
+index 7510d75..40841b0 100644
+--- a/engine/runtime/qwen.hpp
++++ b/engine/runtime/qwen.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ #include "../memory/paged_kv.hpp"
++#include "profile.hpp"
+ #include <algorithm>
+ #include <cmath>
+ #include <cstddef>
+@@ -117,15 +118,17 @@ public:
+         for (auto& l : layers) {
+             Vector a = x;
+             norm(a.data(), c.hidden, l.pre, c.epsilon);
+-            Vector q = project(a, l.q, c.heads*c.dim);
+-            Vector k = project(a, l.k, c.kv_heads*c.dim);
+-            Vector v = project(a, l.v, c.kv_heads*c.dim);
++            Vector q = [&]{ profile::Scope t("q_projection_host"); return project(a, l.q, c.heads*c.dim); }();
++            Vector k = [&]{ profile::Scope t("k_projection_host"); return project(a, l.k, c.kv_heads*c.dim); }();
++            Vector v = [&]{ profile::Scope t("v_projection_host"); return project(a, l.v, c.kv_heads*c.dim); }();
++            { profile::Scope t("key_norm_rope_cache_cpu");
+             for (size_t h = 0; h < c.kv_heads; ++h) {
+                 norm(k.data()+h*c.dim, c.dim, l.knorm, c.epsilon);
+                 rope(k.data()+h*c.dim, c.dim, pos, c.theta);
+             }
+-            l.cache.append(k, v);
++            l.cache.append(k, v); }
+             Vector output(q.size()), scores(pos+1);
++            { profile::Scope t("attention_cpu");
+             for (size_t h = 0; h < c.heads; ++h) {
+                 float* query = q.data()+h*c.dim;
+                 norm(query, c.dim, l.qnorm, c.epsilon);
+@@ -145,21 +148,22 @@ public:
+                     output[h*c.dim+d] = float(y/total);
+                 }
+             }
+-            a = project(output, l.o, c.hidden);
++            }
++            { profile::Scope t("o_projection_host"); a = project(output, l.o, c.hidden); }
+             for (size_t i = 0; i < x.size(); ++i) x[i] += a[i];
+             a = x;
+             norm(a.data(), c.hidden, l.post, c.epsilon);
+-            Vector gate = project(a, l.gate, c.intermediate);
+-            Vector up = project(a, l.up, c.intermediate);
+-            for (size_t i = 0; i < gate.size(); ++i)
+-                gate[i] = (gate[i] / (1 + std::exp(-gate[i]))) * up[i];
+-            a = project(gate, l.down, c.hidden);
++            Vector gate = [&]{ profile::Scope t("gate_projection_host"); return project(a, l.gate, c.intermediate); }();
++            Vector up = [&]{ profile::Scope t("up_projection_host"); return project(a, l.up, c.intermediate); }();
++            { profile::Scope t("silu_cpu"); for (size_t i = 0; i < gate.size(); ++i)
++                gate[i] = (gate[i] / (1 + std::exp(-gate[i]))) * up[i]; }
++            { profile::Scope t("down_projection_host"); a = project(gate, l.down, c.hidden); }
+             for (size_t i = 0; i < x.size(); ++i) x[i] += a[i];
+         }
+         Vector y;
+         if (logits) {
+             norm(x.data(), c.hidden, final_norm, c.epsilon);
+-            y = project_head(x, head.empty() ? embedding : head, c.vocab);
++            { profile::Scope t("head_projection_host"); y = project_head(x, head.empty() ? embedding : head, c.vocab); }
+             for (float value : y)
+                 if (!std::isfinite(value)) throw std::runtime_error("Non-finite logit");
+         }
+diff --git a/engine/tests/profile_test.cpp b/engine/tests/profile_test.cpp
+new file mode 100644
+index 0000000..0674b72
+--- /dev/null
++++ b/engine/tests/profile_test.cpp
+@@ -0,0 +1,14 @@
++#include "../runtime/profile.hpp"
++#include <cassert>
++#include <sstream>
++int main() {
++    sm120::profile::enabled = false;
++    { sm120::profile::Scope s("disabled"); }
++    assert(sm120::profile::stats.empty());
++    sm120::profile::enabled = true;
++    { sm120::profile::Scope s("projection"); }
++    assert(sm120::profile::stats.at("prefill/projection").count == 1);
++    std::ostringstream out;
++    sm120::profile::write(out);
++    assert(out.str().find("projection") != std::string::npos);
++}
+diff --git a/engine/tests/runtime.cpp b/engine/tests/runtime.cpp
+index f784c4f..5b4b239 100644
+--- a/engine/tests/runtime.cpp
++++ b/engine/tests/runtime.cpp
+@@ -20,9 +20,14 @@ struct Fixture {
+ };
+ 
+ int main() {
++    sm120::profile::enabled = true;
++    sm120::Qwen traced(Fixture{}, 2);
++    auto traced_a = traced.step(0);
++    sm120::profile::enabled = false;
+     sm120::Qwen q(Fixture{}, 2);
+     auto a = q.step(0);
+     auto b = q.step(1);
++    if (traced_a != a || sm120::profile::stats.at("prefill/q_projection_host").count != 1) return 1;
+     if (std::abs(a[0]-std::sqrt(2.0)) > 1e-5 || a[1] != 0 ||
+         std::abs(b[1]-std::sqrt(2.0)) > 1e-5 || b[0] != 0) return 1;
+     try { q.step(2); return 1; } catch (const std::runtime_error&) {}
+diff --git a/engine/tools/profile_m04.py b/engine/tools/profile_m04.py
+new file mode 100644
+index 0000000..4db00ca
+--- /dev/null
++++ b/engine/tools/profile_m04.py
+@@ -0,0 +1,27 @@
++import fcntl, hashlib, importlib.util, json, os, subprocess, time, uuid
++from pathlib import Path
++root=Path('/srv/ai/research/sm120-engine'); wt=Path(__file__).resolve().parents[2]; dest=root/'reports/mission-04'; eng=wt/'engine'; checkpoint=root/'engine/checkpoints/Qwen3-8B'
++spec=importlib.util.spec_from_file_location('guard',root/'benchmarks/mission-02/run_gpu.py'); guard=importlib.util.module_from_spec(spec); spec.loader.exec_module(guard)
++for kind in ['bf16','w4a4']:
++ name='m04-profile-'+uuid.uuid4().hex[:12]; flags=['--cuda'] if kind=='bf16' else ['--nvfp4']; args=['podman','run','--rm','--name',name,'--pull=never','--network=none','--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--device','nvidia.com/gpu=all','--memory=42g','--env','OMP_NUM_THREADS=4','-v',f'{eng}:/src:ro,z','-v',f'{checkpoint}:/src/checkpoints/Qwen3-8B:ro,z','--entrypoint','/src/build/sm120-cuda',guard.IMAGE,'/src/checkpoints/Qwen3-8B',*flags,'--ids','155,284,220,17','--generate','4','--timings','--profile']
++ manifest={'command':args,'git_base':'94250fd','binary_sha256':hashlib.sha256((eng/'build/sm120-cuda').read_bytes()).hexdigest(),'samples':[]}; lock=os.open(guard.RESULTS,os.O_RDONLY)
++ try:
++  fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB); comfy=guard.command('systemctl','show','-p','MainPID','--value','comfyui')
++  for i in range(3):
++   state=guard.sample(); manifest['samples'].append(state); issue=guard.safety_issue(state,comfy)
++   if issue: raise RuntimeError(issue)
++   time.sleep(.35)
++  with (dest/f'profile-{kind}-stdout.json').open('w') as out, (dest/f'profile-{kind}-stderr.log').open('w') as err:
++   with subprocess.Popen(args,stdout=out,stderr=err) as child:
++    try:
++     end=time.monotonic()+180
++     while child.poll() is None:
++      state=guard.sample(); manifest['samples'].append(state); issue=guard.safety_issue(state,comfy,name)
++      if issue or time.monotonic()>=end: raise RuntimeError(issue or 'timeout')
++      time.sleep(.35)
++    finally:
++     if child.poll() is None: guard.remove_own_container(name); child.terminate(); child.wait()
++    manifest['returncode']=child.returncode
++ finally:
++  manifest['container_removed']=guard.remove_own_container(name); (dest/f'profile-{kind}-manifest.json').write_text(json.dumps(manifest,indent=2)); os.close(lock)
++ if manifest.get('returncode') != 0: raise RuntimeError(f'{kind} failed')
