@@ -92,9 +92,9 @@ def remove_own_container(name):
     return subprocess.run(['podman', 'container', 'exists', name], check=False).returncode == 1
 
 
-def build(source, libs, temporary, name, artifact):
+def build(source, source_contents, libs, temporary, name, artifact):
     staged = temporary / source.name
-    staged.write_bytes(source.read_bytes())
+    staged.write_bytes(source_contents)
     args = [*container_args(name, temporary, False), '--entrypoint', '/bin/sh', IMAGE, '-ec',
             'nvcc --version; nvcc "$@"; cuobjdump -sass benchmark > benchmark.sass', 'build',
             '-std=c++17', '-O3', '-lineinfo', '--generate-code=arch=compute_120a,code=sm_120a',
@@ -111,13 +111,22 @@ def build(source, libs, temporary, name, artifact):
 
 def run_experiment(options, forwarded, source, artifact):
     comfy_pid = command('systemctl', 'show', '-p', 'MainPID', '--value', 'comfyui')
+    source_contents = source.read_bytes()
     metadata = {
         'git_head': command('git', 'rev-parse', 'HEAD'),
-        'source': str(source.relative_to(ROOT)), 'source_sha256': hashlib.sha256(source.read_bytes()).hexdigest(),
+        'source': str(source.relative_to(ROOT)), 'source_sha256': hashlib.sha256(source_contents).hexdigest(),
         'utc': datetime.now(timezone.utc).isoformat(), 'args': forwarded, 'image_id': IMAGE,
         'image_digest': command('podman', 'image', 'inspect', '--format', '{{.Digest}}', IMAGE),
         'kernel': command('uname', '-r'), 'services_before': services(), 'samples': [],
     }
+    committed = subprocess.run(['git', 'show', f"{metadata['git_head']}:{metadata['source']}"],
+                               cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=False)
+    metadata['git_source_matches'] = (committed.returncode == 0 and
+                                      hashlib.sha256(committed.stdout).hexdigest() == metadata['source_sha256'])
+    if not metadata['git_source_matches']:
+        snapshot = artifact / 'source-snapshot.cu'
+        snapshot.write_bytes(source_contents)
+        metadata['source_snapshot'] = snapshot.name
     token = uuid.uuid4().hex[:12]
     build_name, run_name = f'm02-build-{token}', f'm02-run-{token}'
     try:
@@ -127,7 +136,7 @@ def run_experiment(options, forwarded, source, artifact):
             metadata['container_names'] = [build_name, run_name]
             temporary = Path(workdir)
             try:
-                build(source, options.library, temporary, build_name, artifact)
+                build(source, source_contents, options.library, temporary, build_name, artifact)
                 for _ in range(3):
                     state = sample()
                     metadata['samples'].append({'phase': 'preflight', **state})
