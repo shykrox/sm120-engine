@@ -36,3 +36,7 @@ Le [point de reprise](reports/mission-02/resume.md) ordonne les expériences enc
 ## Mission 03 — exécution et critères
 
 Établir d’abord le runtime indépendant sur checkpoint officiel, puis remplacer une opération à la fois. Vérifier les logits de prefill et decode contre l’oracle externe, même tokenizer et précision identifiée. Passer du placement CPU de référence aux projections CUDA, puis mesurer l’attention et les transports sur les vrais parcours avant d’optimiser. Conserver les échecs numériques et les coûts de conversion et de chargement dans les résultats. Voir [le rapport et la reprise M03](reports/mission-03/campaign.md).
+
+## Mission 04 — optimisation du moteur autonome
+
+La décision [ADR 0002](engine/documentation/adr/0002-autonomie.md) fixe le nouveau périmètre. Établir le coût de référence, puis qualifier résidence GPU, pack et transports par des essais séparés. Utiliser l’oracle M03 pour la fidélité BF16 et une ablation des erreurs intrinsèques avant de retenir un profil quantifié. La prochaine étape est consignée dans [la reprise M04](reports/mission-04/resume.md).

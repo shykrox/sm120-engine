@@ -1,6 +1,6 @@
 # Recherche LLM Blackwell SM120
 
-Base de recherche sur Godzilla pour co-optimiser un moteur LLM destiné à Model Dock et son premier modèle expérimental, Qwen3-8B. Le travail de cette mission porte sur l’audit des sources, les options d’architecture et la préparation des mesures.
+Base de recherche sur Godzilla pour co-optimiser un moteur LLM autonome et son premier modèle expérimental, Qwen3-8B. Le travail de cette mission porte sur l’audit des sources, les options d’architecture et la préparation des mesures.
 
 - [Plan de mission](MASTER_PLAN.md)
 - [État et reprise](PROGRESS.md)

@@ -17,9 +17,9 @@ Toutes les options conservent le même contrat logique du modèle, un compilateu
 | C — Partage par groupes de couches | Stage par GPU, KV de stage local, activation cachée partagée à la frontière. Sampling au dernier stage à évaluer avec coût du retour de tokens. | Capacité de référence BF16, contexte long, débit prefill ou requêtes concurrentes avec pipeline. | Bulle à batch 1, latence frontière et capture multi-GPU. Comparer transfert direct prouvé et hôte épinglé, puis mesurer équilibre des couches, trace et VRAM. |
 | D — TP2 | Répartir têtes Q et KV et projections colonne/ligne sur les deux cartes. Choisir collectives par taille et topologie. | Bande passante mémoire agrégée, formes adaptées au prefill, head et KV sharded. | Des dizaines de synchronisations par pas peuvent annuler le gain. Comparer NCCL, chemins directs vérifiés et réductions custom sans hypothèse d’atomiques natives. Rejeter si la latence seule ou le coût d’exploitation domine. |
 
-## Interfaces pour Model Dock
+## Interface autonome
 
-La future interface peut exposer capacités, formats de modèle/quantification, budget de contexte, statut de warmup, latences et compteurs agrégés, sans lier les kernels à une configuration globale de Model Dock. Les essais commenceront dans un processus isolé avec manifests et traces. Les services existants ne sont pas utilisés comme banc de validation.
+La CLI et la future API locale exposent les capacités, les formats, le budget de contexte, les latences et les métriques du moteur. Le gestionnaire de modèles appartient au projet. Les essais utilisent un processus isolé avec manifestes et traces.
 
 ## Inconnues qui changent l’arbitrage
 
