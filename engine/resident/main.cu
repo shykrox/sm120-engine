@@ -56,6 +56,8 @@ struct Stage {
     int id;
     cudaStream_t stream = nullptr;
     cudaEvent_t complete = nullptr;
+    cudaGraphExec_t decode_graph = nullptr;
+    Device<DecodeStep> decode_step;
     size_t allocated_bytes = 0;
     size_t weight_bytes = 0;
     Device<BF16> embedding, final_norm, head;
@@ -71,6 +73,7 @@ struct Stage {
 
     ~Stage() {
         if (cudaSetDevice(id) != cudaSuccess) return;
+        if (decode_graph) cudaGraphExecDestroy(decode_graph);
         if (complete) cudaEventDestroy(complete);
         if (stream) cudaStreamDestroy(stream);
     }
@@ -175,54 +178,57 @@ struct Stage {
         check(cudaStreamSynchronize(stream), "initialize resident stage");
     }
 
-    void project(const float* x, const BF16* w, float* y, size_t rows, size_t width) const {
-        linear<<<grid(rows, warps), warps * warp, 0, stream>>>(x, w, y, rows, width);
+    void project(const float* x, const BF16* w, float* y, size_t rows, size_t width, const DecodeStep* step = nullptr) const {
+        linear<<<grid(rows, warps), warps * warp, 0, stream>>>(x, w, y, rows, width, step);
     }
 
     void project_fused(const float* x, size_t width, ProjectionRows first,
-                       ProjectionRows second, ProjectionRows third = {}) const {
+                       ProjectionRows second, ProjectionRows third = {},
+                       const DecodeStep* value_step = nullptr) const {
         const auto rows = first.rows + second.rows + third.rows;
-        linear_fused<<<grid(rows, warps), warps * warp, 0, stream>>>(x, width, first, second, third);
+        linear_fused<<<grid(rows, warps), warps * warp, 0, stream>>>(x, width, first, second, third, value_step);
     }
 
     template<class Cache>
-    void attend(const Config& c, size_t length, const Cache* keys, const Cache* values) {
+    void attend(const Config& c, size_t length, const Cache* keys, const Cache* values,
+                const DecodeStep* step = nullptr) {
         const size_t groups = c.heads / c.kv_heads;
         attention_scores<<<dim3(grid(length, warps), c.heads), warp * warps, 0, stream>>>(
-            q.get(), keys, scores.get(), c.dim, c.kv_heads, groups, length);
-        softmax<<<c.heads, block, 0, stream>>>(scores.get(), length);
+            q.get(), keys, scores.get(), c.dim, c.kv_heads, groups, length, step);
+        softmax<<<c.heads, block, 0, stream>>>(scores.get(), length, step);
         attention_values<<<c.heads, block, 0, stream>>>(
-            scores.get(), values, attention.get(), c.dim, c.kv_heads, groups, length);
+            scores.get(), values, attention.get(), c.dim, c.kv_heads, groups, length, step);
     }
 
-    void forward(const Config& c, size_t position, bool kv_nvfp4, bool fused_projections) {
+    void forward(const Config& c, size_t position, bool kv_nvfp4, bool fused_projections,
+                 const DecodeStep* step = nullptr, size_t graph_capacity = 0) {
         const size_t qw = c.heads * c.dim, kw = c.kv_heads * c.dim;
-        const size_t length = position + 1;
+        const size_t length = step ? graph_capacity : position + 1;
         const float epsilon = float(c.epsilon);
         rope_coefficients<<<grid(c.dim / 2), block, 0, stream>>>(
-            frequencies.get(), coefficients.get(), c.dim / 2, position);
+            frequencies.get(), coefficients.get(), c.dim / 2, position, step);
         for (const auto& layer : layers) {
             auto* key = kv_nvfp4 ? unpacked_key.get() : layer.keys.get() + position * kw;
             auto* value = kv_nvfp4 ? unpacked_value.get() : layer.values.get() + position * kw;
             rms<<<1, block, 0, stream>>>(residual.get(), layer.pre.get(), norm.get(), c.hidden, epsilon);
             if (fused_projections) {
                 project_fused(norm.get(), c.hidden, {layer.q.get(), q.get(), qw},
-                              {layer.k.get(), k.get(), kw}, {layer.v.get(), value, kw});
+                              {layer.k.get(), k.get(), kw}, {layer.v.get(), value, kw}, step);
             } else {
                 project(norm.get(), layer.q.get(), q.get(), qw, c.hidden);
                 project(norm.get(), layer.k.get(), k.get(), kw, c.hidden);
-                project(norm.get(), layer.v.get(), value, kw, c.hidden);
+                project(norm.get(), layer.v.get(), value, kw, c.hidden, step);
             }
             prepare_heads<<<c.heads + c.kv_heads, block, 0, stream>>>(
                 q.get(), k.get(), layer.qnorm.get(), layer.knorm.get(), key, coefficients.get(),
-                c.dim, c.heads, epsilon);
+                c.dim, c.heads, epsilon, step);
             if (kv_nvfp4) {
                 const size_t groups = kw / nvfp4_group, offset = position * groups;
                 store_nvfp4<<<grid(groups), block, 0, stream>>>(
                     key, value, layer.packed_keys.get() + offset, layer.packed_values.get() + offset, groups);
                 attend(c, length, layer.packed_keys.get(), layer.packed_values.get());
             } else {
-                attend(c, length, layer.keys.get(), layer.values.get());
+                attend(c, length, layer.keys.get(), layer.values.get(), step);
             }
             project(attention.get(), layer.o.get(), update.get(), c.hidden, qw);
             add_residual<<<grid(c.hidden), block, 0, stream>>>(residual.get(), update.get(), c.hidden);
@@ -240,7 +246,49 @@ struct Stage {
         }
         check(cudaGetLastError(), "launch resident layer kernels");
     }
+
+    void predict(const Config& c) {
+        rms<<<1, block, 0, stream>>>(
+            residual.get(), final_norm.get(), norm.get(), c.hidden, float(c.epsilon));
+        project(norm.get(), head.get(), logits.get(), c.vocab, c.hidden);
+        greedy<<<1, block, 0, stream>>>(logits.get(), int(c.vocab), token.get());
+        check(cudaGetLastError(), "launch resident logits and argmax kernels");
+    }
+
+    void capture_decode(const Config& c, size_t capacity, bool fused) {
+        select();
+        decode_step = allocate<DecodeStep>(1);
+        cudaGraph_t graph = nullptr;
+        check(cudaStreamBeginCapture(stream, cudaStreamCaptureModeThreadLocal), "begin decode capture");
+        try {
+            if (embedding)
+                embed<<<grid(c.hidden), block, 0, stream>>>(
+                    embedding.get(), residual.get(), c.hidden, 0, decode_step.get());
+            // Capacity bounds the grid. The device cursor supplies the actual context length.
+            forward(c, 0, false, fused, decode_step.get(), capacity);
+            if (head) predict(c);
+        } catch (...) {
+            cudaStreamEndCapture(stream, &graph);
+            if (graph) cudaGraphDestroy(graph);
+            throw;
+        }
+        check(cudaStreamEndCapture(stream, &graph), "end decode capture");
+        const auto status = cudaGraphInstantiate(&decode_graph, graph, 0);
+        cudaGraphDestroy(graph);
+        check(status, "instantiate decode graph");
+    }
+
+    void launch_decode(size_t position, int id) {
+        set_decode_step<<<1, 1, 0, stream>>>(decode_step.get(), position, id);
+        check(cudaGetLastError(), "set graph decode cursor");
+        check(cudaGraphLaunch(decode_graph, stream), "launch decode graph");
+    }
 };
+
+using Clock = std::chrono::steady_clock;
+double ms(Clock::time_point start, Clock::time_point end) {
+    return std::chrono::duration<double, std::milli>(end - start).count();
+}
 
 class Session {
     const Config c;
@@ -248,6 +296,8 @@ class Session {
     const bool kv_nvfp4;
     const bool fused_projections;
     size_t position = 0;
+    size_t graph_steps = 0;
+    double graph_prepare_ms = 0;
     size_t exported_ids = 0, exported_logits = 0;
     Stage first{0}, second{1};
 
@@ -297,14 +347,25 @@ public:
         if (cudaSetDevice(second.id) == cudaSuccess) cudaStreamSynchronize(second.stream);
     }
 
+    void prepare_decode_graphs() {
+        const auto start = Clock::now();
+        first.capture_decode(c, capacity, fused_projections);
+        second.capture_decode(c, capacity, fused_projections);
+        graph_prepare_ms = ms(start, Clock::now());
+    }
+
     int step(int id, bool predict, std::span<float> logits = {}) {
         if (id < 0 || size_t(id) >= c.vocab || position >= capacity ||
             (!logits.empty() && (!predict || logits.size() != c.vocab)))
             throw std::runtime_error("Invalid resident token, context or logit span");
         first.select();
-        embed<<<grid(c.hidden), block, 0, first.stream>>>(
-            first.embedding.get(), first.residual.get(), c.hidden, id);
-        first.forward(c, position, kv_nvfp4, fused_projections);
+        if (first.decode_graph) {
+            first.launch_decode(position, id);
+        } else {
+            embed<<<grid(c.hidden), block, 0, first.stream>>>(
+                first.embedding.get(), first.residual.get(), c.hidden, id);
+            first.forward(c, position, kv_nvfp4, fused_projections);
+        }
         // The next GPU0 forward can overlap GPU1. Its copy must wait until GPU1 releases its residual.
         if (position)
             check(cudaStreamWaitEvent(first.stream, second.complete), "wait for CUDA1 residual to be released");
@@ -314,15 +375,14 @@ public:
 
         second.select();
         check(cudaStreamWaitEvent(second.stream, first.complete), "wait for P2P boundary on CUDA1");
-        second.forward(c, position, kv_nvfp4, fused_projections);
-        int result = -1;
-        if (predict) {
-            rms<<<1, block, 0, second.stream>>>(
-                second.residual.get(), second.final_norm.get(), second.norm.get(), c.hidden, float(c.epsilon));
-            second.project(second.norm.get(), second.head.get(), second.logits.get(), c.vocab, c.hidden);
-            greedy<<<1, block, 0, second.stream>>>(second.logits.get(), int(c.vocab), second.token.get());
-            check(cudaGetLastError(), "launch resident logits and argmax kernels");
+        if (second.decode_graph) {
+            second.launch_decode(position, id);
+            ++graph_steps;
+        } else {
+            second.forward(c, position, kv_nvfp4, fused_projections);
+            if (predict) second.predict(c);
         }
+        int result = -1;
         check(cudaEventRecord(second.complete, second.stream), "record CUDA1 residual release");
         if (predict) {
             check(cudaStreamSynchronize(second.stream), "complete resident prediction");
@@ -363,6 +423,12 @@ public:
                   << ",\"host_activation_bytes\":0}";
     }
 
+    void report_graphs() const {
+        std::cout << ",\"graph_decode_steps\":" << graph_steps
+                  << ",\"graph_launches\":" << 2 * graph_steps
+                  << ",\"graph_prepare_ms\":" << graph_prepare_ms;
+    }
+
     void report_projections() const {
         const size_t launches = position * c.layers * (fused_projections ? 4 : 7) + exported_ids;
         std::cout << ",\"fused_projections\":" << (fused_projections ? "true" : "false")
@@ -372,7 +438,7 @@ public:
 
 constexpr std::string_view usage =
     "Usage: sm120-resident MODEL --ids ID[,ID...] [--generate N] [--split N] "
-    "[--kv-nvfp4] [--fused-projections] [--logits] [--timings]";
+    "[--kv-nvfp4] [--cuda-graphs] [--fused-projections] [--logits] [--timings]";
 
 size_t natural(std::string_view value) {
     size_t n = 0;
@@ -402,11 +468,6 @@ template<class Range> void array(const Range& values) {
     std::cout << ']';
 }
 
-using Clock = std::chrono::steady_clock;
-double ms(Clock::time_point start, Clock::time_point end) {
-    return std::chrono::duration<double, std::milli>(end - start).count();
-}
-
 int run(int argc, char** argv) {
     if (argc == 2 && std::string_view(argv[1]) == "--help") {
         std::cout << usage << '\n';
@@ -416,9 +477,11 @@ int run(int argc, char** argv) {
     std::vector<size_t> ids;
     size_t count = 1, split = 0;
     bool show_logits = false, timings = false, has_split = false, kv_nvfp4 = false, fused_projections = false;
+    bool cuda_graphs = false;
     for (int i = 2; i < argc; ++i) {
         const std::string_view flag(argv[i]);
         if (flag == "--json") continue;
+        if (flag == "--cuda-graphs") { cuda_graphs = true; continue; }
         if (flag == "--logits") { show_logits = true; continue; }
         if (flag == "--kv-nvfp4") { kv_nvfp4 = true; continue; }
         if (flag == "--fused-projections") { fused_projections = true; continue; }
@@ -432,6 +495,7 @@ int run(int argc, char** argv) {
     }
     if (ids.empty()) throw std::runtime_error("A nonempty prompt is required");
 
+    if (cuda_graphs && kv_nvfp4) throw std::runtime_error("CUDA Graphs require FP32 KV");
     const auto start = Clock::now();
     const Model model{std::filesystem::path(argv[1])};
     const auto c = Config::read(model);
@@ -459,6 +523,7 @@ int run(int argc, char** argv) {
     for (size_t i = 0; i < count; ++i) {
         generated.push_back(token);
         if (token == eos || (c.vocab == 151936 && token == 151643) || i + 1 == count) break;
+        if (cuda_graphs && i == 0) session.prepare_decode_graphs();
         const auto before = Clock::now();
         token = session.step(token, true, logits);
         intervals.push_back(ms(before, Clock::now()));
@@ -485,6 +550,7 @@ int run(int argc, char** argv) {
     session.report_kv();
     session.report_transfers();
     session.report_projections();
+    session.report_graphs();
     std::cout << "}\n";
     return 0;
 }

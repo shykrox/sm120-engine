@@ -14,6 +14,15 @@ constexpr int warps = 4;
 constexpr int block = 256;
 constexpr int nvfp4_group = 16;
 
+struct DecodeStep {
+    size_t position;
+    int token;
+};
+
+__global__ void set_decode_step(DecodeStep* step, size_t position, int token) {
+    *step = {position, token};
+}
+
 struct NVFP4Block {
     __nv_fp4x2_storage_t values[nvfp4_group / 2];
     __nv_fp8_e4m3 scale;
@@ -81,7 +90,8 @@ __device__ float block_reduce(float value, float* work) {
     return value;
 }
 
-__global__ void embed(const BF16* table, float* out, size_t width, int token) {
+__global__ void embed(const BF16* table, float* out, size_t width, int token, const DecodeStep* step = nullptr) {
+    if (step) token = step->token;
     const size_t i = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
     if (i < width) out[i] = __bfloat162float(table[size_t(token) * width + i]);
 }
@@ -97,7 +107,9 @@ __device__ __forceinline__ void project_row(const float* x, const BF16* weight, 
     if (!lane) y[row] = sum;
 }
 
-__global__ void linear(const float* x, const BF16* weight, float* y, size_t rows, size_t width) {
+__global__ void linear(const float* x, const BF16* weight, float* y, size_t rows, size_t width,
+                       const DecodeStep* step = nullptr) {
+    if (step) y += step->position * rows;
     const size_t row = size_t(blockIdx.x) * warps + threadIdx.x / warp;
     if (row < rows) project_row(x, weight, y, row, width);
 }
@@ -109,7 +121,9 @@ struct ProjectionRows {
 };
 
 __global__ void linear_fused(const float* x, size_t width,
-                             ProjectionRows first, ProjectionRows second, ProjectionRows third) {
+                             ProjectionRows first, ProjectionRows second, ProjectionRows third,
+                             const DecodeStep* value_step = nullptr) {
+    if (value_step) third.output += value_step->position * third.rows;
     size_t row = size_t(blockIdx.x) * warps + threadIdx.x / warp;
     if (row < first.rows) {
         project_row(x, first.weight, first.output, row, width);
@@ -144,7 +158,8 @@ __global__ void rope_frequencies(float* frequency, size_t half_dim, float theta)
 }
 
 __global__ void rope_coefficients(const float* frequency, float2* coefficients,
-                                  size_t half_dim, size_t position) {
+                                  size_t half_dim, size_t position, const DecodeStep* step = nullptr) {
+    if (step) position = step->position;
     const size_t j = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
     if (j < half_dim) {
         float s, c;
@@ -155,7 +170,8 @@ __global__ void rope_coefficients(const float* frequency, float2* coefficients,
 
 __global__ void prepare_heads(float* q, const float* k, const BF16* qnorm, const BF16* knorm,
                               float* key_slot, const float2* coefficients, size_t dim,
-                              size_t heads, float epsilon) {
+                              size_t heads, float epsilon, const DecodeStep* step = nullptr) {
+    if (step) key_slot += step->position * (gridDim.x - heads) * dim;
     const bool is_query = blockIdx.x < heads;
     const size_t head = is_query ? blockIdx.x : blockIdx.x - heads;
     const float* x = (is_query ? q : k) + head * dim;
@@ -175,7 +191,9 @@ __global__ void prepare_heads(float* q, const float* k, const BF16* qnorm, const
 
 template<class Cache>
 __global__ void attention_scores(const float* q, const Cache* key_cache, float* scores,
-                                 size_t dim, size_t kv_heads, size_t group_size, size_t length) {
+                                 size_t dim, size_t kv_heads, size_t group_size, size_t length,
+                                 const DecodeStep* step = nullptr) {
+    if (step) length = step->position + 1;
     const size_t head = blockIdx.y;
     const size_t token = size_t(blockIdx.x) * warps + threadIdx.x / warp;
     if (token >= length) return;
@@ -189,7 +207,8 @@ __global__ void attention_scores(const float* q, const Cache* key_cache, float* 
     if (!lane) scores[head * length + token] = sum * rsqrtf(float(dim));
 }
 
-__global__ void softmax(float* scores, size_t length) {
+__global__ void softmax(float* scores, size_t length, const DecodeStep* step = nullptr) {
+    if (step) length = step->position + 1;
     float* row = scores + size_t(blockIdx.x) * length;
     __shared__ float work[block / warp];
     float largest = -CUDART_INF_F;
@@ -207,7 +226,9 @@ __global__ void softmax(float* scores, size_t length) {
 
 template<class Cache>
 __global__ void attention_values(const float* scores, const Cache* value_cache, float* out,
-                                 size_t dim, size_t kv_heads, size_t group_size, size_t length) {
+                                 size_t dim, size_t kv_heads, size_t group_size, size_t length,
+                                 const DecodeStep* step = nullptr) {
+    if (step) length = step->position + 1;
     const size_t head = blockIdx.x;
     const float* row = scores + head * length;
     const size_t value = head / group_size * dim;

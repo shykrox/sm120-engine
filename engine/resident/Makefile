@@ -11,4 +11,6 @@ $(BUILD)/sm120-resident: main.cu kernels.cuh ../runtime/qwen.hpp ../model_format
 
 test: $(BUILD)/sm120-resident
 	$(BUILD)/sm120-resident --help
+	$(BUILD)/sm120-resident --help | grep -q -- --cuda-graphs
+	$(BUILD)/sm120-resident missing --ids 155 --cuda-graphs --kv-nvfp4 2>&1 | grep -q "CUDA Graphs require FP32 KV"
 	! $(BUILD)/sm120-resident missing --ids 155, --generate 4
