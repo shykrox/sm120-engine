@@ -25,6 +25,7 @@ constexpr int kTile = 8;
 constexpr int kPartition = 256;
 constexpr int kMaxContext = 256 * 1024;
 constexpr int kMaxPartitions = kMaxContext / kPartition + 1;
+constexpr int kWarmSamples = 9;
 constexpr float kQFactor = 0.5f;
 constexpr float kKFactor = 0.25f;
 // A constant logit shift leaves the probabilities unchanged and makes exp(score) overflow.
@@ -335,53 +336,17 @@ struct DeviceFixture {
     DeviceBuffer<Output> output;
 };
 
-Timings run(DeviceFixture& device, bool native, int capacity, int visible) {
-    Event begin, after_qk, after_pv, after_merge;
-    auto launch_qk = [&] {
-        if (native) {
-            native_qk<<<capacity / kTile, 32>>>(device.packed_q.ptr, device.packed_k.ptr, device.pages.ptr,
-                device.scores.ptr, capacity, visible, kQFactor * kKFactor * kSoftmaxScale);
-        } else {
-            bf16_qk<<<capacity / kTile, kGqa * 32>>>(device.bf16_q.ptr, device.bf16_k.ptr, device.pages.ptr,
-                device.scores.ptr, capacity, visible, kSoftmaxScale);
-        }
-        CUDA(cudaGetLastError());
-    };
-    auto launch_pv = [&] {
-        partition_softmax_pv<<<dim3(capacity / kPartition, kGqa), kDim>>>(
-            device.scores.ptr, device.bf16_v.ptr, device.pages.ptr, device.partial.ptr, capacity);
-        CUDA(cudaGetLastError());
-    };
-    auto launch_merge = [&] {
-        merge_partitions<<<kGqa, kDim>>>(device.partial.ptr, device.output.ptr, capacity / kPartition);
-        CUDA(cudaGetLastError());
-    };
-    launch_qk();
-    launch_pv();
-    launch_merge();
-    CUDA(cudaDeviceSynchronize());
-    CUDA(cudaMemset(device.scores.ptr, 0xff, device.scores.size * sizeof(float)));
-    CUDA(cudaMemset(device.output.ptr, 0xff, device.output.size * sizeof(Output)));
-    CUDA(cudaMemset(device.partial.ptr, 0xff, device.partial.size * sizeof(Partial)));
-    // Measure one pipeline after warming the same path. Poison every output before the measured launch.
-    CUDA(cudaEventRecord(begin.event));
-    launch_qk();
-    CUDA(cudaEventRecord(after_qk.event));
-    launch_pv();
-    CUDA(cudaEventRecord(after_pv.event));
-    launch_merge();
-    CUDA(cudaEventRecord(after_merge.event));
-    CUDA(cudaEventSynchronize(after_merge.event));
-    Timings timing{};
-    CUDA(cudaEventElapsedTime(&timing.qk, begin.event, after_qk.event));
-    CUDA(cudaEventElapsedTime(&timing.softmax_pv, after_qk.event, after_pv.event));
-    CUDA(cudaEventElapsedTime(&timing.merge, after_pv.event, after_merge.event));
-    CUDA(cudaEventElapsedTime(&timing.pipeline, begin.event, after_merge.event));
-    return timing;
-}
-
-bool verify(DeviceFixture& device, const Reference& reference, bool native, int ordinal,
-            int capacity, int visible, Timings timing) {
+bool report_sample(DeviceFixture& device, const Reference& reference, bool native, int ordinal,
+                   int capacity, int visible, Timings timing, int sample, bool validate) {
+    std::printf("%s,%d,%d,%d,%d,%d,%s,%d,%.6f,%.6f,%.6f,%.6f",
+                native ? "native_nvfp4_qk" : "scalar_bf16_qk", ordinal, capacity, visible,
+                kGqa * visible, kGqa * (capacity - visible), sample == 0 ? "cold" : "warm", sample,
+                timing.qk, timing.softmax_pv, timing.merge, timing.pipeline);
+    if (!validate) {
+        std::puts(",,,,,,,,NOT_CHECKED");
+        std::fflush(stdout);
+        return true;
+    }
     std::vector<float> scores(reference.scores.size());
     std::array<Output, kGqa> output{};
     device.scores.download(scores.data());
@@ -413,12 +378,66 @@ bool verify(DeviceFixture& device, const Reference& reference, bool native, int 
         }
     }
     const bool pass = score_errors + mask_errors + pv_errors + lse_errors == 0;
-    std::printf("%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.9g,%.9g,%.9g,%.6f,%.6f,%.6f,%.6f,%s\n",
-                native ? "native_nvfp4_qk" : "scalar_bf16_qk", ordinal, capacity, visible,
-                kGqa * visible, kGqa * (capacity - visible), score_errors, mask_errors, pv_errors, lse_errors,
-                max_qk, max_pv, max_lse, timing.qk, timing.softmax_pv, timing.merge, timing.pipeline,
-                pass ? "PASS" : "FAIL");
+    std::printf(",%d,%d,%d,%d,%.9g,%.9g,%.9g,%s\n", score_errors, mask_errors, pv_errors, lse_errors,
+                max_qk, max_pv, max_lse, pass ? "PASS" : "FAIL");
     std::fflush(stdout);
+    return pass;
+}
+
+bool run(DeviceFixture& device, const Reference& reference, bool native, int ordinal,
+         int capacity, int visible) {
+    Event begin, after_qk, after_pv, after_merge;
+    auto launch_qk = [&] {
+        if (native) {
+            native_qk<<<capacity / kTile, 32>>>(device.packed_q.ptr, device.packed_k.ptr, device.pages.ptr,
+                device.scores.ptr, capacity, visible, kQFactor * kKFactor * kSoftmaxScale);
+        } else {
+            bf16_qk<<<capacity / kTile, kGqa * 32>>>(device.bf16_q.ptr, device.bf16_k.ptr, device.pages.ptr,
+                device.scores.ptr, capacity, visible, kSoftmaxScale);
+        }
+        CUDA(cudaGetLastError());
+    };
+    auto launch_pv = [&] {
+        partition_softmax_pv<<<dim3(capacity / kPartition, kGqa), kDim>>>(
+            device.scores.ptr, device.bf16_v.ptr, device.pages.ptr, device.partial.ptr, capacity);
+        CUDA(cudaGetLastError());
+    };
+    auto launch_merge = [&] {
+        merge_partitions<<<kGqa, kDim>>>(device.partial.ptr, device.output.ptr, capacity / kPartition);
+        CUDA(cudaGetLastError());
+    };
+    auto sample_pipeline = [&] {
+        CUDA(cudaEventRecord(begin.event));
+        launch_qk();
+        CUDA(cudaEventRecord(after_qk.event));
+        launch_pv();
+        CUDA(cudaEventRecord(after_pv.event));
+        launch_merge();
+        CUDA(cudaEventRecord(after_merge.event));
+        CUDA(cudaEventSynchronize(after_merge.event));
+        Timings timing{};
+        CUDA(cudaEventElapsedTime(&timing.qk, begin.event, after_qk.event));
+        CUDA(cudaEventElapsedTime(&timing.softmax_pv, after_qk.event, after_pv.event));
+        CUDA(cudaEventElapsedTime(&timing.merge, after_pv.event, after_merge.event));
+        CUDA(cudaEventElapsedTime(&timing.pipeline, begin.event, after_merge.event));
+        return timing;
+    };
+    CUDA(cudaMemset(device.scores.ptr, 0xff, device.scores.size * sizeof(float)));
+    CUDA(cudaMemset(device.output.ptr, 0xff, device.output.size * sizeof(Output)));
+    CUDA(cudaMemset(device.partial.ptr, 0xff, device.partial.size * sizeof(Partial)));
+    const Timings cold = sample_pipeline();
+    bool pass = report_sample(device, reference, native, ordinal, capacity, visible, cold, 0, true);
+
+    // Warm up after downloading and checking the first launch, then take individual event samples.
+    launch_qk();
+    launch_pv();
+    launch_merge();
+    CUDA(cudaDeviceSynchronize());
+    for (int sample = 1; sample <= kWarmSamples; ++sample) {
+        const Timings timing = sample_pipeline();
+        pass = report_sample(device, reference, native, ordinal, capacity, visible, timing, sample,
+                             sample == kWarmSamples) && pass;
+    }
     return pass;
 }
 }  // namespace
@@ -442,14 +461,17 @@ int main(int argc, char** argv) {
     try {
         Fixture host(capacity);
         const Reference reference = oracle(host, capacity, visible);
-        CUDA(cudaSetDevice(ordinal));
-        DeviceFixture device(host, capacity);
-        std::puts("mode,gpu,capacity,visible,finite,masked,score_errors,mask_errors,pv_errors,lse_errors,"
-                  "max_qk_abs,max_pv_abs,max_lse_abs,qk_ms,softmax_pv_ms,merge_ms,pipeline_ms,status");
+        std::puts("mode,gpu,capacity,visible,finite,masked,phase,sample,qk_ms,softmax_pv_ms,merge_ms,"
+                  "pipeline_ms,score_errors,mask_errors,pv_errors,lse_errors,max_qk_abs,max_pv_abs,max_lse_abs,status");
         bool pass = true;
         for (bool native : {true, false}) {
-            const Timings timing = run(device, native, capacity, visible);
-            pass = verify(device, reference, native, ordinal, capacity, visible, timing) && pass;
+            CUDA(cudaSetDevice(ordinal));
+            {
+                DeviceFixture device(host, capacity);
+                pass = run(device, reference, native, ordinal, capacity, visible) && pass;
+            }
+            // Each mode starts with a fresh process-owned context and separately uploaded inputs.
+            CUDA(cudaDeviceReset());
         }
         return pass ? 0 : 1;
     } catch (const std::exception& error) {
