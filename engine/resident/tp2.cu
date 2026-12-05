@@ -1,13 +1,16 @@
 #include "kernels.cuh"
+#include "tp2_block.cuh"
 #include "tp2_slice.hpp"
 #include "../model_formats/model.hpp"
 #include "../runtime/qwen.hpp"
+#include "../speculative/m06_greedy_block.hpp"
 
 #ifdef SM120_TP2_NCCL
 #include <nccl.h>
 #endif
 
 #include <array>
+#include <algorithm>
 #include <charconv>
 #include <chrono>
 #include <iomanip>
@@ -52,6 +55,13 @@ template<class T> using Device = std::unique_ptr<T, DeviceFree>;
 struct Layer {
     Device<BF16> pre, post, q, k, v, o, qnorm, knorm, gate, up, down;
     Device<float> keys, values;
+};
+
+struct BlockBuffers {
+    Device<float> residual, norm, query, key, attention, scores;
+    Device<float> gate, up, attention_partial, mlp_partial, logits;
+    Device<float2> coefficients;
+    Device<int> tokens, predictions;
 };
 
 #ifdef SM120_TP2_NCCL
@@ -175,6 +185,19 @@ struct Rank {
         return weight;
     }
 
+    template<class T> Device<T> allocate_temporary(size_t count) {
+        const size_t bytes = product(count, sizeof(T));
+        constexpr size_t reserve = 256 * mib;
+        size_t free = 0, total = 0;
+        check(cudaMemGetInfo(&free, &total), "query free CUDA memory for TP2 block verification");
+        if (free < reserve || bytes > free - reserve)
+            throw std::runtime_error("TP2 block verification would exceed free VRAM minus 256 MiB on CUDA rank " +
+                                     std::to_string(id));
+        T* allocation = nullptr;
+        check(cudaMalloc(&allocation, bytes), "allocate TP2 block verification tensor");
+        return Device<T>(allocation, DeviceFree{id});
+    }
+
     void initialize(const Model& model, const Config& c, size_t capacity, bool use_p2p,
                     std::span<unsigned char> staging) {
         select();
@@ -248,6 +271,113 @@ struct Rank {
         }
     }
 
+    BlockBuffers allocate_block(const Config& c, size_t capacity, size_t count) {
+        select();
+        BlockBuffers b;
+        const size_t heads = c.heads / 2, kv_heads = c.kv_heads / 2;
+        const size_t qw = heads * c.dim, kw = kv_heads * c.dim;
+        b.residual = allocate_temporary<float>(product(count, c.hidden));
+        b.norm = allocate_temporary<float>(product(count, c.hidden));
+        b.query = allocate_temporary<float>(product(count, qw));
+        b.key = allocate_temporary<float>(product(count, kw));
+        b.attention = allocate_temporary<float>(product(count, qw));
+        b.scores = allocate_temporary<float>(product(product(count, heads), capacity));
+        b.gate = allocate_temporary<float>(product(count, c.intermediate / 2));
+        b.up = allocate_temporary<float>(product(count, c.intermediate / 2));
+        b.attention_partial = allocate_temporary<float>(product(count, c.hidden));
+        b.mlp_partial = allocate_temporary<float>(product(count, c.hidden));
+        b.coefficients = allocate_temporary<float2>(product(count, c.dim / 2));
+        b.tokens = allocate_temporary<int>(count);
+        if (id == 1) {
+            b.logits = allocate_temporary<float>(product(count, c.vocab));
+            b.predictions = allocate_temporary<int>(count);
+        }
+        return b;
+    }
+
+    void begin_block(const Config& c, size_t base_position, const BlockBuffers& b, size_t count) {
+        select();
+        embed_block<<<dim3(grid(c.hidden), count), block, 0, stream>>>(
+            embedding.get(), b.residual.get(), c.hidden, b.tokens.get(), count);
+        rope_coefficients_block<<<dim3(grid(c.dim / 2), count), block, 0, stream>>>(
+            frequencies.get(), b.coefficients.get(), c.dim / 2, base_position);
+        check(cudaGetLastError(), "launch TP2 block embedding and RoPE coefficients");
+    }
+
+    void project_group_block(const BlockBuffers& b, size_t width, size_t count, bool fused,
+                             ProjectionRows a, ProjectionRows second, ProjectionRows third = {}) const {
+        if (fused) {
+            const size_t rows = a.rows + second.rows + third.rows;
+            linear_fused_block<<<dim3(grid(rows, warps), count), warp * warps, 0, stream>>>(
+                b.norm.get(), width, a, second, third);
+        } else {
+            linear_block<<<dim3(grid(a.rows, warps), count), warp * warps, 0, stream>>>(
+                b.norm.get(), a.weight, a.output, a.rows, width);
+            linear_block<<<dim3(grid(second.rows, warps), count), warp * warps, 0, stream>>>(
+                b.norm.get(), second.weight, second.output, second.rows, width);
+            if (third.rows)
+                linear_block<<<dim3(grid(third.rows, warps), count), warp * warps, 0, stream>>>(
+                    b.norm.get(), third.weight, third.output, third.rows, width);
+        }
+    }
+
+    void attention_rank_block(const Config& c, size_t layer_index, size_t base_position,
+                              size_t capacity, size_t count, bool fused, const BlockBuffers& b) {
+        const Layer& layer = layers[layer_index];
+        const size_t heads = c.heads / 2, kv_heads = c.kv_heads / 2;
+        const size_t qw = heads * c.dim, kw = kv_heads * c.dim;
+        rms_block<<<dim3(1, count), block, 0, stream>>>(
+            b.residual.get(), layer.pre.get(), b.norm.get(), c.hidden, float(c.epsilon));
+        project_group_block(b, c.hidden, count, fused,
+            {layer.q.get(), b.query.get(), qw}, {layer.k.get(), b.key.get(), kw},
+            {layer.v.get(), layer.values.get() + base_position * kw, kw});
+        prepare_heads_block<<<dim3(heads + kv_heads, count), block, 0, stream>>>(
+            b.query.get(), b.key.get(), layer.qnorm.get(), layer.knorm.get(), layer.keys.get(),
+            b.coefficients.get(), c.dim, heads, kv_heads, base_position, float(c.epsilon));
+        attention_scores_block<<<dim3(grid(capacity, warps), heads, count), warp * warps, 0, stream>>>(
+            b.query.get(), layer.keys.get(), b.scores.get(), c.dim, kv_heads, heads / kv_heads,
+            capacity, base_position);
+        softmax_block<<<dim3(heads, count), block, 0, stream>>>(b.scores.get(), capacity, base_position);
+        attention_values_block<<<dim3(heads, count), block, 0, stream>>>(
+            b.scores.get(), layer.values.get(), b.attention.get(), c.dim, kv_heads,
+            heads / kv_heads, capacity, base_position);
+        linear_block<<<dim3(grid(c.hidden, warps), count), warp * warps, 0, stream>>>(
+            b.attention.get(), layer.o.get(), b.attention_partial.get(), c.hidden, qw);
+        check(cudaGetLastError(), "launch TP2 block attention partial");
+    }
+
+    void mlp_rank_block(const Config& c, size_t layer_index, size_t count,
+                        bool fused, const BlockBuffers& b) {
+        const Layer& layer = layers[layer_index];
+        const size_t width = c.intermediate / 2;
+        rms_block<<<dim3(1, count), block, 0, stream>>>(
+            b.residual.get(), layer.post.get(), b.norm.get(), c.hidden, float(c.epsilon));
+        project_group_block(b, c.hidden, count, fused,
+            {layer.gate.get(), b.gate.get(), width}, {layer.up.get(), b.up.get(), width});
+        swiglu_block<<<grid(width * count), block, 0, stream>>>(b.gate.get(), b.up.get(), width, count);
+        linear_block<<<dim3(grid(c.hidden, warps), count), warp * warps, 0, stream>>>(
+            b.gate.get(), layer.down.get(), b.mlp_partial.get(), c.hidden, width);
+        check(cudaGetLastError(), "launch TP2 block MLP partial");
+    }
+
+    void reduce_block(cudaEvent_t event, float* residual, const float* local,
+                      const float* peer, size_t width, size_t count) {
+        check(cudaStreamWaitEvent(stream, event), "wait for remote TP2 block partial");
+        sum_peer_residual<<<grid(width * count), block, 0, stream>>>(
+            residual, local, peer, width * count);
+        check(cudaGetLastError(), "launch TP2 block peer reduction");
+    }
+
+    void predict_block(const Config& c, size_t count, const BlockBuffers& b) {
+        select();
+        rms_block<<<dim3(1, count), block, 0, stream>>>(
+            b.residual.get(), final_norm.get(), b.norm.get(), c.hidden, float(c.epsilon));
+        linear_block<<<dim3(grid(c.vocab, warps), count), warp * warps, 0, stream>>>(
+            b.norm.get(), head ? head.get() : embedding.get(), b.logits.get(), c.vocab, c.hidden);
+        greedy_block<<<count, block, 0, stream>>>(b.logits.get(), int(c.vocab), b.predictions.get(), count);
+        check(cudaGetLastError(), "launch TP2 block logits and argmax");
+    }
+
     void begin(const Config& c, size_t position, int input) {
         select();
         embed<<<grid(c.hidden), block, 0, stream>>>(embedding.get(), residual.get(), c.hidden, input);
@@ -317,6 +447,10 @@ class TP2 {
     const bool fused;
     const bool use_nccl;
     size_t position = 0, returned_ids = 0, logit_copies = 0;
+    size_t target_forward_vectors = 0, input_vectors = 0;
+    size_t verified_blocks = 0, verified_proposals = 0;
+    bool pending_verification = false;
+    size_t pending_position = 0, pending_count = 0;
     Rank first{0}, second{1};
 #ifdef SM120_TP2_NCCL
     NcclPair nccl;
@@ -331,6 +465,24 @@ class TP2 {
         check(cudaGetLastError(), "add rank 1 NCCL result to the residual");
     }
 
+    void all_reduce_block(BlockBuffers& a, BlockBuffers& b, size_t count) {
+        const size_t width = product(c.hidden, count);
+        nccl.sum(a.attention_partial.get(), b.attention_partial.get(), width, first.stream, second.stream);
+        first.select();
+        add_residual<<<grid(width), block, 0, first.stream>>>(a.residual.get(), a.attention_partial.get(), width);
+        check(cudaGetLastError(), "add rank 0 TP2 block attention result");
+        second.select();
+        add_residual<<<grid(width), block, 0, second.stream>>>(b.residual.get(), b.attention_partial.get(), width);
+        check(cudaGetLastError(), "add rank 1 TP2 block attention result");
+        nccl.sum(a.mlp_partial.get(), b.mlp_partial.get(), width, first.stream, second.stream);
+        first.select();
+        add_residual<<<grid(width), block, 0, first.stream>>>(a.residual.get(), a.mlp_partial.get(), width);
+        check(cudaGetLastError(), "add rank 0 TP2 block MLP result");
+        second.select();
+        add_residual<<<grid(width), block, 0, second.stream>>>(b.residual.get(), b.mlp_partial.get(), width);
+        check(cudaGetLastError(), "add rank 1 TP2 block MLP result");
+    }
+
     void layer_nccl(size_t i) {
         first.select();
         first.attention_rank(c, i, position, fused);
@@ -342,6 +494,20 @@ class TP2 {
         second.select();
         second.mlp_rank(c, i, fused);
         all_reduce(first.mlp_partial.get(), second.mlp_partial.get());
+    }
+
+    void layer_nccl_block(size_t i, size_t base_position, size_t count,
+                         BlockBuffers& a, BlockBuffers& b) {
+        first.select();
+        first.attention_rank_block(c, i, base_position, capacity, count, fused, a);
+        second.select();
+        second.attention_rank_block(c, i, base_position, capacity, count, fused, b);
+        all_reduce_block(a, b, count);
+        first.select();
+        first.mlp_rank_block(c, i, count, fused, a);
+        second.select();
+        second.mlp_rank_block(c, i, count, fused, b);
+        all_reduce_block(a, b, count);
     }
 #endif
 
@@ -392,7 +558,7 @@ public:
     }
 
     int step(int input, bool predict, std::span<float> output = {}) {
-        if (input < 0 || size_t(input) >= c.vocab || position >= capacity ||
+        if (pending_verification || input < 0 || size_t(input) >= c.vocab || position >= capacity ||
             (!output.empty() && (!predict || output.size() != c.vocab)))
             throw std::runtime_error("Invalid TP2 token, context or logit span");
         first.begin(c, position, input);
@@ -434,11 +600,113 @@ public:
             logit_copies += !output.empty();
         }
         ++position;
+        ++target_forward_vectors;
+        ++input_vectors;
         return result;
     }
 
+    std::vector<int> verify_block(std::span<const int> proposals) {
+        const size_t count = proposals.size();
+        if (pending_verification || !count || count > 16 || position > capacity ||
+            count > capacity - position ||
+            std::any_of(proposals.begin(), proposals.end(), [&](int token) {
+                return token < 0 || size_t(token) >= c.vocab;
+            }))
+            throw std::runtime_error("Invalid TP2 greedy block verification request");
+
+        auto a = first.allocate_block(c, capacity, count);
+        auto b = second.allocate_block(c, capacity, count);
+        first.select();
+        check(cudaMemcpyAsync(a.tokens.get(), proposals.data(), count * sizeof(int),
+                              cudaMemcpyHostToDevice, first.stream), "upload TP2 block proposals to rank 0");
+        second.select();
+        check(cudaMemcpyAsync(b.tokens.get(), proposals.data(), count * sizeof(int),
+                              cudaMemcpyHostToDevice, second.stream), "upload TP2 block proposals to rank 1");
+        const size_t base_position = position;
+        first.begin_block(c, base_position, a, count);
+        second.begin_block(c, base_position, b, count);
+        for (size_t i = 0; i < c.layers; ++i) {
+#ifdef SM120_TP2_NCCL
+            if (use_nccl) {
+                layer_nccl_block(i, base_position, count, a, b);
+                continue;
+            }
+#endif
+            first.select();
+            first.attention_rank_block(c, i, base_position, capacity, count, fused, a);
+            first.publish(first.attention_ready);
+            second.select();
+            second.attention_rank_block(c, i, base_position, capacity, count, fused, b);
+            second.publish(second.attention_ready);
+
+            first.select();
+            first.reduce_block(second.attention_ready, a.residual.get(), a.attention_partial.get(),
+                               b.attention_partial.get(), c.hidden, count);
+            first.mlp_rank_block(c, i, count, fused, a);
+            first.publish(first.mlp_ready);
+            second.select();
+            second.reduce_block(first.attention_ready, b.residual.get(), b.attention_partial.get(),
+                                a.attention_partial.get(), c.hidden, count);
+            second.mlp_rank_block(c, i, count, fused, b);
+            second.publish(second.mlp_ready);
+
+            first.select();
+            first.reduce_block(second.mlp_ready, a.residual.get(), a.mlp_partial.get(),
+                               b.mlp_partial.get(), c.hidden, count);
+            second.select();
+            second.reduce_block(first.mlp_ready, b.residual.get(), b.mlp_partial.get(),
+                                a.mlp_partial.get(), c.hidden, count);
+        }
+        second.predict_block(c, count, b);
+        first.select();
+        check(cudaStreamSynchronize(first.stream), "complete TP2 block rank 0");
+        second.select();
+        check(cudaStreamSynchronize(second.stream), "complete TP2 block rank 1");
+        std::vector<int> predictions(count);
+        check(cudaMemcpy(predictions.data(), b.predictions.get(), count * sizeof(int), cudaMemcpyDeviceToHost),
+              "return TP2 block target tokens");
+        if (std::any_of(predictions.begin(), predictions.end(), [](int token) { return token < 0; }))
+            throw std::runtime_error("TP2 block produced a non-finite target logit");
+
+        pending_verification = true;
+        pending_position = base_position;
+        pending_count = count;
+        target_forward_vectors += count;
+        input_vectors += count;
+        ++verified_blocks;
+        verified_proposals += count;
+        returned_ids += count;
+        return predictions;
+    }
+
+    void compare_block_sequential(std::span<const int> proposals, std::span<const int> block_predictions) {
+        if (!pending_verification || proposals.size() != pending_count ||
+            block_predictions.size() != pending_count || position != pending_position)
+            throw std::runtime_error("Invalid TP2 sequential verification oracle request");
+        const size_t base = pending_position;
+        pending_verification = false;
+        position = base;
+        std::vector<int> sequential;
+        sequential.reserve(proposals.size());
+        for (const int proposal : proposals) sequential.push_back(step(proposal, true));
+        position = base;
+        pending_verification = true;
+        pending_position = base;
+        if (sequential.size() != block_predictions.size() ||
+            !std::equal(sequential.begin(), sequential.end(), block_predictions.begin()))
+            throw std::runtime_error("TP2 block target argmax differs from sequential target oracle");
+    }
+
+    void commit_verified(std::size_t accepted) {
+        if (!pending_verification || position != pending_position || accepted > pending_count)
+            throw std::runtime_error("Invalid TP2 greedy verification commit");
+        position += accepted;
+        pending_verification = false;
+        pending_position = pending_count = 0;
+    }
+
     void report() const {
-        const size_t collectives = position * c.layers * 2;
+        const size_t collectives = target_forward_vectors * c.layers * 2;
         const size_t peer_reads = use_nccl ? 0 : collectives * 2;
         std::cout << ",\"placement\":\"tp2\",\"collective_transport\":\""
                   << (use_nccl ? "nccl" : "p2p-peer-load") << '"';
@@ -447,17 +715,20 @@ public:
 #endif
         std::cout
                   << ",\"fused_projections\":" << (fused ? "true" : "false")
+                  << ",\"logical_position\":" << position
+                  << ",\"speculative_verify_blocks\":" << verified_blocks
+                  << ",\"speculative_verified_proposals\":" << verified_proposals
                   << ",\"resident_bytes\":[" << first.resident_bytes << ',' << second.resident_bytes << ']'
                   << ",\"kv_format\":\"fp32\",\"kv_bytes_per_token\":"
                   << 2 * c.layers * c.dim * c.kv_heads * sizeof(float)
-                  << ",\"transfers\":{\"forward_steps\":" << position
+                  << ",\"transfers\":{\"forward_steps\":" << target_forward_vectors
                   << ",\"fp32_collectives\":" << collectives
                   << ",\"collective_vector_bytes\":" << collectives * c.hidden * sizeof(float)
                   << ",\"peer_partial_reads\":" << peer_reads
                   << ",\"peer_partial_read_bytes\":" << peer_reads * c.hidden * sizeof(float)
                   << ",\"weight_upload_bytes\":" << first.uploaded_bytes + second.uploaded_bytes
-                  << ",\"host_to_device_token_args\":" << position * 2
-                  << ",\"host_to_device_token_arg_bytes\":" << position * 2 * sizeof(int)
+                  << ",\"host_to_device_token_args\":" << input_vectors * 2
+                  << ",\"host_to_device_token_arg_bytes\":" << input_vectors * 2 * sizeof(int)
                   << ",\"device_to_host_token_ids\":" << returned_ids
                   << ",\"device_to_host_token_id_bytes\":" << returned_ids * sizeof(int)
                   << ",\"device_to_host_logit_copies\":" << logit_copies
@@ -479,7 +750,7 @@ public:
 };
 
 constexpr std::string_view usage =
-    "Usage: sm120-tp2 MODEL --ids ID[,ID...] [--generate N] [--fused-projections] "
+    "Usage: sm120-tp2 MODEL --ids ID[,ID...] [--generate N | --verify-ids ID[,ID...] [--verify-sequential]] [--fused-projections] "
     "[--collective p2p|nccl] [--logits] [--timings]";
 
 size_t natural(std::string_view value) {
@@ -521,20 +792,23 @@ int run(int argc, char** argv) {
         return 0;
     }
     if (argc < 2) throw std::runtime_error(std::string(usage));
-    std::vector<size_t> ids;
+    std::vector<size_t> ids, verify_ids;
     size_t count = 1;
     bool show_logits = false, timings = false, fused = false, use_nccl = false;
+    bool verify_requested = false, verify_sequential = false, generate_requested = false;
     for (int i = 2; i < argc; ++i) {
         const std::string_view flag(argv[i]);
         if (flag == "--json") continue;
         if (flag == "--logits") { show_logits = true; continue; }
         if (flag == "--fused-projections") { fused = true; continue; }
         if (flag == "--timings") { timings = true; continue; }
-        if (flag != "--ids" && flag != "--generate" && flag != "--collective")
+        if (flag == "--verify-sequential") { verify_sequential = true; continue; }
+        if (flag != "--ids" && flag != "--generate" && flag != "--verify-ids" && flag != "--collective")
             throw std::runtime_error("Unknown option: " + std::string(flag));
         if (++i == argc) throw std::runtime_error("Missing option value: " + std::string(flag));
         if (flag == "--ids") ids = parse_ids(argv[i]);
-        else if (flag == "--generate") count = natural(argv[i]);
+        else if (flag == "--generate") { count = natural(argv[i]); generate_requested = true; }
+        else if (flag == "--verify-ids") { verify_ids = parse_ids(argv[i]); verify_requested = true; }
         else {
             const std::string_view name(argv[i]);
             if (name != "p2p" && name != "nccl") throw std::runtime_error("Unknown TP2 collective: " + std::string(name));
@@ -542,51 +816,121 @@ int run(int argc, char** argv) {
         }
     }
     if (ids.empty()) throw std::runtime_error("A nonempty prompt is required");
+    if (verify_requested && (verify_ids.empty() || generate_requested || show_logits))
+        throw std::runtime_error("--verify-ids requires a nonempty proposal list and cannot be combined with --generate or --logits");
+    if (verify_sequential && !verify_requested)
+        throw std::runtime_error("--verify-sequential requires --verify-ids");
 #ifndef SM120_TP2_NCCL
     if (use_nccl) throw std::runtime_error("NCCL is available in the optional sm120-tp2-nccl binary");
 #endif
     const auto start = Clock::now();
     const Model model{std::filesystem::path(argv[1])};
     const auto c = Config::read(model);
-    if (ids.size() > c.context || count > c.context - ids.size()) throw std::runtime_error("Context exhausted");
+    if (ids.size() > c.context) throw std::runtime_error("Context exhausted");
+    if (verify_requested) {
+        if (verify_ids.size() > 16 || verify_ids.size() > c.context - ids.size())
+            throw std::runtime_error("TP2 greedy verification supports 1-16 proposals within the context limit");
+    } else if (count > c.context - ids.size()) {
+        throw std::runtime_error("Context exhausted");
+    }
     if (std::any_of(ids.begin(), ids.end(), [&](size_t id) { return id >= c.vocab; }))
         throw std::runtime_error("Prompt token ID is outside the vocabulary");
+    if (std::any_of(verify_ids.begin(), verify_ids.end(), [&](size_t id) { return id >= c.vocab; }))
+        throw std::runtime_error("Verification token ID is outside the vocabulary");
     const double eos = model.number("eos_token_id", -1);
-    TP2 runtime(model, c, ids.size() + count, fused, use_nccl);
+    const int eos_token = eos >= 0 && eos < double(c.vocab) ? int(eos) : -1;
+    const int additional_eos_token = c.vocab == 151936 ? 151643 : -1;
+    const auto is_eos = [&](int id) { return id == eos_token || id == additional_eos_token; };
+    const size_t runtime_capacity = ids.size() + (verify_requested ? verify_ids.size() : count);
+    TP2 runtime(model, c, runtime_capacity, fused, use_nccl);
     const auto loaded = Clock::now();
     std::vector<float> logits(show_logits ? c.vocab : 0);
     for (size_t i = 0; i + 1 < ids.size(); ++i) runtime.step(int(ids[i]), false);
     int token = runtime.step(int(ids.back()), true, logits);
     const auto prefilled = Clock::now();
+    const int seed_prediction = token;
+    std::vector<int> generated, verified_targets;
+    std::vector<double> intervals;
+    std::optional<sm120::speculative::m06::GreedyBlockDecision> decision;
+    auto verify_started = Clock::now(), verify_finished = verify_started;
+    auto oracle_started = verify_started, oracle_finished = verify_started;
+    bool stopped_on_seed_eos = false;
+    if (verify_requested) {
+        std::vector<int> proposals;
+        proposals.reserve(verify_ids.size());
+        for (const size_t id : verify_ids) proposals.push_back(int(id));
+        if (is_eos(seed_prediction)) {
+            stopped_on_seed_eos = true;
+            decision.emplace();
+            decision->next_token = seed_prediction;
+            decision->stopped_on_eos = true;
+            decision->emitted.push_back(seed_prediction);
+        } else {
+            verify_started = Clock::now();
+            verified_targets = runtime.verify_block(proposals);
+            verify_finished = Clock::now();
+            decision = sm120::speculative::m06::decide_greedy_block(
+                proposals, verified_targets, seed_prediction, eos_token, additional_eos_token);
+            if (verify_sequential) {
+                oracle_started = Clock::now();
+                runtime.compare_block_sequential(proposals, verified_targets);
+                oracle_finished = Clock::now();
+            }
+            runtime.commit_verified(decision->committed);
+        }
+        generated = decision->emitted;
+    } else {
+        for (size_t i = 0; i < count; ++i) {
+            generated.push_back(token);
+            if (is_eos(token) || i + 1 == count) break;
+            const auto before = Clock::now();
+            token = runtime.step(token, true, logits);
+            intervals.push_back(ms(before, Clock::now()));
+            if (show_logits) {
+                if (i) std::cout << ',';
+                array(logits);
+            }
+        }
+    }
+    runtime.finish();
+
     std::cout << std::setprecision(std::numeric_limits<float>::max_digits10) << '{';
+    if (verify_requested) {
+        std::cout << "\"speculative_verification\":{\"feature\":\"tp2-greedy-block-verify\",\"semantics\":\"exact-greedy\",\"seed_prediction\":"
+                  << seed_prediction << ",\"candidate_ids\":";
+        array(verify_ids);
+        std::cout << ",\"target_after_candidate_ids\":";
+        array(verified_targets);
+        if (stopped_on_seed_eos) std::cout << ",\"stopped_on_seed_eos\":true";
+        if (verify_sequential)
+            std::cout << ",\"sequential_oracle\":\""
+                      << (stopped_on_seed_eos ? "skipped_seed_eos" : "passed") << '"';
+        std::cout << ",\"accepted_proposals\":" << decision->accepted
+                  << ",\"committed_proposals\":" << decision->committed
+                  << ",\"stopped_on_eos\":" << (decision->stopped_on_eos ? "true" : "false")
+                  << ",\"logical_rollback_position\":" << ids.size() + decision->committed << "},";
+    }
     if (show_logits) {
         std::cout << "\"prefill_logits\":";
         array(logits);
         std::cout << ",\"decode_logits\":[";
     }
-    std::vector<int> generated;
-    std::vector<double> intervals;
-    for (size_t i = 0; i < count; ++i) {
-        generated.push_back(token);
-        if (token == eos || (c.vocab == 151936 && token == 151643) || i + 1 == count) break;
-        const auto before = Clock::now();
-        token = runtime.step(token, true, logits);
-        intervals.push_back(ms(before, Clock::now()));
-        if (show_logits) {
-            if (i) std::cout << ',';
-            array(logits);
-        }
-    }
-    runtime.finish();
     if (show_logits) std::cout << "],";
     std::cout << "\"generated_ids\":";
     array(generated);
     if (timings) {
         std::cout << ",\"load_ms\":" << ms(start, loaded)
                   << ",\"prefill_ms\":" << ms(loaded, prefilled)
-                  << ",\"first_token_ms\":" << ms(start, prefilled)
-                  << ",\"decode_step_ms\":";
-        array(intervals);
+                  << ",\"first_token_ms\":" << ms(start, prefilled);
+        if (verify_requested) {
+            std::cout << ",\"verify_block_ms\":" << ms(verify_started, verify_finished);
+            if (verify_sequential && !stopped_on_seed_eos)
+                std::cout << ",\"sequential_oracle_ms\":" << ms(oracle_started, oracle_finished);
+        }
+        else {
+            std::cout << ",\"decode_step_ms\":";
+            array(intervals);
+        }
     }
     runtime.report();
     std::cout << "}\n";

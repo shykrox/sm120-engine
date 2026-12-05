@@ -3,15 +3,15 @@ CXX ?= g++
 BUILD ?= ../build
 NVCCFLAGS ?= -O3 -std=c++20 -arch=sm_120 -Xcompiler=-Wall,-Wextra,-fopenmp
 
-.PHONY: all nccl test test-nccl test-slice
+.PHONY: all nccl test test-nccl test-slice test-m06-oracle
 all: $(BUILD)/sm120-tp2
 nccl: $(BUILD)/sm120-tp2-nccl
 
-$(BUILD)/sm120-tp2: tp2.cu tp2_slice.hpp kernels.cuh ../runtime/qwen.hpp ../model_formats/model.hpp
+$(BUILD)/sm120-tp2: tp2.cu tp2_block.cuh tp2_slice.hpp kernels.cuh ../runtime/qwen.hpp ../model_formats/model.hpp ../speculative/m06_greedy_block.hpp
 	mkdir -p $(BUILD)
 	$(NVCC) $(NVCCFLAGS) $< -o $@
 
-$(BUILD)/sm120-tp2-nccl: tp2.cu tp2_slice.hpp kernels.cuh ../runtime/qwen.hpp ../model_formats/model.hpp
+$(BUILD)/sm120-tp2-nccl: tp2.cu tp2_block.cuh tp2_slice.hpp kernels.cuh ../runtime/qwen.hpp ../model_formats/model.hpp ../speculative/m06_greedy_block.hpp
 	mkdir -p $(BUILD)
 	$(NVCC) $(NVCCFLAGS) -DSM120_TP2_NCCL $< -lnccl -o $@
 
@@ -21,6 +21,13 @@ $(BUILD)/test-tp2-slice: tp2_slice_test.cpp tp2_slice.hpp
 
 test-slice: $(BUILD)/test-tp2-slice
 	$(BUILD)/test-tp2-slice
+
+$(BUILD)/test-m06-greedy-oracle: ../speculative/m06_greedy_block_test.cpp ../speculative/m06_greedy_block.hpp
+	mkdir -p $(BUILD)
+	$(CXX) -O2 -std=c++20 -Wall -Wextra -Wpedantic $< -o $@
+
+test-m06-oracle: $(BUILD)/test-m06-greedy-oracle
+	$(BUILD)/test-m06-greedy-oracle
 
 test: all test-slice
 	$(BUILD)/sm120-tp2 --help
