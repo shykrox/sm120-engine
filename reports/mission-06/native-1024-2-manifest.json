@@ -1,0 +1,2628 @@
+{
+  "command": [
+    "podman",
+    "run",
+    "--rm",
+    "--name",
+    "m03-cuda-153e72575d31",
+    "--pull=never",
+    "--network=none",
+    "--read-only",
+    "--cap-drop=ALL",
+    "--security-opt=no-new-privileges",
+    "--device",
+    "nvidia.com/gpu=all",
+    "--memory=42g",
+    "--env",
+    "OMP_NUM_THREADS=4",
+    "-v",
+    "/srv/ai/research/sm120-engine/engine:/src:ro,z",
+    "--entrypoint",
+    "/src/build/sm120-tp2-nccl",
+    "711046230a9bffebb05cffe74b3b2d83f33ff16dc40e61e1d83ba1e71bc1ff60",
+    "/src/checkpoints/Qwen3-8B",
+    "--collective",
+    "nccl",
+    "--fused-projections",
+    "--ids",
+    "155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17,155,284,220,17",
+    "--generate",
+    "32",
+    "--timings"
+  ],
+  "binary_sha256": "afd5e66a91da42556ef56943f2733e215a10cc5d1a1bdc8aee0058a9b9618512",
+  "git_head": "53ac69ad57de36c543b90a2154273b7a6a3727ae",
+  "samples": [
+    {
+      "utc": "2026-12-05T22:12:01.022713+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "270",
+          "memory.free [MiB]": "15583",
+          "utilization.gpu [%]": "0",
+          "clocks.current.sm [MHz]": "2865",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "47.59",
+          "power.draw [W]": "108.02",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "270",
+          "memory.free [MiB]": "15585",
+          "utilization.gpu [%]": "0",
+          "clocks.current.sm [MHz]": "2842",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "45.91",
+          "power.draw [W]": "105.79",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:01.420138+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "270",
+          "memory.free [MiB]": "15583",
+          "utilization.gpu [%]": "0",
+          "clocks.current.sm [MHz]": "2865",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "47.17",
+          "power.draw [W]": "63.67",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "270",
+          "memory.free [MiB]": "15585",
+          "utilization.gpu [%]": "0",
+          "clocks.current.sm [MHz]": "2842",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "45.46",
+          "power.draw [W]": "63.39",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:01.819374+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "270",
+          "memory.free [MiB]": "15583",
+          "utilization.gpu [%]": "0",
+          "clocks.current.sm [MHz]": "2865",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "46.92",
+          "power.draw [W]": "61.48",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "270",
+          "memory.free [MiB]": "15585",
+          "utilization.gpu [%]": "0",
+          "clocks.current.sm [MHz]": "2842",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "45.09",
+          "power.draw [W]": "54.72",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:02.219172+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "270",
+          "memory.free [MiB]": "15583",
+          "utilization.gpu [%]": "0",
+          "clocks.current.sm [MHz]": "2820",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "46.58",
+          "power.draw [W]": "60.62",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "270",
+          "memory.free [MiB]": "15585",
+          "utilization.gpu [%]": "0",
+          "clocks.current.sm [MHz]": "2715",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "44.70",
+          "power.draw [W]": "52.90",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:02.619408+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "697",
+          "memory.free [MiB]": "15155",
+          "utilization.gpu [%]": "6",
+          "clocks.current.sm [MHz]": "2617",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "46.24",
+          "power.draw [W]": "59.45",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "697",
+          "memory.free [MiB]": "15158",
+          "utilization.gpu [%]": "1",
+          "clocks.current.sm [MHz]": "967",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "44.22",
+          "power.draw [W]": "47.68",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "420"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "306"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:03.042490+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "4607",
+          "memory.free [MiB]": "11245",
+          "utilization.gpu [%]": "34",
+          "clocks.current.sm [MHz]": "2655",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "46.27",
+          "power.draw [W]": "58.79",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "729",
+          "memory.free [MiB]": "15126",
+          "utilization.gpu [%]": "0",
+          "clocks.current.sm [MHz]": "2640",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "44.08",
+          "power.draw [W]": "45.74",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "4148"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "454"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:03.465657+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "8447",
+          "memory.free [MiB]": "7405",
+          "utilization.gpu [%]": "33",
+          "clocks.current.sm [MHz]": "2700",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "46.10",
+          "power.draw [W]": "59.71",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "729",
+          "memory.free [MiB]": "15126",
+          "utilization.gpu [%]": "0",
+          "clocks.current.sm [MHz]": "2610",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "43.88",
+          "power.draw [W]": "48.52",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "8004"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "454"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:03.890653+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "8831",
+          "memory.free [MiB]": "7021",
+          "utilization.gpu [%]": "0",
+          "clocks.current.sm [MHz]": "2685",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "45.91",
+          "power.draw [W]": "58.83",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "5171",
+          "memory.free [MiB]": "10684",
+          "utilization.gpu [%]": "33",
+          "clocks.current.sm [MHz]": "2782",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "44.08",
+          "power.draw [W]": "50.79",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "8556"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "4704"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:04.316492+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "8831",
+          "memory.free [MiB]": "7021",
+          "utilization.gpu [%]": "0",
+          "clocks.current.sm [MHz]": "2677",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "45.82",
+          "power.draw [W]": "57.37",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "9083",
+          "memory.free [MiB]": "6772",
+          "utilization.gpu [%]": "33",
+          "clocks.current.sm [MHz]": "2842",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "44.05",
+          "power.draw [W]": "55.39",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "8556"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "8616"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:04.750384+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "8905",
+          "memory.free [MiB]": "6947",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2812",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "52.22",
+          "power.draw [W]": "95.65",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "10093",
+          "memory.free [MiB]": "5762",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2835",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "49.61",
+          "power.draw [W]": "89.44",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "8630"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "9818"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:05.193228+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "8905",
+          "memory.free [MiB]": "6947",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2850",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "52.98",
+          "power.draw [W]": "165.54",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "10093",
+          "memory.free [MiB]": "5762",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2835",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "50.37",
+          "power.draw [W]": "164.52",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "8630"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "9818"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:05.636396+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "8905",
+          "memory.free [MiB]": "6947",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2850",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "53.46",
+          "power.draw [W]": "217.58",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "10093",
+          "memory.free [MiB]": "5762",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2835",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "50.73",
+          "power.draw [W]": "201.40",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "8630"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "9818"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:06.077704+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "8905",
+          "memory.free [MiB]": "6947",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2850",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "53.66",
+          "power.draw [W]": "217.30",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "10093",
+          "memory.free [MiB]": "5762",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2835",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "50.88",
+          "power.draw [W]": "200.97",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "8630"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "9818"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:06.518985+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "8905",
+          "memory.free [MiB]": "6947",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2842",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "53.82",
+          "power.draw [W]": "216.74",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "10093",
+          "memory.free [MiB]": "5762",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2835",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "50.99",
+          "power.draw [W]": "200.50",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "8630"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "9818"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:06.960392+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "8905",
+          "memory.free [MiB]": "6947",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2842",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "53.94",
+          "power.draw [W]": "216.04",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "10093",
+          "memory.free [MiB]": "5762",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2835",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "51.04",
+          "power.draw [W]": "199.89",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "8630"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "9818"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:07.402225+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "8905",
+          "memory.free [MiB]": "6947",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2842",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "54.02",
+          "power.draw [W]": "215.21",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "10093",
+          "memory.free [MiB]": "5762",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2835",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "51.10",
+          "power.draw [W]": "199.32",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "8630"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "9818"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:07.843160+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "8905",
+          "memory.free [MiB]": "6947",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2842",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "54.13",
+          "power.draw [W]": "214.41",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "10093",
+          "memory.free [MiB]": "5762",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2835",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "51.16",
+          "power.draw [W]": "198.68",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "8630"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "9818"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:08.286433+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "8905",
+          "memory.free [MiB]": "6947",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2842",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "54.19",
+          "power.draw [W]": "213.68",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "10093",
+          "memory.free [MiB]": "5762",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2835",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "51.16",
+          "power.draw [W]": "197.67",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "8630"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "9818"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:08.728314+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "8905",
+          "memory.free [MiB]": "6947",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2842",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "54.30",
+          "power.draw [W]": "213.31",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "10093",
+          "memory.free [MiB]": "5762",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2835",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "51.21",
+          "power.draw [W]": "196.92",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "8630"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "9818"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:09.167596+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "8905",
+          "memory.free [MiB]": "6947",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2842",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "54.39",
+          "power.draw [W]": "212.77",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "10093",
+          "memory.free [MiB]": "5762",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2835",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "51.24",
+          "power.draw [W]": "196.21",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "8630"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "9818"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:09.608518+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "8905",
+          "memory.free [MiB]": "6947",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2842",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "54.39",
+          "power.draw [W]": "212.08",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "10093",
+          "memory.free [MiB]": "5762",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2835",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "51.18",
+          "power.draw [W]": "195.66",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "8630"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "9818"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:10.050022+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "8905",
+          "memory.free [MiB]": "6947",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2842",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "54.47",
+          "power.draw [W]": "211.38",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "10093",
+          "memory.free [MiB]": "5762",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2835",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "51.21",
+          "power.draw [W]": "195.29",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "8630"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "9818"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:10.488535+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "8905",
+          "memory.free [MiB]": "6947",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2842",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "54.55",
+          "power.draw [W]": "210.71",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "10093",
+          "memory.free [MiB]": "5762",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2835",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "51.24",
+          "power.draw [W]": "194.84",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "8630"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "9818"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:10.927647+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "8905",
+          "memory.free [MiB]": "6947",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2842",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "54.58",
+          "power.draw [W]": "210.11",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "10093",
+          "memory.free [MiB]": "5762",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2835",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "51.27",
+          "power.draw [W]": "194.50",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "8630"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "9818"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:11.364924+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "8905",
+          "memory.free [MiB]": "6947",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2842",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "54.61",
+          "power.draw [W]": "209.68",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "10093",
+          "memory.free [MiB]": "5762",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2835",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "51.21",
+          "power.draw [W]": "194.06",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "8630"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "9818"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:11.807211+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "8905",
+          "memory.free [MiB]": "6947",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2842",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "54.70",
+          "power.draw [W]": "209.16",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "10093",
+          "memory.free [MiB]": "5762",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2835",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "51.16",
+          "power.draw [W]": "193.26",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "8630"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "9818"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:12.246900+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "8905",
+          "memory.free [MiB]": "6947",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2842",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "54.75",
+          "power.draw [W]": "208.66",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "10093",
+          "memory.free [MiB]": "5762",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2835",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "51.21",
+          "power.draw [W]": "192.64",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "8630"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "9818"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:12.683965+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "8905",
+          "memory.free [MiB]": "6947",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2842",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "54.78",
+          "power.draw [W]": "208.02",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "10093",
+          "memory.free [MiB]": "5762",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2835",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "51.16",
+          "power.draw [W]": "191.79",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "8630"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "9818"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:13.123457+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "8905",
+          "memory.free [MiB]": "6947",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2842",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "54.78",
+          "power.draw [W]": "207.39",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "10093",
+          "memory.free [MiB]": "5762",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2835",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "51.16",
+          "power.draw [W]": "191.16",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "8630"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "9818"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:13.563056+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "8905",
+          "memory.free [MiB]": "6947",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2842",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "54.89",
+          "power.draw [W]": "206.92",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "10093",
+          "memory.free [MiB]": "5762",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2835",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "51.16",
+          "power.draw [W]": "190.84",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "8630"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "9818"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:13.999069+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "8905",
+          "memory.free [MiB]": "6947",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2842",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "54.95",
+          "power.draw [W]": "206.34",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "10093",
+          "memory.free [MiB]": "5762",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2835",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "51.18",
+          "power.draw [W]": "190.26",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "8630"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "9818"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:14.439402+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "8905",
+          "memory.free [MiB]": "6947",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2842",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "54.92",
+          "power.draw [W]": "205.77",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "10093",
+          "memory.free [MiB]": "5762",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2835",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "51.16",
+          "power.draw [W]": "189.93",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "8630"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "9818"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:14.876534+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "8905",
+          "memory.free [MiB]": "6947",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2842",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "54.97",
+          "power.draw [W]": "205.19",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "10093",
+          "memory.free [MiB]": "5762",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2835",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "51.13",
+          "power.draw [W]": "189.52",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "8630"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "9818"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:15.314601+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "8905",
+          "memory.free [MiB]": "6947",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2842",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "55.06",
+          "power.draw [W]": "204.71",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "10093",
+          "memory.free [MiB]": "5762",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2835",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "51.13",
+          "power.draw [W]": "189.09",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "8630"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "9818"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:15.753686+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "8905",
+          "memory.free [MiB]": "6947",
+          "utilization.gpu [%]": "90",
+          "clocks.current.sm [MHz]": "2842",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "54.66",
+          "power.draw [W]": "202.83",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "10093",
+          "memory.free [MiB]": "5762",
+          "utilization.gpu [%]": "99",
+          "clocks.current.sm [MHz]": "2835",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "51.27",
+          "power.draw [W]": "189.04",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "8630"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "9818"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    },
+    {
+      "utc": "2026-12-05T22:12:16.184984+00:00",
+      "gpu": [
+        {
+          "index": "0",
+          "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "pci.bus_id": "00000000:01:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "8907",
+          "memory.free [MiB]": "6945",
+          "utilization.gpu [%]": "11",
+          "clocks.current.sm [MHz]": "2850",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "50.51",
+          "power.draw [W]": "187.86",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        },
+        {
+          "index": "1",
+          "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "pci.bus_id": "00000000:03:00.0",
+          "name": "NVIDIA GeForce RTX 5080",
+          "driver_version": "620.73.04",
+          "memory.used [MiB]": "10093",
+          "memory.free [MiB]": "5762",
+          "utilization.gpu [%]": "16",
+          "clocks.current.sm [MHz]": "2835",
+          "clocks.current.memory [MHz]": "14801",
+          "temperature.gpu": "47.09",
+          "power.draw [W]": "166.63",
+          "pcie.link.gen.current": "5",
+          "pcie.link.width.current": "8"
+        }
+      ],
+      "compute": [
+        [
+          "1477",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+          "8632"
+        ],
+        [
+          "1477",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "260"
+        ],
+        [
+          "208019",
+          "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+          "9818"
+        ]
+      ],
+      "comfyui": {
+        "queue_running": 0,
+        "queue_pending": 0
+      },
+      "links": {
+        "0000:01:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        },
+        "0000:03:00.0": {
+          "current_link_speed": "32.0 GT/s PCIe",
+          "current_link_width": "8"
+        }
+      }
+    }
+  ],
+  "packed_verification": null,
+  "returncode": 0,
+  "container_removed": true
+}
