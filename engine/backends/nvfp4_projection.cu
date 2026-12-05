@@ -1,4 +1,5 @@
 #include "nvfp4_projection.hpp"
+#include "fouroversix.cuh"
 #include "../model_formats/packed_v1.hpp"
 
 #include <cublasLt.h>
@@ -96,12 +97,17 @@ std::size_t scale_bytes(std::size_t rows, std::size_t width) {
     return ((rows + row_tile - 1) / row_tile) * (width / column_tile) * scale_tile_bytes;
 }
 
-float tensor_scale(const Vector& values) {
+float finite_amax(const Vector& values) {
     float maximum = 0.0f;
     for (float value : values) {
         if (!std::isfinite(value)) throw std::invalid_argument("NVFP4 projection requires finite operands");
         maximum = std::max(maximum, std::fabs(value));
     }
+    return maximum;
+}
+
+float tensor_scale(const Vector& values) {
+    const float maximum = finite_amax(values);
     if (maximum == 0.0f) return 1.0f;
 
     // Scale the largest group's amax/6 into [128, 256) before E4M3 rounding.
@@ -244,6 +250,7 @@ class Nvfp4Session {
     std::unordered_map<std::string, std::unique_ptr<Weight>> packed_weights;
     std::filesystem::path packed_directory;
     bool modelopt = false;
+    const bool adaptive_activations;
     std::size_t weight_bytes = 0;
 
     static void upload(std::istream& source, void* target, std::size_t bytes) {
@@ -335,7 +342,7 @@ class Nvfp4Session {
     }
 
 public:
-    Nvfp4Session() {
+    explicit Nvfp4Session(bool adaptive) : adaptive_activations(adaptive) {
         cudaDeviceProp properties{};
         CUDA(cudaGetDeviceProperties(&properties, device));
         if (properties.major != 12 || properties.minor != 0)
@@ -346,6 +353,8 @@ public:
     }
 
     void use_packed(const std::filesystem::path& directory, bool calibrated) {
+        if (calibrated && adaptive_activations)
+            throw std::invalid_argument("Four-over-Six requires a dynamic activation scale");
         if (weight_bytes || !packed_directory.empty() || !std::filesystem::is_directory(directory))
             throw std::runtime_error("Invalid packed directory selection");
         packed_directory = std::filesystem::canonical(directory);
@@ -366,15 +375,27 @@ public:
         const bool calibrated = weight.activation_scale > 0.0f;
         if (calibrated && !std::all_of(x.begin(), x.end(), [](float value) { return std::isfinite(value); }))
             throw std::invalid_argument("NVFP4 projection requires finite operands");
-        const float activation_scale = calibrated ? weight.activation_scale : tensor_scale(x);
+        float activation_scale = weight.activation_scale;
+        fouroversix::TensorScale adaptive{};
+        if (adaptive_activations) {
+            adaptive = fouroversix::tensor_scale(finite_amax(x));
+            activation_scale = adaptive.decode;
+        } else if (!calibrated) {
+            activation_scale = tensor_scale(x);
+        }
         const float alpha = activation_scale * weight.scale;
         if (!(alpha > 0.0f) || !std::isfinite(alpha))
             throw std::invalid_argument("NVFP4 combined tensor scale is outside the FP32 range");
 
         CUDA(cudaMemcpy(activation.data.get(), x.data(), input_bytes, cudaMemcpyHostToDevice));
         CUDA(cudaMemset(a_scales.data.get(), 0, scales_bytes));
-        pack_rows(a_payload.data.get(), a_scales.data.get(), activation.data.get(),
-                  1, width, activation_scale, calibrated);
+        if (adaptive_activations) {
+            CUDA(fouroversix::pack_activation(a_payload.data.get(), a_scales.data.get(),
+                                              activation.data.get(), width, adaptive));
+        } else {
+            pack_rows(a_payload.data.get(), a_scales.data.get(), activation.data.get(),
+                      1, width, activation_scale, calibrated);
+        }
         weight.plan.set_activation_scales(a_scales.data.get());
         const float beta = 0.0f;
         const auto& p = weight.plan;
@@ -394,12 +415,12 @@ std::unique_ptr<Nvfp4Session> session;
 
 }
 
-void nvfp4_select(bool enabled) {
+void nvfp4_select(bool enabled, bool adaptive_activations) {
     const std::lock_guard lock(session_lock);
     if (enabled) {
         if (session) throw std::logic_error("NVFP4 projection session is already active");
         const DeviceScope context;
-        session = std::make_unique<Nvfp4Session>();
+        session = std::make_unique<Nvfp4Session>(adaptive_activations);
     } else if (session) {
         const DeviceScope context;
         session.reset();

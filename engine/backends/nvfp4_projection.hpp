@@ -10,7 +10,7 @@ namespace sm120 {
 using Vector = std::vector<float>;
 
 // Selects the first visible SM120 device for the experimental W4A4 path.
-void nvfp4_select(bool enabled);
+void nvfp4_select(bool enabled, bool adaptive_activations = false);
 void nvfp4_use_packed(const std::filesystem::path& directory, bool modelopt = false);
 Vector nvfp4_packed_linear(const Vector& x, const std::string& name, std::size_t rows);
 

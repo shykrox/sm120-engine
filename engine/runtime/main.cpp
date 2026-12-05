@@ -40,17 +40,20 @@ template<class T> void array(std::ostream& out, const std::vector<T>& values) {
 
 int main(int argc, char** argv) try {
     if (argc < 2) throw std::runtime_error(
-        "Usage: sm120-run MODEL --ids ID[,ID...] [--generate N] [--seed N] [--temperature T] [--logits] [--json] [--nvfp4 --packed DIR [--modelopt]]");
+        "Usage: sm120-run MODEL --ids ID[,ID...] [--generate N] [--seed N] [--temperature T] [--logits] [--json] "
+        "[--nvfp4 [--packed DIR] [--modelopt | --fouroversix]]");
     std::vector<size_t> ids, generated;
     std::filesystem::path packed_directory;
     size_t count = 1, seed = 0;
     double temperature = 0;
     bool logits = false, cuda = false, fp4 = false, fp32_head = false, timings = false, modelopt = false;
+    bool fouroversix = false;
     for (int i = 2; i < argc; ++i) {
         std::string_view flag(argv[i]);
         if (flag == "--json") continue;
         if (flag == "--fp32-head") { fp32_head = true; continue; }
         if (flag == "--modelopt") { modelopt = true; continue; }
+        if (flag == "--fouroversix") { fouroversix = true; continue; }
         if (flag == "--nvfp4") { fp4 = true; continue; }
         if (flag == "--cuda") { cuda = true; continue; }
         if (flag == "--timings") { timings = true; continue; }
@@ -72,6 +75,8 @@ int main(int argc, char** argv) try {
     using Clock = std::chrono::steady_clock;
     auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b-a).count(); };
     const auto start = Clock::now();
+    if (fouroversix && (!fp4 || modelopt))
+        throw std::runtime_error("--fouroversix requires dynamic NVFP4 activations");
     if (modelopt && (!fp4 || packed_directory.empty() ||
                      !std::filesystem::equivalent(argv[1], packed_directory)))
         throw std::runtime_error("--modelopt requires --nvfp4 and --packed with the same model directory");
@@ -84,7 +89,7 @@ int main(int argc, char** argv) try {
 #ifdef SM120_ENABLE_CUDA
     if (cuda && fp4) throw std::runtime_error("Choose one GPU backend");
     if (cuda) { sm120::cuda_select(true); projection = sm120::cuda_linear; }
-    if (fp4) { sm120::nvfp4_select(true); projection = sm120::nvfp4_linear; }
+    if (fp4) { sm120::nvfp4_select(true, fouroversix); projection = sm120::nvfp4_linear; }
     struct CudaScope {
         bool cuda, fp4;
         ~CudaScope() {

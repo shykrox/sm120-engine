@@ -25,6 +25,9 @@ def main():
     modes.add_argument("--modelopt", metavar="CHECKPOINT_NAME")
     parser.add_argument("--manifest", type=Path, default=ROOT / "engine/build/cuda-manifest.json")
     options, forward = parser.parse_known_args()
+    if "--fouroversix" in forward and (options.modelopt or options.resident or options.tp2 or
+                                      options.tp2_nccl or "--nvfp4" not in forward):
+        parser.error("--fouroversix requires the dynamic --nvfp4 backend")
     pack_verification = None
     checkpoint = "/src/checkpoints/Qwen3-8B"
     if options.modelopt:
