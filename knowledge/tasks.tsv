@@ -1,0 +1,24 @@
+task_id	agent	state	checkpoint	next_action
+P00	coordination	Completed	agents/reports/phase-00-codex.md	Vérifier le chargement CLI d’un profil natif lors d’une nouvelle session projet si utile
+P01	hardware_profiler	Running	hardware/godzilla.md	Compléter les sondes CUDA Driver API et préparer les mesures PCIe sous charge
+P02A	repository_discovery	Running	agents/checkpoints/p02-frontier.md	Confirmer les projets ambigus et consigner les sources primaires
+P02B	source_code_indexer	Running	knowledge/sources.tsv	Épingler par lots les dépôts canoniques et indexer les chemins pertinents
+P03A	blackwell_sm120_specialist	Running	agents/checkpoints/p03-isa.md	Extraire les règles ISA et dissocier les formes PTX des preuves SASS
+P03B	inference_engine_auditor	Pending	MASTER_PLAN.md	Auditer les parcours critiques des moteurs prioritaires par lots
+P03C	nvfp4_specialist	Pending	MASTER_PLAN.md	Auditer quantification, formats, dispatch matériel et compensations
+P03D	attention_kv_specialist	Pending	MASTER_PLAN.md	Auditer KV NVFP4 et calcul d’attention sur SM120
+P03E	speculative_decoding_specialist	Pending	MASTER_PLAN.md	Auditer méthodes, compatibilité Qwen3 et coûts de vérification
+P03F	multi_gpu_specialist	Pending	MASTER_PLAN.md	Auditer communication TP, partition des couches et transports de secours
+P03G	model_compiler_specialist	Pending	MASTER_PLAN.md	Relier contrat du modèle de départ, transformation et layouts des kernels
+P03H	cuda_kernel_specialist	Pending	MASTER_PLAN.md	Auditer CUTLASS, CuTe et dispatch SM120 des kernels de référence
+P03I	model_architecture_specialist	Pending	MASTER_PLAN.md	Tracer Qwen3-8B et points d’extension du runtime
+P03J	scientific_researcher	Pending	MASTER_PLAN.md	Épingler articles, artefacts, protocoles et résultats négatifs
+P03K	failure_regression_auditor	Pending	MASTER_PLAN.md	Tracer issues, PR, régressions et correctifs
+P03L	license_dependency_auditor	Pending	MASTER_PLAN.md	Vérifier les licences et sous-composants au commit
+P03M	automation_specialist	Pending	MASTER_PLAN.md	Compléter collecte, indexation et vérification déterministes
+P04	knowledge_manager	Pending	MASTER_PLAN.md	Consolider preuves, techniques, dépendances et inconnues
+P05	coordination	Pending	knowledge/escalations.tsv	Escalader les contradictions documentées et reprendre les cas bloqués
+P06	independent_validator	Pending	MASTER_PLAN.md	Vérifier séparément les affirmations critiques
+P07	architecture_synthesizer	Pending	MASTER_PLAN.md	Comparer les candidats et documenter les incompatibilités
+P08	benchmark_designer	Pending	MASTER_PLAN.md	Définir plafonds, protocoles, ablations et qualité
+P09	coordination	Pending	MASTER_PLAN.md	Intégrer synthèse exécutive et rapport final avec couverture et preuves

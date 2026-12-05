@@ -1,0 +1,9 @@
+/knowledge/registry.sqlite
+/knowledge/registry.sqlite-*
+/sources/engines/*/
+/sources/kernels/*/
+/sources/experimental/*/
+/sources/quantization/*/
+/sources/papers/*/
+/experiments/runs/
+__pycache__/
