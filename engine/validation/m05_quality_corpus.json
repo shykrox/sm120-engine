@@ -1,0 +1,16 @@
+[
+  {"id":"cal-arithmetic","split":"calibration","category":"arithmetic","prompt":"Calcule 12 fois 8. Réponds uniquement par le nombre.","expected":"96","generate":8},
+  {"id":"cal-lookup","split":"calibration","category":"retrieval","prompt":"Le coffre A est vert, le coffre B est violet. Quelle est la couleur du coffre B ? Un mot.","expected":"violet","generate":8},
+  {"id":"cal-python","split":"calibration","category":"code","prompt":"In Python what is len([3, 5, 7])? Output only the integer.","expected":"3","generate":8},
+  {"id":"cal-logic","split":"calibration","category":"logic","prompt":"All nips are zogs. Ada is a nip. Is Ada a zog? Answer yes or no only.","expected":"yes","generate":8},
+  {"id":"val-arithmetic","split":"validation","category":"arithmetic","prompt":"Combien font 84 moins 37 ? Écris seulement le résultat.","expected":"47","generate":8},
+  {"id":"val-lookup","split":"validation","category":"retrieval","prompt":"Inventaire : Nora a la clé cuivre ; Malik a la clé argent ; Inès a la clé or. Qui a la clé argent ? Réponds uniquement par le prénom.","expected":"Malik","generate":8},
+  {"id":"val-python","split":"validation","category":"code","prompt":"What integer does Python expression 11 // 3 produce? Reply with only the integer.","expected":"3","generate":8},
+  {"id":"val-logic","split":"validation","category":"logic","prompt":"No flars are blue. This object is a flar. Is this object blue? Reply yes or no only.","expected":"no","generate":8},
+  {"id":"test-arithmetic","split":"test","category":"arithmetic","prompt":"Donne uniquement le résultat entier de 144 divisé par 12.","expected":"12","generate":8},
+  {"id":"test-lookup","split":"test","category":"retrieval","prompt":"Mémorise : le train de Lyon part quai 4, celui de Brest quai 7, celui de Metz quai 2. Quel est le numéro de quai du train de Brest ? Réponds seulement par le chiffre.","expected":"7","generate":8},
+  {"id":"test-python","split":"test","category":"code","prompt":"In Python, evaluate sum([2, 4, 6]). Output the integer alone.","expected":"12","generate":8},
+  {"id":"test-logic","split":"test","category":"logic","prompt":"Every wug is a dax. No dax can fly. Can a wug fly? Answer yes or no only.","expected":"no","generate":8},
+  {"id":"test-sequence","split":"test","category":"sequence","prompt":"Complete the sequence 2, 4, 6, 8, ? Give only the next integer.","expected":"10","generate":8},
+  {"id":"test-order","split":"test","category":"ordering","prompt":"Alice arrived before Ben. Ben arrived before Chloé. Who arrived last? Reply with only the name.","expected":"Chloé","generate":8}
+]
