@@ -1,0 +1,261 @@
+{
+  "identity": {
+    "engine_sha256": "9a4e805a8625fc19560c80dbb2ff43669b43684342d0fc9cf70b212ed00bde9d",
+    "checkpoint": "b968826d9c46dd6066d109eabc6255188de91218",
+    "cpu": "AMD Ryzen 9 9950X3D 16-Core Processor",
+    "kernel": "7.3.6-300.fc45.x86_64",
+    "affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31
+    ],
+    "layout": "safetensors-bf16-to-f32",
+    "input_ids": [
+      155,
+      284,
+      220,
+      17
+    ],
+    "generate": 4
+  },
+  "threads": 4,
+  "measurements": [
+    {
+      "threads": 1,
+      "samples": [
+        {
+          "prefill_ms": 13097.9166,
+          "decode_step_ms": [
+            3492.35672,
+            3498.52032,
+            3488.7521
+          ],
+          "accepted": true,
+          "accuracy": {
+            "prefill": {
+              "max_abs": 9.057985839611149e-06,
+              "rms": 1.6709781591238079e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            "decode": [
+              {
+                "max_abs": 3.051843139623145e-05,
+                "rms": 4.4076601097578245e-06,
+                "logits": 151936,
+                "top10_overlap": 10
+              },
+              {
+                "max_abs": 2.4792421874586523e-05,
+                "rms": 3.498994487876284e-06,
+                "logits": 151936,
+                "top10_overlap": 10
+              },
+              {
+                "max_abs": 2.5744227294843824e-05,
+                "rms": 3.3418858020491212e-06,
+                "logits": 151936,
+                "top10_overlap": 10
+              }
+            ],
+            "generated_ids": [
+              15,
+              15,
+              15,
+              15
+            ],
+            "reference_ids": [
+              15,
+              15,
+              15,
+              15
+            ]
+          }
+        },
+        {
+          "prefill_ms": 13106.7944,
+          "decode_step_ms": [
+            3487.415,
+            3495.33163,
+            3528.86098
+          ],
+          "accepted": true,
+          "accuracy": {
+            "prefill": {
+              "max_abs": 9.057985839611149e-06,
+              "rms": 1.6709781591238079e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            "decode": [
+              {
+                "max_abs": 3.051843139623145e-05,
+                "rms": 4.4076601097578245e-06,
+                "logits": 151936,
+                "top10_overlap": 10
+              },
+              {
+                "max_abs": 2.4792421874586523e-05,
+                "rms": 3.498994487876284e-06,
+                "logits": 151936,
+                "top10_overlap": 10
+              },
+              {
+                "max_abs": 2.5744227294843824e-05,
+                "rms": 3.3418858020491212e-06,
+                "logits": 151936,
+                "top10_overlap": 10
+              }
+            ],
+            "generated_ids": [
+              15,
+              15,
+              15,
+              15
+            ],
+            "reference_ids": [
+              15,
+              15,
+              15,
+              15
+            ]
+          }
+        }
+      ],
+      "median_decode_ms": 3493.844175
+    },
+    {
+      "threads": 4,
+      "samples": [
+        {
+          "prefill_ms": 3367.03741,
+          "decode_step_ms": [
+            899.337424,
+            900.059191,
+            900.055013
+          ],
+          "accepted": true,
+          "accuracy": {
+            "prefill": {
+              "max_abs": 9.057985839611149e-06,
+              "rms": 1.6709781591238079e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            "decode": [
+              {
+                "max_abs": 3.051843139623145e-05,
+                "rms": 4.4076601097578245e-06,
+                "logits": 151936,
+                "top10_overlap": 10
+              },
+              {
+                "max_abs": 2.4792421874586523e-05,
+                "rms": 3.498994487876284e-06,
+                "logits": 151936,
+                "top10_overlap": 10
+              },
+              {
+                "max_abs": 2.5744227294843824e-05,
+                "rms": 3.3418858020491212e-06,
+                "logits": 151936,
+                "top10_overlap": 10
+              }
+            ],
+            "generated_ids": [
+              15,
+              15,
+              15,
+              15
+            ],
+            "reference_ids": [
+              15,
+              15,
+              15,
+              15
+            ]
+          }
+        },
+        {
+          "prefill_ms": 3378.60845,
+          "decode_step_ms": [
+            900.870838,
+            902.284136,
+            910.290271
+          ],
+          "accepted": true,
+          "accuracy": {
+            "prefill": {
+              "max_abs": 9.057985839611149e-06,
+              "rms": 1.6709781591238079e-06,
+              "logits": 151936,
+              "top10_overlap": 10
+            },
+            "decode": [
+              {
+                "max_abs": 3.051843139623145e-05,
+                "rms": 4.4076601097578245e-06,
+                "logits": 151936,
+                "top10_overlap": 10
+              },
+              {
+                "max_abs": 2.4792421874586523e-05,
+                "rms": 3.498994487876284e-06,
+                "logits": 151936,
+                "top10_overlap": 10
+              },
+              {
+                "max_abs": 2.5744227294843824e-05,
+                "rms": 3.3418858020491212e-06,
+                "logits": 151936,
+                "top10_overlap": 10
+              }
+            ],
+            "generated_ids": [
+              15,
+              15,
+              15,
+              15
+            ],
+            "reference_ids": [
+              15,
+              15,
+              15,
+              15
+            ]
+          }
+        }
+      ],
+      "median_decode_ms": 901.1695745
+    }
+  ]
+}

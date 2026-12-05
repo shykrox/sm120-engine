@@ -32,3 +32,7 @@ Distinguer perfs de prefill, decode et vérification. Exiger une référence de 
 | I–J | Protocole, confrontation des quatre placements et validation indépendante | Mesurer prefill, decode, verify et qualité avant toute architecture définitive |
 
 Le [point de reprise](reports/mission-02/resume.md) ordonne les expériences encore ouvertes en fonction des mesures et des blocages. La [procédure](benchmarks/mission-02/README.md) indique comment rejouer les microbenchmarks.
+
+## Mission 03 — exécution et critères
+
+Établir d’abord le runtime indépendant sur checkpoint officiel, puis remplacer une opération à la fois. Vérifier les logits de prefill et decode contre l’oracle externe, même tokenizer et précision identifiée. Passer du placement CPU de référence aux projections CUDA, puis mesurer l’attention et les transports sur les vrais parcours avant d’optimiser. Conserver les échecs numériques et les coûts de conversion et de chargement dans les résultats. Voir [le rapport et la reprise M03](reports/mission-03/campaign.md).

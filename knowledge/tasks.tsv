@@ -41,3 +41,9 @@ M02-H	automation_specialist	Review	design/mission-02/autotuning.md	Sélecteur ex
 M02-I	independent_validator	Validated	reports/mission-02/independent-validation.md	P2P et deux sondes QK/pipeline reproduits, autres données recalculées; modèle complet ouvert
 M02-J	architecture_synthesizer	Review	design/mission-02/architectures.md	Quatre placements mis à jour; départager par qualification complète
 M02-R	coordination	Completed	reports/mission-02/resume.md	Reprendre les inconnues, éviter les doublons, garder les états et les références
+M03-ARCH	architecture_synthesizer	Validated	engine/documentation/adr/0001-placement.md	Mesurer le pipeline GPU par groupes de couches
+M03-REF	independent_validator	Validated	reports/mission-03/independent.md	Étendre les traces par couche et les prompts
+M03-CPU	coordination	Validated	reports/mission-03/campaign.md	Étendre l’oracle aux sorties de vrais workloads
+M03-NVFP4	nvfp4_specialist	Review	agents/checkpoints/m03-nvfp4.md	W4A4 exécuté, garde de fidélité rejetée; tester W4A16, mixte et calibration
+M03-GPU	cuda_kernel_specialist	Review	agents/checkpoints/m03-cuda-projection.md	Projections sur deux cartes; porter KV et attention à CUDA avec frontière P2P
+M03-TUNE	automation_specialist	Review	reports/mission-03/cpu-profile.json	Étendre des threads CPU aux configurations GPU et au retour stable

@@ -1,0 +1,141 @@
+#include "qwen.hpp"
+#include "../model_formats/model.hpp"
+#ifdef SM120_ENABLE_CUDA
+#include "../backends/cuda_projection.hpp"
+#include "../backends/nvfp4_projection.hpp"
+#endif
+#include <charconv>
+#include <chrono>
+#include <iomanip>
+#include <iostream>
+#include <random>
+#include <sstream>
+#include <string_view>
+
+static size_t natural(std::string_view s) {
+    size_t n;
+    auto [end, error] = std::from_chars(s.data(), s.data() + s.size(), n);
+    if (error != std::errc{} || end != s.data() + s.size()) throw std::runtime_error("Invalid integer");
+    return n;
+}
+
+static std::vector<size_t> parse_ids(std::string_view s) {
+    std::vector<size_t> ids;
+    for (;;) {
+        auto comma = s.find(',');
+        ids.push_back(natural(s.substr(0, comma)));
+        if (comma == s.npos) return ids;
+        s.remove_prefix(comma+1);
+    }
+}
+
+template<class T> void array(std::ostream& out, const std::vector<T>& values) {
+    out << '[';
+    for (size_t i = 0; i < values.size(); ++i) {
+        if (i) out << ',';
+        out << values[i];
+    }
+    out << ']';
+}
+
+int main(int argc, char** argv) try {
+    if (argc < 2) throw std::runtime_error(
+        "Usage: sm120-run MODEL --ids ID[,ID...] [--generate N] [--seed N] [--temperature T] [--logits] [--json]");
+    std::vector<size_t> ids, generated;
+    size_t count = 1, seed = 0;
+    double temperature = 0;
+    bool logits = false, cuda = false, fp4 = false, timings = false;
+    for (int i = 2; i < argc; ++i) {
+        std::string_view flag(argv[i]);
+        if (flag == "--json") continue;
+        if (flag == "--nvfp4") { fp4 = true; continue; }
+        if (flag == "--cuda") { cuda = true; continue; }
+        if (flag == "--timings") { timings = true; continue; }
+        if (flag == "--logits") { logits = true; continue; }
+        if (++i == argc) throw std::runtime_error("Missing option value");
+        if (flag == "--ids") ids = parse_ids(argv[i]);
+        else if (flag == "--generate") count = natural(argv[i]);
+        else if (flag == "--seed") seed = natural(argv[i]);
+        else if (flag == "--temperature") {
+            size_t end;
+            temperature = std::stod(argv[i], &end);
+            if (end != std::string_view(argv[i]).size() || temperature < 0 || !std::isfinite(temperature))
+                throw std::runtime_error("Invalid temperature");
+        } else throw std::runtime_error("Unknown option");
+    }
+    if (ids.empty() || ids.size() > 40960 || count > 40960 - ids.size())
+        throw std::runtime_error("Invalid prompt or generation length");
+    using Clock = std::chrono::steady_clock;
+    auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b-a).count(); };
+    const auto start = Clock::now();
+    sm120::Model model{std::filesystem::path(argv[1])};
+    const auto config = sm120::Config::read(model);
+    if (ids.size() + count > config.context) throw std::runtime_error("Context exhausted");
+    sm120::Projection projection = sm120::linear;
+#ifdef SM120_ENABLE_CUDA
+    if (cuda && fp4) throw std::runtime_error("Choose one GPU backend");
+    if (cuda) { sm120::cuda_select(true); projection = sm120::cuda_linear; }
+    if (fp4) { sm120::nvfp4_select(true); projection = sm120::nvfp4_linear; }
+    struct CudaScope {
+        bool cuda, fp4;
+        ~CudaScope() {
+            if (cuda) sm120::cuda_select(false);
+            if (fp4) sm120::nvfp4_select(false);
+        }
+    } cuda_scope{cuda, fp4};
+#else
+    if (cuda || fp4) throw std::runtime_error("CUDA backend unavailable in this binary");
+#endif
+    sm120::Qwen runtime(model, ids.size()+count, projection);
+    const auto loaded = Clock::now();
+    sm120::Vector scores;
+    for (size_t i = 0; i < ids.size(); ++i)
+        scores = runtime.step(ids[i], i+1 == ids.size());
+    const auto prefilled = Clock::now();
+    auto first_token_time = prefilled;
+    std::vector<double> intervals;
+    std::vector<sm120::Vector> trace;
+    if (logits) trace.push_back(scores);
+    std::mt19937_64 rng(seed);
+    for (size_t i = 0; i < count; ++i) {
+        auto best = std::max_element(scores.begin(), scores.end());
+        size_t token = best - scores.begin();
+        if (temperature > 0) {
+            std::vector<double> p;
+            p.reserve(scores.size());
+            for (float s : scores) p.push_back(std::exp((double(s)-*best)/temperature));
+            token = std::discrete_distribution<size_t>(p.begin(), p.end())(rng);
+        }
+        generated.push_back(token);
+        const auto emitted = Clock::now();
+        if (i == 0) first_token_time = emitted;
+        if (token == model.number("eos_token_id", -1) ||
+            (config.vocab == 151936 && token == 151643) || i+1 == count) break;
+        scores = runtime.step(token);
+        intervals.push_back(ms(emitted, Clock::now()));
+        if (logits) trace.push_back(scores);
+    }
+    std::cout << std::setprecision(std::numeric_limits<float>::max_digits10) << "{\"generated_ids\":";
+    array(std::cout, generated);
+    if (logits) {
+        std::cout << ",\"prefill_logits\":";
+        array(std::cout, trace.front());
+        std::cout << ",\"decode_logits\":[";
+        for (size_t i = 1; i < trace.size(); ++i) {
+            if (i > 1) std::cout << ',';
+            array(std::cout, trace[i]);
+        }
+        std::cout << ']';
+    }
+    if (timings) {
+        std::cout << ",\"load_ms\":" << ms(start, loaded)
+                  << ",\"prefill_ms\":" << ms(loaded, prefilled)
+                  << ",\"first_token_ms\":" << ms(start, first_token_time)
+                  << ",\"decode_step_ms\":";
+        array(std::cout, intervals);
+    }
+    std::cout << "}\n";
+} catch (const std::exception& e) {
+    std::cerr << "sm120-run: " << e.what() << '\n';
+    return 1;
+}

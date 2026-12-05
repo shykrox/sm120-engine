@@ -1,0 +1,42 @@
+{
+  "generated_ids": [
+    15,
+    15,
+    15,
+    15
+  ],
+  "reference_ids": [
+    15,
+    15,
+    15,
+    15
+  ],
+  "matching_prefix": 4,
+  "common_prefix_steps": [
+    {
+      "max_abs": 4.057347297668457,
+      "rms": 0.929539507895163,
+      "kl_reference_candidate": 0.05936927370399288,
+      "top10_overlap": 8
+    },
+    {
+      "max_abs": 3.683626174926758,
+      "rms": 0.7679666953549801,
+      "kl_reference_candidate": 0.09898109582255286,
+      "top10_overlap": 7
+    },
+    {
+      "max_abs": 3.419858932495117,
+      "rms": 0.7314278330532956,
+      "kl_reference_candidate": 0.13268857878721502,
+      "top10_overlap": 7
+    },
+    {
+      "max_abs": 3.48457670211792,
+      "rms": 0.7143389664344362,
+      "kl_reference_candidate": 0.13453463254704676,
+      "top10_overlap": 10
+    }
+  ],
+  "baseline_fidelity_gate": false
+}

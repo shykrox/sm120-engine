@@ -1,0 +1,36 @@
+# Runtime expérimental Qwen3 pour Godzilla
+
+Le moteur C++ lit le checkpoint BF16 officiel en Safetensors. Il exécute ses propres embeddings, normalisations, projections, RoPE, attention causale GQA, softmax, MLP, cache paginé et génération. Le mode CPU calcule les projections avec accumulation double et active OpenMP. Le backend CUDA de référence remplace les seules projections denses. Le format physique et le chargement quantifié restent des jalons distincts.
+
+## Exécution locale
+
+```sh
+python3 engine/tools/fetch_qwen.py engine/checkpoints/Qwen3-8B
+bash engine/tools/build.sh all test
+OMP_NUM_THREADS=4 engine/build/sm120-run engine/checkpoints/Qwen3-8B \
+  --ids 155,284,220,17 --generate 4 --json
+bash engine/tools/validate.sh
+```
+
+La commande de téléchargement réutilise et vérifie les shards déjà complets. Elle requiert environ 15,3 Gio supplémentaires pour un nouveau checkpoint. La validation CPU est séquentielle et utilise jusqu’à environ 32 Gio pour les poids FP32, plus les buffers. L’image CUDA 13.5 déjà présente fournit le compilateur. L’oracle indépendant utilise PyTorch et Transformers de l’image SGLang déjà présente. Le processus d’inférence propre ne charge aucune de ces bibliothèques. Les deux conteneurs sont locaux, en lecture seule et sans réseau pendant l’exécution.
+
+`--temperature` permet un sampling catégoriel, `--seed` fixe le générateur et `--logits` exporte prefill et chaque étape utile de decode. Une invocation traite une seule séquence, avec prefill token par token. Le cache alloue progressivement des pages de 16 tokens, sans partage de préfixes. La limite native est 40 960 positions; les validations présentes ont des contextes courts.
+
+```sh
+bash engine/tools/build.sh cuda
+python3 engine/tools/run_cuda.py --ids 155,284,220,17 --generate 4 --logits
+python3 engine/compiler/compile.py engine/checkpoints/Qwen3-8B --output engine/build/qwen-native.json
+```
+
+La commande CUDA utilise le verrou et le prévol de la Mission 02. Les matrices BF16 sont résidentes après leur premier usage. L’ordre de placement du backend expérimental dépend du premier accès; KV, attention et transferts des activations restent sur le chemin hôte. Le manifeste v0 documente les shards à leur emplacement vérifié; le chargeur actuel lit ces Safetensors directement. Garder la provenance du checkpoint et vérifier ses empreintes après tout déplacement.
+
+[ADR initial](documentation/adr/0001-placement.md) · [Rapport et reprise](../reports/mission-03/campaign.md)
+
+## Expériences de précision et de sélection
+
+```sh
+python3 engine/tools/run_cuda.py --nvfp4 --ids 155,284,220,17 --generate 4 --logits --timings
+python3 engine/autotune/tune_cpu.py --threads 1 4 --repeats 2
+```
+
+Le W4A4 est expérimental et monocarte. Le pack se fait au premier accès des matrices pendant le premier prefill. Le profil de threads compare les mêmes logits et la même séquence greedy avant d’enregistrer un candidat. Il ne modifie aucun réglage système.

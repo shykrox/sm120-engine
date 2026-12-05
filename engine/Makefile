@@ -1,0 +1,35 @@
+CXX ?= g++
+BUILD ?= build
+CXXFLAGS ?= -O3 -std=c++20 -Wall -Wextra -Wpedantic -fopenmp
+
+.PHONY: all test
+all: $(BUILD)/sm120-run
+test: $(BUILD)/test-runtime
+	$(BUILD)/test-runtime
+
+$(BUILD)/sm120-run: runtime/main.cpp runtime/qwen.hpp memory/paged_kv.hpp $(wildcard model_formats/*.hpp)
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) $< -o $@
+
+$(BUILD)/test-runtime: tests/runtime.cpp runtime/qwen.hpp memory/paged_kv.hpp
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) $< -o $@
+
+NVCC ?= nvcc
+.PHONY: cuda
+cuda: $(BUILD)/sm120-cuda
+
+$(BUILD)/main-cuda.o: runtime/main.cpp runtime/qwen.hpp memory/paged_kv.hpp $(wildcard model_formats/*.hpp) backends/cuda_projection.hpp backends/nvfp4_projection.hpp
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -DSM120_ENABLE_CUDA -c $< -o $@
+
+$(BUILD)/cuda-projection.o: backends/cuda_projection.cu backends/cuda_projection.hpp
+	mkdir -p $(BUILD)
+	$(NVCC) -std=c++20 -O3 -arch=sm_120 -c $< -o $@
+
+$(BUILD)/nvfp4-projection.o: backends/nvfp4_projection.cu backends/nvfp4_projection.hpp
+	mkdir -p $(BUILD)
+	$(NVCC) -std=c++20 -O3 --generate-code=arch=compute_120a,code=sm_120a -c $< -o $@
+
+$(BUILD)/sm120-cuda: $(BUILD)/main-cuda.o $(BUILD)/cuda-projection.o $(BUILD)/nvfp4-projection.o
+	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublasLt -o $@

@@ -33,3 +33,7 @@ Branche de recherche `research/mission-02-sm120`, à partir de `c767f8f`, avec r
 | Tensor Cores | OMMA native NVFP4 et MXFP4 exécutée sur les deux cartes, cuBLASLt, pack d’activation et GDDR mesurés. Écart BF16 Split-K reproduit puis résolu en réduction FP32. Accès compteurs Nsight Compute refusé dans le conteneur. |
 | Attention | QK natif paginé, preuve sur les deux RTX et reproduction indépendante. Extension de la sonde à softmax/PV BF16 synthétique. Le wheel XQA de référence est inspecté; l’exécution du binaire vLLM/FlashInfer est ouverte. |
 | Compilation et choix | Cartographie Qwen3-8B, format natif, études spéculative et AutoTuning, quatre architectures revues en fonction des preuves. Qualité en tâche, réglages d’ABI et choix final restent ouverts. |
+
+## Mission 03
+
+Branche `research/mission-03-engine` issue de `ba56d9a`. Le moteur C++ indépendant a été construit et exécuté avec le pin Qwen3-8B officiel. Les tests de fidélité et l’état par jalon figurent dans [le rapport de campagne](reports/mission-03/campaign.md). L’ADR initial et les interfaces permettent de remplacer séparément le placement, les projections et le cache.

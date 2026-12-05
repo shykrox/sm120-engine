@@ -1,0 +1,17 @@
+# M03 — chargeur BF16 et manifeste de référence
+
+Mission `model_compiler_specialist`, branche `research/mission-03-engine`, HEAD initial `ba56d9a4084eb6cd97232502619de5a6e517efba`. Sources de conception : `design/mission-02/model-compiler.md`, `agents/checkpoints/m02-compiler-validation.md`, référence Qwen3-8B `b968826d9c46dd6066d109eabc6255188de91218` décrite par `design/mission-02/qwen3-reference.json`. Aucun poids réel ni service n'a été modifié.
+
+`engine/model_formats/model.hpp` expose `sm120::Model(path)`, `number(key, default)` et `tensor(name, shape)`. Le chargeur accepte un seul SafeTensors ou un index officiel, vérifie `model_type=qwen3`, BF16, forme, limites et couverture des plages et de l'index, chemins de shard confinés, doublons et dépassements, puis convertit BF16 little-endian en float32. Il refuse les types non BF16. Le parseur JSON est autonome et le chargement est en lecture seule. Les valeurs sont lues en mémoire pour chaque appel ; ce n'est pas un runtime optimisé ni une conversion de format quantifié.
+
+`python3 engine/compiler/compile.py DOSSIER_MODELE --output MANIFEST.json` écrit un manifeste JSON `sm120-reference-v1` avec chemins source, config, SHA-256 de config/index/shards, formes, offsets et longueurs des tenseurs. Aucun poids n'est copié. La destination existante est refusée. Le manifeste ne fixe pas de révision Hugging Face automatiquement : celle-ci doit être consignée séparément si elle est connue. Le chargeur consomme le répertoire original, pas le manifeste ; il ne vérifie donc pas les SHA à l'exécution. L'immutabilité des entrées pendant compilation/chargement n'est pas garantie par verrou. Niveau : `author_tested` sur fixtures synthétiques uniquement, pas de validation sur Qwen3-8B réel, ni modèle complet ni GPU.
+
+Vérification : `python3 -m unittest engine.tests.compiler_test -v`, 7 tests réussis, fixtures temporaires synthétiques, g++ de l'image locale `docker.io/nvidia/cuda:13.5.0-devel-ubuntu24.04` (ID `711046230a9b`) via Podman sans réseau ni GPU. Le système hôte n'a pas g++. La suite couvre BF16, shape, config numérique et index C++, empreinte SHA, index multiple, chemins échappés, mismatch, mauvais offsets et architecture côté compilateur. `python3 automation/registry.py check` : OK. La première exécution montrait l'absence des fichiers d'implémentation ; le test C++ ne pouvait pas démarrer avant la disponibilité du compilateur en conteneur.
+
+## Vérification du nettoyage
+
+- Conteneurs de compilation éphémères avec `--rm`, sans ports ni accès GPU ; aucun processus de test ou montage temporaire de cette mission restant. Les autres conteneurs et sessions sont conservés.
+- `/tmp/sm120-compiler-m03-1906` et son seul wrapper `g++` ont été retirés après les tests ; fixtures supprimées par `TemporaryDirectory`. Aucun résidu de tâche connu.
+- Aucune écriture volumineuse par cette tâche. `/srv/ai` affichait 61 Gio disponibles avant, 46 Gio après ; l'activité des autres agents et services est concurrente, cette variation ne peut pas être attribuée à cette mission.
+- Aucun cache intentionnel : 0 octet propre à la tâche. Les fichiers non suivis, sources, modèles et sauvegardes préexistants ont été préservés.
+- `ai-lan`, `comfyui`, `gpustack`, `opencode-ai` actifs en fin de tâche. Aucune configuration stable modifiée ; retour arrière des nouveaux livrables par retrait ciblé après revue et autorisation appropriée.
