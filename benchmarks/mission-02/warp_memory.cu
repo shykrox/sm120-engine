@@ -288,10 +288,68 @@ static int peer_event(int src, int blocks) {
     return passed ? 0 : 4;
 }
 
+static int graph_mma(int gpu) {
+    constexpr int launches = 16;
+    constexpr int steps = 32;
+    constexpr int blocks = 84;
+    constexpr size_t elements = size_t(blocks) * threads * 4;
+    float *output;
+    cudaStream_t stream;
+    cudaGraph_t graph;
+    cudaGraphExec_t executable;
+    CUDA(cudaMalloc(&output, elements * sizeof(float)));
+    CUDA(cudaStreamCreateWithFlags(&stream, cudaStreamNonBlocking));
+    const auto eager = [&] {
+        for (int i = 0; i < launches; ++i) {
+            warp_mma<><<<blocks, threads, 0, stream>>>(output, steps, 0x22222222U, 0x22222222U,
+                                                       0x38383838U, 0x38383838U);
+        }
+        CUDA(cudaGetLastError());
+    };
+    const auto setup = std::chrono::steady_clock::now();
+    CUDA(cudaStreamBeginCapture(stream, cudaStreamCaptureModeThreadLocal));
+    eager();
+    CUDA(cudaStreamEndCapture(stream, &graph));
+    CUDA(cudaGraphInstantiate(&executable, graph, 0));
+    const double setup_ms = since(setup);
+    Events timer;
+    bool passed = true;
+    std::vector<float> result(elements);
+    std::puts("mode,gpu,launches,mma_steps,sample,seed,setup_ms,event_ms,host_ms,mismatches,status");
+    for (int rep = -1; rep < samples; ++rep) {
+        for (const bool captured : {rep % 2 == 0, rep % 2 != 0}) {
+            CUDA(cudaMemsetAsync(output, 0, elements * sizeof(float), stream));
+            CUDA(cudaStreamSynchronize(stream));
+            const auto start = std::chrono::steady_clock::now();
+            CUDA(cudaEventRecord(timer.start, stream));
+            if (captured) CUDA(cudaGraphLaunch(executable, stream));
+            else eager();
+            CUDA(cudaEventRecord(timer.stop, stream));
+            CUDA(cudaEventSynchronize(timer.stop));
+            const double wall = since(start);
+            float elapsed;
+            CUDA(cudaEventElapsedTime(&elapsed, timer.start, timer.stop));
+            CUDA(cudaMemcpy(result.data(), output, elements * sizeof(float), cudaMemcpyDeviceToHost));
+            const auto mismatches = std::count_if(result.begin(), result.end(),
+                                                   [](float value) { return value != steps * 64.0f; });
+            passed &= mismatches == 0;
+            std::printf("%s,%d,%d,%d,%d,%u,%.9g,%.9g,%.9g,%zu,%s\n",
+                        captured ? "graph" : "eager", gpu, launches, steps, rep, seed,
+                        captured ? setup_ms : 0.0, elapsed, wall, size_t(mismatches),
+                        mismatches ? "failed" : "ok");
+        }
+    }
+    CUDA(cudaGraphExecDestroy(executable));
+    CUDA(cudaGraphDestroy(graph));
+    CUDA(cudaStreamDestroy(stream));
+    CUDA(cudaFree(output));
+    return passed ? 0 : 4;
+}
+
 int main(int argc, char **argv) {
     if (argc != 3 || (std::strcmp(argv[1], "warp") && std::strcmp(argv[1], "memory") &&
                        std::strcmp(argv[1], "overlap") && std::strcmp(argv[1], "mxwarp") &&
-                       std::strcmp(argv[1], "peer-event")) ||
+                       std::strcmp(argv[1], "peer-event") && std::strcmp(argv[1], "graph")) ||
             (std::strcmp(argv[2], "0") && std::strcmp(argv[2], "1"))) return 2;
     setvbuf(stdout, nullptr, _IOLBF, 0);
     const int gpu = argv[2][0] - '0';
@@ -301,6 +359,7 @@ int main(int argc, char **argv) {
     if (property.major != 12 || property.minor != 0) return 3;
     const int blocks = property.multiProcessorCount * 8;
     if (std::strcmp(argv[1], "overlap") == 0) return overlap(gpu, blocks);
+    if (std::strcmp(argv[1], "graph") == 0) return graph_mma(gpu);
     if (std::strcmp(argv[1], "peer-event") == 0) {
         CUDA(cudaDeviceEnablePeerAccess(1 - gpu, 0));
         return peer_event(gpu, blocks);
