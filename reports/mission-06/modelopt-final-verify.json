@@ -1,0 +1,1 @@
+{"format": "sm120-p42", "source": "ccd10a893cbca613259517c3efe08e151ddf2b8e", "manifest_sha256": "16615069c002607f421a62068e2c3703b1b2261e015bb9cbc11a2f6c822b4dd8", "tensors": 252, "kv": {"runtime": "FP32", "source": "FP8"}, "head": "BF16 source weights; FP32 reference projection", "bytes": 6408562253, "seconds": 2.485349883001618}

@@ -1,0 +1,7 @@
+Time (%),Total Time (ns),Instances,Avg (ns),Med (ns),Min (ns),Max (ns),StdDev (ns),Name
+44.8,16987348,504,33705.1,33697.0,18400,34689,726.0,nvjet_sm120_ootst_mma_256x64x256_2_64x32x256_tmaAB_alignCD4_bz_vec16_ue4m3_TNNN
+23.9,9050637,252,35915.2,35920.5,35041,37121,324.8,nvjet_sm120_ootst_mma_128x128x256_2_64x32x256_tmaAB_alignCD4_splitK_vec16_ue4m3_TNNN
+15.6,5893217,504,11692.9,11936.0,8192,13056,776.3,nvjet_sm120_ootst_mma_64x32x256_6_16x32x256_tmaAB_alignCD4_bz_vec16_ue4m3_TNNN
+8.1,3059043,1764,1734.2,1728.0,1696,2143,52.4,"sm120::<unnamed>::pack(unsigned char *, unsigned char *, const float *, unsigned long, unsigned long, float, bool)"
+5.2,1965792,504,3900.4,3968.0,2880,4737,414.1,nvjet_sm120_ootst_mma_64x32x256_6_32x16x256_tmaAB_alignCD4_splitK_vec16_ue4m3_TNNN
+2.5,940880,756,1244.6,928.0,832,2016,454.7,"void cublasLt::splitKreduce_kernel<(int)32, (int)16, int, float, __nv_bfloat16, float, __nv_bfloat16, (bool)1, float, __nv_bfloat16, __nv_bfloat16, (bool)1, (bool)0, (bool)0, (bool)0>(cublasLt::cublasSplitKParams<T6>, const T4 *, const T10 *, T9 *, T5 *, const T6 *, const T6 *, const T11 *, const T4 *, T11 *, void *, long, T6 *, int *, T6 *, T6 *, const T6 *, const T6 *, const T6 *, const T6 *, const T6 *)"

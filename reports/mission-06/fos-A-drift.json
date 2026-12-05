@@ -1,0 +1,24 @@
+{
+  "generated_ids": [
+    13,
+    15,
+    15,
+    296
+  ],
+  "reference_ids": [
+    15,
+    15,
+    15,
+    15
+  ],
+  "matching_prefix": 0,
+  "common_prefix_steps": [
+    {
+      "max_abs": 3.807347297668457,
+      "rms": 0.7803679005901887,
+      "kl_reference_candidate": 0.06930634828808582,
+      "top10_overlap": 8
+    }
+  ],
+  "baseline_fidelity_gate": false
+}

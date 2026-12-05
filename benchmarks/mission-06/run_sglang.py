@@ -31,6 +31,10 @@ def main():
         "--entrypoint", "/opt/sglang/bin/python", "8aeb1595ac55",
         "-B", "/scripts/offline_sglang.py", *options,
     ]
+    return run_guarded(command, name, spec.manifest)
+
+
+def run_guarded(command, name, manifest):
     record = {"command": command, "samples": [], "git_head": guard.command("git", "rev-parse", "HEAD")}
     lock = os.open(guard.RESULTS, os.O_RDONLY)
     try:
@@ -61,7 +65,7 @@ def main():
             return child.returncode
     finally:
         record["container_removed"] = guard.remove_own_container(name)
-        spec.manifest.write_text(json.dumps(record, indent=2) + "\n")
+        manifest.write_text(json.dumps(record, indent=2) + "\n")
         os.close(lock)
 
 

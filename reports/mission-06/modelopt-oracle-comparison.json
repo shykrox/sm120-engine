@@ -1,0 +1,129 @@
+{
+  "oracle": {
+    "forced_input_ids": [
+      155,
+      284,
+      220,
+      17,
+      13,
+      15,
+      15
+    ],
+    "native_ids": [
+      13,
+      15,
+      15,
+      11
+    ],
+    "reference_argmax": [
+      13,
+      15,
+      15,
+      15
+    ],
+    "steps": [
+      {
+        "max_abs": 7.632749633668112e-06,
+        "rms": 1.0513838206129323e-06,
+        "kl_reference_candidate": 1.1491202349570426e-12,
+        "top10_overlap": 10,
+        "top_k": 10
+      },
+      {
+        "max_abs": 6.68457031238745e-06,
+        "rms": 9.950154901703636e-07,
+        "kl_reference_candidate": 2.931233190551122e-12,
+        "top10_overlap": 10,
+        "top_k": 10
+      },
+      {
+        "max_abs": 1.4927797582885738,
+        "rms": 0.49936818354376394,
+        "kl_reference_candidate": 0.017625484323993686,
+        "top10_overlap": 8,
+        "top_k": 10
+      },
+      {
+        "max_abs": 1.9431171402465814,
+        "rms": 0.6279105137271943,
+        "kl_reference_candidate": 0.04285957499137747,
+        "top10_overlap": 10,
+        "top_k": 10
+      }
+    ],
+    "trace_sha256": "37236243bd169bb60700d349ba0b8e6589f84f73026ebb403446457fd85e5ca0"
+  },
+  "incremental": {
+    "forced_input_ids": [
+      155,
+      284,
+      220,
+      17,
+      13,
+      15,
+      15
+    ],
+    "native_ids": [
+      13,
+      15,
+      15,
+      11
+    ],
+    "reference_argmax": [
+      13,
+      15,
+      15,
+      15
+    ],
+    "steps": [
+      {
+        "max_abs": 2.4923553943115238,
+        "rms": 0.9624015101564042,
+        "kl_reference_candidate": 0.007057656239068457,
+        "top10_overlap": 10,
+        "top_k": 10
+      },
+      {
+        "max_abs": 1.279978756140137,
+        "rms": 0.2756211433012115,
+        "kl_reference_candidate": 0.005975456452413355,
+        "top10_overlap": 10,
+        "top_k": 10
+      },
+      {
+        "max_abs": 1.6565537416235347,
+        "rms": 0.27954980820042263,
+        "kl_reference_candidate": 0.0106094579175464,
+        "top10_overlap": 9,
+        "top_k": 10
+      },
+      {
+        "max_abs": 1.688421248204346,
+        "rms": 0.37661551944553195,
+        "kl_reference_candidate": 0.026952419291021754,
+        "top10_overlap": 9,
+        "top_k": 10
+      }
+    ],
+    "trace_sha256": "dfab5124b03f8c972042b4adc15bfa6d740fb11b3ed1ac071f5172cdc8f10ac6"
+  },
+  "native_summary": {
+    "generated_ids": [
+      13,
+      15,
+      15,
+      11
+    ],
+    "weights": "sm120-p42",
+    "kv": "fp32",
+    "head": "bf16-fp32-reference",
+    "load_ms": 1863.42756,
+    "prefill_ms": 493.894125,
+    "first_token_ms": 2357.41912,
+    "decode_step_ms": [
+      78.13034,
+      80.913764,
+      78.807334
+    ]
+  }
+}

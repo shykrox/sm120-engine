@@ -1,0 +1,36 @@
+{
+  "cpu_head_median_ms": 78.807334,
+  "gpu_head_median_ms": 14.21309,
+  "same_output_ids": true,
+  "metrics": [
+    {
+      "max_abs": 8.590000000197051e-06,
+      "rms": 8.971918278635767e-07,
+      "kl_reference_candidate": 3.0681141148779774e-13,
+      "top10_overlap": 10,
+      "top_k": 10
+    },
+    {
+      "max_abs": 6.679999999370523e-06,
+      "rms": 7.44584428653461e-07,
+      "kl_reference_candidate": 4.688154131394573e-13,
+      "top10_overlap": 10,
+      "top_k": 10
+    },
+    {
+      "max_abs": 7.630000000702353e-06,
+      "rms": 9.060036142877686e-07,
+      "kl_reference_candidate": 1.3672945700959165e-12,
+      "top10_overlap": 10,
+      "top_k": 10
+    },
+    {
+      "max_abs": 7.629999998925996e-06,
+      "rms": 8.656827515169352e-07,
+      "kl_reference_candidate": 7.822468677762044e-13,
+      "top10_overlap": 10,
+      "top_k": 10
+    }
+  ],
+  "profile_sha256": "6a5f5737bb8e2383cc61a6a27912330174f181a37cebc536704c984738fe8106"
+}
