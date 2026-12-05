@@ -1,0 +1,140 @@
+{
+  "seed": 606,
+  "torch": "2.14.1+cu130",
+  "tensors": {
+    "model.layers.0.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "sample_rows": 138,
+      "blocks": 35328,
+      "tensor_amax": 0.55078125,
+      "pack_scale": 0.00035858154296875,
+      "oracle_scale": 0.00035858154296875,
+      "oracle_four_blocks": 16094,
+      "scale_code_mismatches": 0,
+      "fp4_code_mismatches": 0,
+      "baseline_weight_rmse": 0.0024006597232073545,
+      "adaptive_weight_rmse": 0.0021936309058219194
+    },
+    "model.layers.0.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "sample_rows": 135,
+      "blocks": 34560,
+      "tensor_amax": 0.625,
+      "pack_scale": 0.00040690103196538985,
+      "oracle_scale": 0.00040690103196538985,
+      "oracle_four_blocks": 15647,
+      "scale_code_mismatches": 0,
+      "fp4_code_mismatches": 0,
+      "baseline_weight_rmse": 0.0027491229120641947,
+      "adaptive_weight_rmse": 0.0025176461786031723
+    },
+    "model.layers.0.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "sample_rows": 138,
+      "blocks": 35328,
+      "tensor_amax": 0.1689453125,
+      "pack_scale": 0.00010999044025084004,
+      "oracle_scale": 0.00010999044025084004,
+      "oracle_four_blocks": 15835,
+      "scale_code_mismatches": 0,
+      "fp4_code_mismatches": 0,
+      "baseline_weight_rmse": 0.0024193678982555866,
+      "adaptive_weight_rmse": 0.0022147372364997864
+    },
+    "model.layers.0.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "sample_rows": 138,
+      "blocks": 35328,
+      "tensor_amax": 0.7265625,
+      "pack_scale": 0.0004730224609375,
+      "oracle_scale": 0.0004730224609375,
+      "oracle_four_blocks": 15653,
+      "scale_code_mismatches": 0,
+      "fp4_code_mismatches": 0,
+      "baseline_weight_rmse": 0.002324946690350771,
+      "adaptive_weight_rmse": 0.0021296015474945307
+    },
+    "model.layers.0.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "sample_rows": 138,
+      "blocks": 35328,
+      "tensor_amax": 0.58984375,
+      "pack_scale": 0.00038401284837163985,
+      "oracle_scale": 0.00038401284837163985,
+      "oracle_four_blocks": 15882,
+      "scale_code_mismatches": 0,
+      "fp4_code_mismatches": 0,
+      "baseline_weight_rmse": 0.0024173595011234283,
+      "adaptive_weight_rmse": 0.0022107940167188644
+    },
+    "model.layers.18.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "sample_rows": 138,
+      "blocks": 35328,
+      "tensor_amax": 0.74609375,
+      "pack_scale": 0.00048573812819086015,
+      "oracle_scale": 0.00048573812819086015,
+      "oracle_four_blocks": 15568,
+      "scale_code_mismatches": 0,
+      "fp4_code_mismatches": 0,
+      "baseline_weight_rmse": 0.002520660636946559,
+      "adaptive_weight_rmse": 0.0023118879180401564
+    },
+    "model.layers.35.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "sample_rows": 138,
+      "blocks": 105984,
+      "tensor_amax": 2.90625,
+      "pack_scale": 0.00189208984375,
+      "oracle_scale": 0.00189208984375,
+      "oracle_four_blocks": 44539,
+      "scale_code_mismatches": 1,
+      "fp4_code_mismatches": 11,
+      "baseline_weight_rmse": 0.0023471603635698557,
+      "adaptive_weight_rmse": 0.0021627568639814854,
+      "first_different_block": {
+        "row": 4010,
+        "group": 431,
+        "pack_factor_code": 74,
+        "oracle_factor_code": 70
+      }
+    },
+    "lm_head.weight": {
+      "shape": [
+        151936,
+        4096
+      ],
+      "sample_rows": 138,
+      "blocks": 35328,
+      "tensor_amax": 0.3671875,
+      "pack_scale": 0.00023905436682980508,
+      "oracle_scale": 0.00023905436682980508,
+      "oracle_four_blocks": 15878,
+      "scale_code_mismatches": 0,
+      "fp4_code_mismatches": 0,
+      "baseline_weight_rmse": 0.002421607030555606,
+      "adaptive_weight_rmse": 0.0022096631582826376
+    }
+  }
+}

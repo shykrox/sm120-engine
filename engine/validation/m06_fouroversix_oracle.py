@@ -105,14 +105,24 @@ def main():
         pack_scale, pack_codes, pack_factors = read_pack(args.pack, name, rows, width, row_ids)
         base_scale, base_codes, base_factors = read_pack(args.baseline, name, rows, width, row_ids)
         scale, codes, factors, four = reference(blocks, maximum)
+        factor_mismatches = pack_factors != factors
+        code_mismatches = pack_codes != codes
+        different_blocks = factor_mismatches | code_mismatches.any(dim=-1)
         results[name] = {
             "shape": [rows, width], "sample_rows": len(row_ids), "blocks": len(blocks),
             "tensor_amax": maximum, "pack_scale": pack_scale, "oracle_scale": scale,
-            "oracle_four_blocks": four, "scale_code_mismatches": int((pack_factors != factors).sum()),
-            "fp4_code_mismatches": int((pack_codes != codes).sum()),
+            "oracle_four_blocks": four, "scale_code_mismatches": int(factor_mismatches.sum()),
+            "fp4_code_mismatches": int(code_mismatches.sum()),
             "baseline_weight_rmse": rmse(blocks, base_codes, base_factors, base_scale),
             "adaptive_weight_rmse": rmse(blocks, pack_codes, pack_factors, pack_scale),
         }
+        if different_blocks.any():
+            first = different_blocks.nonzero()[0].item()
+            row, group = divmod(first, width // 16)
+            results[name]["first_different_block"] = {
+                "row": row_ids[row], "group": group,
+                "pack_factor_code": pack_factors[first].item(), "oracle_factor_code": factors[first].item(),
+            }
     print(json.dumps({"seed": 606, "torch": torch.__version__, "tensors": results}, indent=2))
 
 
