@@ -111,13 +111,9 @@ def in_container(options):
         engine_class = sglang.Engine
         trace_arm = Path(name) / "trace-armed"
         if options.trace_proposal:
-            from dflash2_trace import TRACE_ARM_ENV, run_scheduler_with_trace
+            from dflash2_trace import TRACE_ARM_ENV, TraceEngine
 
             os.environ[TRACE_ARM_ENV] = str(trace_arm)
-
-            class TraceEngine(sglang.Engine):
-                run_scheduler_process_func = staticmethod(run_scheduler_with_trace)
-
             engine_class = TraceEngine
         start = perf_counter()
         engine = engine_class(model_path=str(model), tokenizer_path=str(model), tp_size=2, dtype='bfloat16',

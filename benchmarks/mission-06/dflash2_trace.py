@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 import sys
 
+from sglang.srt.entrypoints.engine import Engine
+
 
 TRACE_ARM_ENV = "M06_DFLASH2_TRACE_ARM"
 
@@ -51,3 +53,7 @@ def run_scheduler_with_trace(server_args, port_args, gpu_id, tp_rank, pp_rank, d
     dflash.DFlashWorkerV2._propose_selector_block = trace
     return run_scheduler_process(server_args, port_args, gpu_id, tp_rank, pp_rank, dp_rank, pipe_writer,
                                  *other, **kwargs)
+
+
+class TraceEngine(Engine):
+    run_scheduler_process_func = staticmethod(run_scheduler_with_trace)
