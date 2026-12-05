@@ -1,0 +1,147 @@
+{
+  "ista": {
+    "files": {
+      "README.md": {
+        "git_blob": "332e0c7c53585c1a520850ba6569010d6f72731d",
+        "sha256": "e827c30c20eed0de298bdef107d62d214051a4c67293676d7e475695bc6d794f",
+        "size": 1095
+      },
+      "config.json": {
+        "git_blob": "b9d78f8ae3c5680db660f0792149edce3472219a",
+        "sha256": "56178d8adf0b2252a9d89e56e5403f50d97ee438ddf0c353d30abe2fb3e59b17",
+        "size": 1888
+      },
+      "model-00001-of-00002.safetensors": {
+        "git_blob": "7c3c578391d222f7b55324ca9ecaf8ed33f40b7b",
+        "sha256": "850b519ec83787be91cf5aac0982f286314de5462dbb9f09fe1d83dd65edb7fc",
+        "size": 4987522112,
+        "xet": "5fc475bf46bd3506d01c289b4131b0d47b628b303aa9d288e5053d7722ef37c1"
+      },
+      "model-00002-of-00002.safetensors": {
+        "git_blob": "1b4044a8fdcc3efbab08cd6e1f3fe8f5379baefd",
+        "sha256": "883190e295a2cef8adcef41d02344c0e1edcd9766f24f266081534aa8c953f3c",
+        "size": 1409867088,
+        "xet": "4b6a5d63e61530b5740fd27ce292059c5fdf71456214c9328be57901ae06b14d"
+      },
+      "model.safetensors.index.json": {
+        "git_blob": "57ff1b6af10ff8ac1385fda937741f25e7769d72",
+        "sha256": "5bc9048e623a2b186c248086c0e433e6fe4f24ac10e7a724ba4123216ca10829",
+        "size": 150031
+      },
+      "tokenizer.json": {
+        "git_blob": "cd71f61a15a522601badb3dc960d800d9cb3766c",
+        "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+        "size": 11422654,
+        "xet": "6aec39639a0a2d1ca966356b8c2b8426a484f80ff80731f44fa8482040713bdf"
+      },
+      "tokenizer_config.json": {
+        "git_blob": "d7b51cc5aed4412402caebd33c2963d27854f6da",
+        "sha256": "68f2cfe250d0fd2c445bcbeb49183726d6c4dfca493bd10599742410c2fc4a79",
+        "size": 5401
+      }
+    },
+    "license": null,
+    "repo": "ISTA-DASLab/Qwen3-8B-FPQuant-QAT-NVFP4",
+    "revision": "ff9e3845fdb99f91304e7ed999ca8d78c4a9147e"
+  },
+  "nvidia": {
+    "files": {
+      "README.md": {
+        "git_blob": "8f18ecffc5d29a3451ac5b267830f2e09d369584",
+        "sha256": "b5a486f89655b460fcf05b11c151e78d775c587fbe26b7fb6d714471a837e950",
+        "size": 4939
+      },
+      "config.json": {
+        "git_blob": "c64865cf72cff7fc7e81e7b7da24c312bce68d64",
+        "sha256": "3442fb5c8fa88d838108bdb7b2ffdba7811d39741759644ac06b4787f5e8346a",
+        "size": 2679
+      },
+      "hf_quant_config.json": {
+        "git_blob": "a8e61c3980473f7819a7569530854a6a965a7a3d",
+        "sha256": "a7338e63f043d3173377a8aae3796db939243d2727e15a324fe2bd9371b2cae6",
+        "size": 268
+      },
+      "model-00001-of-00002.safetensors": {
+        "git_blob": "8410c3dfcfc6b399a9da2821997d7f6d9d0ae067",
+        "sha256": "6c13ef7322f4e5460858782e32da7e34b6c6fa8148cbeb70abcd2b44455d43f0",
+        "size": 4987209424,
+        "xet": "4f89963fdffdec8e64e31eb928f1fe0d59126ddca0e27f59f4a9899011aae231"
+      },
+      "model-00002-of-00002.safetensors": {
+        "git_blob": "78f3b24c91c45b1497441d1e85dd3bc8e3800628",
+        "sha256": "cf084e6b0e9f4bed9d15b6a454c34c0a1e8c4b74668db62b4063defc5a601c96",
+        "size": 1409856960,
+        "xet": "e8e69b0eda88375cc02936502f81cf65efc5623d81eb1da938736bbfab1a75cb"
+      },
+      "model.safetensors.index.json": {
+        "git_blob": "3f166c0c39c07ab2f2dfea62f3b98de3549fbf8a",
+        "sha256": "d7cddcad23c80b41201f23e3fccb22ef200ed551da067c61afb0b09f67864f47",
+        "size": 105079
+      },
+      "tokenizer.json": {
+        "git_blob": "cd71f61a15a522601badb3dc960d800d9cb3766c",
+        "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+        "size": 11422654,
+        "xet": "6aec39639a0a2d1ca966356b8c2b8426a484f80ff80731f44fa8482040713bdf"
+      },
+      "tokenizer_config.json": {
+        "git_blob": "eb89444dcfb54dacaadc35b8735b57b677b8662a",
+        "sha256": "67e5a0a11cd35f9c00ee52e0af4cdc0baa75fea0cb5fce7d1beb251b4621d15c",
+        "size": 5407
+      }
+    },
+    "license": "apache-2.0",
+    "repo": "nvidia/Qwen3-8B-NVFP4",
+    "revision": "ccd10a893cbca613259517c3efe08e151ddf2b8e"
+  },
+  "redhat": {
+    "files": {
+      "README.md": {
+        "git_blob": "551e59c74b24c63141c1e756afd4e6e763a70304",
+        "sha256": "8ef59c9fb5c07b1d5b0ab13093366ab70d3c82081c530a5f7cc7d6d8f3ef97fa",
+        "size": 10236
+      },
+      "config.json": {
+        "git_blob": "98c8559d3aea2d54ee4d67305246b957f4a0aa6c",
+        "sha256": "5996fa7a47b6fff7563e320024d005a76054d3b36725a3068390570559dcbc6a",
+        "size": 2744
+      },
+      "model-00001-of-00002.safetensors": {
+        "git_blob": "2e36abc2e9427a1df8d38e8cf4ba330277d9aeb0",
+        "sha256": "b7e5a73b61e46972c0674b332d32867dfc921b10ebc98158cbae1bdcb0c2acd4",
+        "size": 4987207472,
+        "xet": "4b2518eb765b7c71e14325e70889c6173b56878456edb1777e6a06fa54a90264"
+      },
+      "model-00002-of-00002.safetensors": {
+        "git_blob": "4d47da58e3544016c31ebbc3d526f225da5c94c6",
+        "sha256": "246b3e2a04e5d30170b3cf2ccfd85cd8881486d927f4cd503753841c02f2a6f8",
+        "size": 1409856952,
+        "xet": "eb650ebdafe6c5efac346a291240d5bb3a01a24a4cdbb25f7298c951367b4604"
+      },
+      "model.safetensors.index.json": {
+        "git_blob": "3242e00732444673f0fa14bdc86376110964e1d0",
+        "sha256": "3e5937c7c91e6cc39b6ab41164ef84d3e1882bf6bac019091622579d06378b2e",
+        "size": 103839
+      },
+      "recipe.yaml": {
+        "git_blob": "309f800692f88e504c445e3e8a9792af113e7ad4",
+        "sha256": "df5fac57838e498f76ef2cf261d25bea28202d0fcd99ad3c9b5d5df55bddb92d",
+        "size": 1165
+      },
+      "tokenizer.json": {
+        "git_blob": "cd71f61a15a522601badb3dc960d800d9cb3766c",
+        "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+        "size": 11422654,
+        "xet": "693ec4b3922b0bd306bf7b4989e115ffbfeb7b0c08b31bc6d956818c6bb07f61"
+      },
+      "tokenizer_config.json": {
+        "git_blob": "417d038a63fa3de29cfde265caedae14d1a58d92",
+        "sha256": "d5d09f07b48c3086c508b30d1c9114bd1189145b74e982a265350c923acd8101",
+        "size": 9732
+      }
+    },
+    "license": "apache-2.0",
+    "repo": "RedHatAI/Qwen3-8B-NVFP4",
+    "revision": "312e3de703471d60194c6a5cd513e06f4316ee28"
+  }
+}
