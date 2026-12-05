@@ -127,7 +127,7 @@ def main():
                  all(name in CASES for name in names) and
                  all((BUILD / CASES[name][0]).exists() for name in names) and
                  all(name not in PACK_MANIFESTS or PACK_MANIFESTS[name].exists() for name in names) and
-                 record["identity"] == identity(names, args.oracle))
+                 args.oracle.is_file() and record["identity"] == identity(names, args.oracle))
         fallback = "tp2-fused" if (BUILD / CASES["tp2-fused"][0]).exists() else "host-bf16"
         selected = profile if valid else fallback
         decision = json.dumps({"profile": selected, "fallback": not valid})

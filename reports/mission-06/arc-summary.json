@@ -1,0 +1,41 @@
+{
+  "qualification": "exploratory validation only",
+  "count": 16,
+  "profiles": {
+    "bf16": {
+      "correct": 11,
+      "valid_output": 14,
+      "losses": 0,
+      "gains": 0,
+      "loss_upper_97_5pct": 0.20590721420782274
+    },
+    "m04": {
+      "correct": 9,
+      "valid_output": 11,
+      "losses": 4,
+      "gains": 2,
+      "loss_upper_97_5pct": 0.5237708198961277
+    },
+    "modelopt": {
+      "correct": 12,
+      "valid_output": 15,
+      "losses": 1,
+      "gains": 2,
+      "loss_upper_97_5pct": 0.30232073843453194
+    },
+    "fos-weights": {
+      "correct": 7,
+      "valid_output": 11,
+      "losses": 5,
+      "gains": 1,
+      "loss_upper_97_5pct": 0.5866206364513589
+    },
+    "fos-both": {
+      "correct": 6,
+      "valid_output": 10,
+      "losses": 5,
+      "gains": 0,
+      "loss_upper_97_5pct": 0.5866206364513589
+    }
+  }
+}

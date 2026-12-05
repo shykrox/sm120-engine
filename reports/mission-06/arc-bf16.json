@@ -1,0 +1,206 @@
+{
+  "profile": "bf16",
+  "fixture": "9ad25c20288d5eeae92442b778a5fdd6c6d2a7b99103c069a065292fb4305c88",
+  "correct": 11,
+  "count": 16,
+  "cases": [
+    {
+      "id": "Mercury_7207620",
+      "response": "FINAL: A",
+      "ids": [
+        98848,
+        25,
+        362,
+        151645
+      ],
+      "valid": true,
+      "correct": true
+    },
+    {
+      "id": "MCAS_1998_4_8",
+      "response": "FINAL: B",
+      "ids": [
+        98848,
+        25,
+        425,
+        151645
+      ],
+      "valid": true,
+      "correct": true
+    },
+    {
+      "id": "Mercury_7085820",
+      "response": "FINAL: D",
+      "ids": [
+        98848,
+        25,
+        422,
+        151645
+      ],
+      "valid": true,
+      "correct": true
+    },
+    {
+      "id": "NCEOGA_2013_8_40",
+      "response": "FINAL: C",
+      "ids": [
+        98848,
+        25,
+        356,
+        151645
+      ],
+      "valid": true,
+      "correct": true
+    },
+    {
+      "id": "Mercury_7190155",
+      "response": "FINAL: B",
+      "ids": [
+        98848,
+        25,
+        425,
+        151645
+      ],
+      "valid": true,
+      "correct": true
+    },
+    {
+      "id": "Mercury_7026198",
+      "response": "FINAL: A",
+      "ids": [
+        98848,
+        25,
+        362,
+        151645
+      ],
+      "valid": true,
+      "correct": true
+    },
+    {
+      "id": "Mercury_7246995",
+      "response": "FINAL: D",
+      "ids": [
+        98848,
+        25,
+        422,
+        151645
+      ],
+      "valid": true,
+      "correct": false
+    },
+    {
+      "id": "Mercury_7251668",
+      "response": "FINAL: D",
+      "ids": [
+        98848,
+        25,
+        422,
+        151645
+      ],
+      "valid": true,
+      "correct": true
+    },
+    {
+      "id": "Mercury_7103215",
+      "response": "FINAL: C. amount of garlic",
+      "ids": [
+        98848,
+        25,
+        356,
+        13,
+        3311,
+        315,
+        30635,
+        151645
+      ],
+      "valid": false,
+      "correct": false
+    },
+    {
+      "id": "Mercury_SC_400339",
+      "response": "FINAL: C",
+      "ids": [
+        98848,
+        25,
+        356,
+        151645
+      ],
+      "valid": true,
+      "correct": true
+    },
+    {
+      "id": "Mercury_7242743",
+      "response": "FINAL: A",
+      "ids": [
+        98848,
+        25,
+        362,
+        151645
+      ],
+      "valid": true,
+      "correct": false
+    },
+    {
+      "id": "VASoL_2008_5_19",
+      "response": "FINAL: D",
+      "ids": [
+        98848,
+        25,
+        422,
+        151645
+      ],
+      "valid": true,
+      "correct": true
+    },
+    {
+      "id": "Mercury_417146",
+      "response": "FINAL: A",
+      "ids": [
+        98848,
+        25,
+        362,
+        151645
+      ],
+      "valid": true,
+      "correct": true
+    },
+    {
+      "id": "Mercury_7141698",
+      "response": "FINAL: B",
+      "ids": [
+        98848,
+        25,
+        425,
+        151645
+      ],
+      "valid": true,
+      "correct": true
+    },
+    {
+      "id": "Mercury_7115273",
+      "response": "FINAL: C. light",
+      "ids": [
+        98848,
+        25,
+        356,
+        13,
+        3100,
+        151645
+      ],
+      "valid": false,
+      "correct": false
+    },
+    {
+      "id": "Mercury_7135310",
+      "response": "FINAL: D",
+      "ids": [
+        98848,
+        25,
+        422,
+        151645
+      ],
+      "valid": true,
+      "correct": false
+    }
+  ]
+}
