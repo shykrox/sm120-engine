@@ -1,0 +1,276 @@
+{
+  "bf16": {
+    "timing": {
+      "load_ms": 10909.6608,
+      "prefill_ms": 4912.18263,
+      "first_token_ms": 15821.9205,
+      "decode_step_ms": [
+        25.770608,
+        25.697048,
+        25.801806
+      ]
+    },
+    "decode_median_ms": 25.770608,
+    "peak_gpu_mib": {
+      "0": 8713,
+      "1": 6797
+    },
+    "quality": {
+      "generated_ids": [
+        15,
+        15,
+        15,
+        15
+      ],
+      "reference_ids": [
+        15,
+        15,
+        15,
+        15
+      ],
+      "matching_prefix": 4,
+      "common_prefix_steps": [
+        {
+          "max_abs": 1.0970992431857951e-05,
+          "rms": 2.361057950210605e-06,
+          "kl_reference_candidate": 1.5228412341973278e-12,
+          "top10_overlap": 10
+        },
+        {
+          "max_abs": 3.099843139686698e-05,
+          "rms": 4.501049729852593e-06,
+          "kl_reference_candidate": 8.069256308168793e-12,
+          "top10_overlap": 10
+        },
+        {
+          "max_abs": 2.2883868408207775e-05,
+          "rms": 3.686575594610598e-06,
+          "kl_reference_candidate": 1.3573403395718193e-11,
+          "top10_overlap": 10
+        },
+        {
+          "max_abs": 2.8134227294529524e-05,
+          "rms": 3.6959893997431177e-06,
+          "kl_reference_candidate": 1.3284984478282581e-11,
+          "top10_overlap": 10
+        }
+      ],
+      "baseline_fidelity_gate": true
+    },
+    "command": [
+      "podman",
+      "run",
+      "--rm",
+      "--name",
+      "m03-cuda-fb7056d2fca0",
+      "--pull=never",
+      "--network=none",
+      "--read-only",
+      "--cap-drop=ALL",
+      "--security-opt=no-new-privileges",
+      "--device",
+      "nvidia.com/gpu=all",
+      "--memory=42g",
+      "--env",
+      "OMP_NUM_THREADS=4",
+      "-v",
+      "/srv/ai/research/sm120-engine/engine:/src:ro,z",
+      "--entrypoint",
+      "/src/build/sm120-cuda",
+      "711046230a9bffebb05cffe74b3b2d83f33ff16dc40e61e1d83ba1e71bc1ff60",
+      "/src/checkpoints/Qwen3-8B",
+      "--cuda",
+      "--ids",
+      "155,284,220,17",
+      "--generate",
+      "4",
+      "--logits",
+      "--timings"
+    ],
+    "binary_sha256": "1dfad4206428ee77e97f2da86095ddc0c5fab10c96f7e4aff564cbf551b4f318",
+    "container_removed": true
+  },
+  "w4a4": {
+    "timing": {
+      "load_ms": 11991.257,
+      "prefill_ms": 5636.46607,
+      "first_token_ms": 17627.8812,
+      "decode_step_ms": [
+        13.640529,
+        13.69948,
+        13.785785
+      ]
+    },
+    "decode_median_ms": 13.69948,
+    "peak_gpu_mib": {
+      "0": 4725,
+      "1": 270
+    },
+    "quality": {
+      "generated_ids": [
+        15,
+        15,
+        15,
+        15
+      ],
+      "reference_ids": [
+        15,
+        15,
+        15,
+        15
+      ],
+      "matching_prefix": 4,
+      "common_prefix_steps": [
+        {
+          "max_abs": 4.057347297668457,
+          "rms": 0.929539507895163,
+          "kl_reference_candidate": 0.05936927370399288,
+          "top10_overlap": 8
+        },
+        {
+          "max_abs": 3.683626174926758,
+          "rms": 0.7679666953549801,
+          "kl_reference_candidate": 0.09898109582255286,
+          "top10_overlap": 7
+        },
+        {
+          "max_abs": 3.419858932495117,
+          "rms": 0.7314278330532956,
+          "kl_reference_candidate": 0.13268857878721502,
+          "top10_overlap": 7
+        },
+        {
+          "max_abs": 3.48457670211792,
+          "rms": 0.7143389664344362,
+          "kl_reference_candidate": 0.13453463254704676,
+          "top10_overlap": 10
+        }
+      ],
+      "baseline_fidelity_gate": false
+    },
+    "command": [
+      "podman",
+      "run",
+      "--rm",
+      "--name",
+      "m03-cuda-41ad6c868e6f",
+      "--pull=never",
+      "--network=none",
+      "--read-only",
+      "--cap-drop=ALL",
+      "--security-opt=no-new-privileges",
+      "--device",
+      "nvidia.com/gpu=all",
+      "--memory=42g",
+      "--env",
+      "OMP_NUM_THREADS=4",
+      "-v",
+      "/srv/ai/research/sm120-engine/engine:/src:ro,z",
+      "--entrypoint",
+      "/src/build/sm120-cuda",
+      "711046230a9bffebb05cffe74b3b2d83f33ff16dc40e61e1d83ba1e71bc1ff60",
+      "/src/checkpoints/Qwen3-8B",
+      "--nvfp4",
+      "--ids",
+      "155,284,220,17",
+      "--generate",
+      "4",
+      "--logits",
+      "--timings"
+    ],
+    "binary_sha256": "1dfad4206428ee77e97f2da86095ddc0c5fab10c96f7e4aff564cbf551b4f318",
+    "container_removed": true
+  },
+  "hybrid": {
+    "timing": {
+      "load_ms": 10839.6386,
+      "prefill_ms": 4585.77874,
+      "first_token_ms": 15425.5945,
+      "decode_step_ms": [
+        78.773962,
+        79.140166,
+        81.318351
+      ]
+    },
+    "decode_median_ms": 79.140166,
+    "peak_gpu_mib": {
+      "0": 4389,
+      "1": 270
+    },
+    "quality": {
+      "generated_ids": [
+        15,
+        15,
+        15,
+        15
+      ],
+      "reference_ids": [
+        15,
+        15,
+        15,
+        15
+      ],
+      "matching_prefix": 4,
+      "common_prefix_steps": [
+        {
+          "max_abs": 3.167741296881104,
+          "rms": 0.7763020859958089,
+          "kl_reference_candidate": 0.02555245200099149,
+          "top10_overlap": 10
+        },
+        {
+          "max_abs": 2.4110587822323613,
+          "rms": 0.507682660022766,
+          "kl_reference_candidate": 0.02798655107862504,
+          "top10_overlap": 8
+        },
+        {
+          "max_abs": 2.4492902756518546,
+          "rms": 0.5472084606178729,
+          "kl_reference_candidate": 0.029962127118987856,
+          "top10_overlap": 8
+        },
+        {
+          "max_abs": 2.043236734638672,
+          "rms": 0.45907158589114055,
+          "kl_reference_candidate": 0.04184035908474558,
+          "top10_overlap": 10
+        }
+      ],
+      "baseline_fidelity_gate": false
+    },
+    "command": [
+      "podman",
+      "run",
+      "--rm",
+      "--name",
+      "m03-cuda-6a3314348921",
+      "--pull=never",
+      "--network=none",
+      "--read-only",
+      "--cap-drop=ALL",
+      "--security-opt=no-new-privileges",
+      "--device",
+      "nvidia.com/gpu=all",
+      "--memory=42g",
+      "--env",
+      "OMP_NUM_THREADS=4",
+      "-v",
+      "/srv/ai/research/sm120-engine/engine:/src:ro,z",
+      "--entrypoint",
+      "/src/build/sm120-cuda",
+      "711046230a9bffebb05cffe74b3b2d83f33ff16dc40e61e1d83ba1e71bc1ff60",
+      "/src/checkpoints/Qwen3-8B",
+      "--nvfp4",
+      "--fp32-head",
+      "--ids",
+      "155,284,220,17",
+      "--generate",
+      "4",
+      "--logits",
+      "--timings"
+    ],
+    "binary_sha256": "1dfad4206428ee77e97f2da86095ddc0c5fab10c96f7e4aff564cbf551b4f318",
+    "container_removed": true
+  }
+}

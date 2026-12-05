@@ -44,10 +44,11 @@ int main(int argc, char** argv) try {
     std::vector<size_t> ids, generated;
     size_t count = 1, seed = 0;
     double temperature = 0;
-    bool logits = false, cuda = false, fp4 = false, timings = false;
+    bool logits = false, cuda = false, fp4 = false, fp32_head = false, timings = false;
     for (int i = 2; i < argc; ++i) {
         std::string_view flag(argv[i]);
         if (flag == "--json") continue;
+        if (flag == "--fp32-head") { fp32_head = true; continue; }
         if (flag == "--nvfp4") { fp4 = true; continue; }
         if (flag == "--cuda") { cuda = true; continue; }
         if (flag == "--timings") { timings = true; continue; }
@@ -86,7 +87,8 @@ int main(int argc, char** argv) try {
 #else
     if (cuda || fp4) throw std::runtime_error("CUDA backend unavailable in this binary");
 #endif
-    sm120::Qwen runtime(model, ids.size()+count, projection);
+    if (fp32_head && !fp4) throw std::runtime_error("--fp32-head requires --nvfp4");
+    sm120::Qwen runtime(model, ids.size()+count, projection, fp32_head ? sm120::linear : nullptr);
     const auto loaded = Clock::now();
     sm120::Vector scores;
     for (size_t i = 0; i < ids.size(); ++i)

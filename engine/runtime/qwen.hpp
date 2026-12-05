@@ -67,15 +67,17 @@ class Qwen {
         PagedKV cache;
     };
     Config c;
-    Projection project;
+    Projection project, project_head;
     size_t pos = 0;
     bool usable = true;
     Vector embedding, final_norm, head;
     std::vector<Layer> layers;
 
 public:
-    template<class Model> explicit Qwen(const Model& m, size_t budget, Projection projection = linear)
-        : c(Config::read(m)), project(projection) {
+    template<class Model> explicit Qwen(const Model& m, size_t budget, Projection projection = linear,
+                                          Projection head_projection = nullptr)
+        : c(Config::read(m)), project(projection),
+          project_head(head_projection ? head_projection : projection) {
         if (c.heads % c.kv_heads || c.dim % 2 || !(c.epsilon > 0) || !(c.theta > 0) ||
             !std::isfinite(c.epsilon) || !std::isfinite(c.theta) || !budget)
             throw std::runtime_error("Invalid Qwen configuration");
@@ -157,7 +159,7 @@ public:
         Vector y;
         if (logits) {
             norm(x.data(), c.hidden, final_norm, c.epsilon);
-            y = project(x, head.empty() ? embedding : head, c.vocab);
+            y = project_head(x, head.empty() ? embedding : head, c.vocab);
             for (float value : y)
                 if (!std::isfinite(value)) throw std::runtime_error("Non-finite logit");
         }

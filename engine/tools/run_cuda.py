@@ -19,7 +19,7 @@ def main():
     backend = [] if "--nvfp4" in sys.argv[1:] else ["--cuda"]
     args = ["podman", "run", "--rm", "--name", name, "--pull=never", "--network=none",
             "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
-            "--device", "nvidia.com/gpu=all", "--memory=42g",
+            "--device", "nvidia.com/gpu=all", "--memory=42g", "--env", "OMP_NUM_THREADS=4",
             "-v", f"{ROOT / 'engine'}:/src:ro,z", "--entrypoint", "/src/build/sm120-cuda",
             guard.IMAGE, "/src/checkpoints/Qwen3-8B", *backend, *sys.argv[1:]]
     with (ROOT / "engine/build/sm120-cuda").open("rb") as binary:

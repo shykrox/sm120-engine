@@ -13,10 +13,37 @@ REPO = "Qwen/Qwen3-8B"
 EXTRAS = {"LICENSE", "config.json", "generation_config.json", "tokenizer.json",
           "tokenizer_config.json", "model.safetensors.index.json"}
 
+def verify_file(src, meta):
+    if src.stat().st_size != meta["size"]:
+        raise ValueError(f"{src.name}: size mismatch")
+    with src.open("rb") as stream:
+        if "lfs" in meta:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+            expected = meta["lfs"]["oid"]
+        else:
+            h = hashlib.sha1(f"blob {meta['size']}\0".encode())
+            h.update(stream.read())
+            digest, expected = h.hexdigest(), meta["oid"]
+    if digest != expected:
+        raise ValueError(f"{src.name}: hash mismatch")
+    return digest
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
+    parser.add_argument("--verify-only", action="store_true", help="compare against the versioned pin offline")
     args = parser.parse_args()
+    if args.verify_only:
+        project = Path(__file__).resolve().parents[2]
+        pin = json.loads((project / "reports/mission-03/qwen-source.json").read_text())
+        if pin["repo"] != REPO or pin["revision"] != REV:
+            raise ValueError("Unexpected checkpoint pin")
+        for meta in pin["files"]:
+            if Path(meta["path"]).name != meta["path"]:
+                raise ValueError("Unexpected checkpoint path")
+            digest = verify_file(args.directory / meta["path"], meta)
+            print(f"verified {meta['path']} {digest}", flush=True)
+        return
     args.directory.mkdir(parents=True, exist_ok=True)
     with urlopen(f"https://huggingface.co/api/models/{REPO}/tree/{REV}", timeout=20) as response:
         files = [x for x in json.load(response)
@@ -36,18 +63,7 @@ def main():
                             "--retry", "2", "--connect-timeout", "15", "--max-time", "1800",
                             "--continue-at", "-", "--output", str(partial),
                             f"https://huggingface.co/{REPO}/resolve/{REV}/{target.name}"], check=True)
-        if src.stat().st_size != meta["size"]:
-            raise ValueError(f"{target.name}: size mismatch")
-        with src.open("rb") as stream:
-            if "lfs" in meta:
-                digest = hashlib.file_digest(stream, "sha256").hexdigest()
-                expected = meta["lfs"]["oid"]
-            else:
-                h = hashlib.sha1(f"blob {meta['size']}\0".encode())
-                h.update(stream.read())
-                digest, expected = h.hexdigest(), meta["oid"]
-        if digest != expected:
-            raise ValueError(f"{target.name}: hash mismatch")
+        digest = verify_file(src, meta)
         if src == partial:
             partial.rename(target)
         print(f"verified {target.name} {digest}", flush=True)

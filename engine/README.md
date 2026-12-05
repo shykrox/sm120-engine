@@ -34,3 +34,20 @@ python3 engine/autotune/tune_cpu.py --threads 1 4 --repeats 2
 ```
 
 Le W4A4 est expérimental et monocarte. Le pack se fait au premier accès des matrices pendant le premier prefill. Le profil de threads compare les mêmes logits et la même séquence greedy avant d’enregistrer un candidat. Il ne modifie aucun réglage système.
+
+Pour vérifier hors ligne les fichiers déjà présents, ajouter `--verify-only` à la commande `fetch_qwen.py`. Elle utilise le pin versionné et vérifie aussi les métadonnées et le tokenizer.
+
+## Chat local
+
+```sh
+podman run --rm --name m03-chat --network=none --pull=never --read-only --memory=42g \
+  --env OMP_NUM_THREADS=4 -v "$PWD/engine:/src:ro,z" \
+  -v "$PWD/design/mission-02:/design/mission-02:ro,z" \
+  --entrypoint /opt/sglang/bin/python 8aeb1595ac55 -B /src/tools/text.py generate \
+  /src/checkpoints/Qwen3-8B --message 'What is 2+2? Reply with only the digit.' \
+  --no-thinking --generate 8 --runtime /src/build/sm120-run
+```
+
+Démarrer depuis la racine du dépôt. Le client et le runtime partagent la DRAM de la machine; éviter de lancer simultanément un autre parcours du modèle entier. [Validation du chat](../reports/mission-03/chat-validation.json).
+
+La suite locale s’exécute avec `bash engine/tools/test.sh` après import des métadonnées officielles.

@@ -31,3 +31,21 @@ Le W4A4 a échoué au seuil de fidélité de la référence et reste opt-in. Une
 | 11 Prototype | CLI locale et commandes de reproduction. Surface OpenAI, streaming et intégration Model Dock restent à développer. |
 
 Priorité de suite. Réutiliser la référence C++ pour comparer des sorties intermédiaires et étendre les prompts avant de changer de précision. Mettre les couches et KV sur GPU avec un plan de placement statique, valider une frontière GPU–GPU puis brancher P2P et l’option hôte. Porter l’attention paginée BF16 et la sonde QK NVFP4 par étapes. Ajouter un format prépacké hors ligne dont le loader vérifie empreinte et compatibilité. Tester W4A16 et précision mixte avant de promouvoir W4A4. L’API future devra porter le même budget de contexte, l’EOS, les options de sampling et les erreurs structurées. Le CLI local est documenté; aucun serveur n’est lancé.
+
+[Spécification de format v1](../../engine/documentation/format.md) · [Contrat API local](../../engine/documentation/api.md) · [Point de reprise autonome](resume.md)
+
+## Ablation de précision appariée
+
+Un lancement par configuration sur les IDs `155,284,220,17`, suivi de trois étapes chaudes mesurées. Le tableau est un test de trajectoire et de coût du prototype, sans estimation de dispersion entre machines ou de stabilité prolongée.
+
+| Projections | Decode médian, ms | RMS prefill | KL ref→candidat | Top 10 prefill |
+|---|---:|---:|---:|---:|
+| BF16 sur deux cartes | 25,77 | 0,00000236 | 1,52×10⁻¹² | 10/10 |
+| W4A4, monocarte | 13,70 | 0,930 | 0,05937 | 8/10 |
+| W4A4 avec head CPU FP32 | 79,14 | 0,776 | 0,02555 | 10/10 |
+
+Le head CPU améliore la concordance sur le vecteur des logits après prefill, avec une latence supérieure et un écart encore important. Les deux variantes W4A4 restent au stade expérimental. Le choix reste BF16 pour valider la suite. [Temps, erreurs et commandes](projection-ablation.json) · [Instructions de conversion du pack](nvfp4-pack-sass.txt).
+
+L’AutoTuner CPU a retenu 4 threads parmi 1 et 4 sur le prompt court (médianes de pas d’environ 901 contre 3 494 ms), après contrôle des logits et de la génération. Le résultat est lié à son binaire et à son affinité. Une nouvelle compilation peut nécessiter un recalibrage. [Profil](cpu-profile.json).
+
+Le client texte a appliqué le template officiel en mode non-thinking au message « What is 2+2? Reply with only the digit. ». Le runtime CPU a généré `[19,151645]`, décodé en « 4 », puis s’est arrêté sur EOS. Cette preuve couvre un tour de chat réel. [Entrée et sortie](chat-validation.json).

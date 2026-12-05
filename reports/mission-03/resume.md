@@ -1,0 +1,8 @@
+# Point de reprise M03
+
+1. Contrôler Git sur `research/mission-03-engine` et lire [la campagne](campaign.md), [l’ADR](../../engine/documentation/adr/0001-placement.md) et [le démarrage](../../engine/README.md).
+2. Garder le checkpoint officiel dans `engine/checkpoints/Qwen3-8B`, ignoré par Git. Vérifier le pin et les octets avec `python3 engine/tools/fetch_qwen.py engine/checkpoints/Qwen3-8B --verify-only`. Le téléchargement reprend les fragments déjà présents si nécessaire.
+3. Construire avec `bash engine/tools/build.sh all test cuda`. Rejouer l’oracle CPU avec `bash engine/tools/validate.sh`. Le cache CPU et les deux projections GPU ont leurs preuves. Comparer intégralement chaque étape de logits avant de promouvoir un remplacement. Laisser le W4A4 opt-in jusqu’au passage d’un protocole qualité convenu.
+4. Mettre la représentation des poids, les couches et les pages KV derrière le même backend device. Démarrer avec le parcours CUDA BF16, une seule frontière de groupes de couches et un test de transfert conforme à la Mission 02. Garder une option de transport hôte et mesurer les deux. Portage de l’attention BF16 avant le KV quantifié et les chemins natifs.
+5. Intégrer le format NVFP4 physique après validation des offsets, échelles et layouts. Évaluer W4A16 et sélectivité par couche sur plusieurs prompts. Étendre l’AutoTuner CPU aux formes GPU, au profil matériel et aux garde-fous de qualité. Les projets spéculatifs M02 donnent les pins pour démarrer ultérieurement.
+6. Mesurer à froid et à chaud, éviter d’exécuter CPU/oracle et GPU du modèle en parallèle à cause du budget RAM. Respecter le prévol partagé et garder les données techniques hors de Model Dock.
