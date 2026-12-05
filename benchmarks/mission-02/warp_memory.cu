@@ -9,9 +9,9 @@
 #include <vector>
 
 #define CUDA(call) do { \
-    const cudaError_t result = (call); \
-    if (result != cudaSuccess) { \
-        std::fprintf(stderr, "%s: %s\n", #call, cudaGetErrorString(result)); \
+    const cudaError_t status_for_cuda_call = (call); \
+    if (status_for_cuda_call != cudaSuccess) { \
+        std::fprintf(stderr, "%s: %s\n", #call, cudaGetErrorString(status_for_cuda_call)); \
         std::exit(1); \
     } \
 } while (false)
