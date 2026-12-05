@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -48,9 +49,9 @@ def measure(engine, ids, count, speculative):
             raise ValueError('SGLang changed an already emitted token prefix')
         if len(current) > len(previous):
             events.append({'at_ms': (perf_counter() - start) * 1000, 'emitted_tokens': len(current) - len(previous)})
-            previous = current
-    if not events:
-        raise ValueError('SGLang produced no token event')
+            previous = list(current)
+    if not events or sum(event['emitted_tokens'] for event in events) != len(item['output_ids']):
+        raise ValueError('SGLang token-event counts do not match the final sequence')
     metadata = item['meta_info']
     stats = {key: value for key, value in metadata.items() if key.startswith('spec_')}
     if speculative and stats.get('spec_verify_ct', 0) <= 0:
@@ -58,7 +59,8 @@ def measure(engine, ids, count, speculative):
     if not speculative and stats:
         raise ValueError('Baseline produced speculative counters')
     return {'prompt_tokens': len(ids), 'generated_ids': previous, 'ttft_ms': events[0]['at_ms'],
-            'elapsed_ms': events[-1]['at_ms'], 'events': events, 'speculative': stats}
+            'elapsed_ms': events[-1]['at_ms'], 'request_elapsed_ms': (perf_counter() - start) * 1000,
+            'events': events, 'speculative': stats}
 
 
 def in_container(options):
@@ -106,8 +108,19 @@ def in_container(options):
                                                     enable_thinking=False, return_dict=False)]
         else:
             prompts = [(BASE_IDS * ((length + 3) // 4))[:length] for length in options.lengths]
+        engine_class = sglang.Engine
+        trace_arm = Path(name) / "trace-armed"
+        if options.trace_proposal:
+            from dflash2_trace import TRACE_ARM_ENV, run_scheduler_with_trace
+
+            os.environ[TRACE_ARM_ENV] = str(trace_arm)
+
+            class TraceEngine(sglang.Engine):
+                run_scheduler_process_func = staticmethod(run_scheduler_with_trace)
+
+            engine_class = TraceEngine
         start = perf_counter()
-        engine = sglang.Engine(model_path=str(model), tokenizer_path=str(model), tp_size=2, dtype='bfloat16',
+        engine = engine_class(model_path=str(model), tokenizer_path=str(model), tp_size=2, dtype='bfloat16',
                                trust_remote_code=False, kv_cache_dtype='bf16',
                                context_length=max(map(len, prompts)) + options.generate + 32,
                                mem_fraction_static=options.memory_fraction, max_running_requests=1,
@@ -115,9 +128,12 @@ def in_container(options):
                                disable_custom_all_reduce=True, stream_interval=1, log_level='warning', **settings)
         data = {'image': IMAGE, 'mode': 'baseline' if options.baseline else 'dflash2',
                 'draft_revision': DRAFT_REV if mapped else None, 'draft_config': mapped,
-                'load_seconds': perf_counter() - start, 'input_ids': prompts, 'trials': []}
+                'load_seconds': perf_counter() - start, 'input_ids': prompts, 'trials': [],
+                'trace_proposal': options.trace_proposal}
         try:
             engine.generate(input_ids=BASE_IDS, sampling_params={'temperature': 0, 'max_new_tokens': 2})
+            if options.trace_proposal:
+                trace_arm.touch(exist_ok=False)
             for ids in prompts:
                 for _ in range(options.trials):
                     data['trials'].append(measure(engine, ids, options.generate, not options.baseline))
@@ -139,9 +155,12 @@ def main():
     parser.add_argument('--trials', type=int, default=1)
     parser.add_argument('--memory-fraction', type=float, default=0.75)
     parser.add_argument('--draft-attention-backend')
+    parser.add_argument('--trace-proposal', action='store_true')
     options = parser.parse_args()
     if min(*options.lengths, options.trials, options.generate - 1) < 1:
         parser.error('Positive lengths and trial count and at least two generated tokens are required')
+    if options.trace_proposal and (options.baseline or options.config_only):
+        parser.error('--trace-proposal requires a DFlash2 request')
     if options.config_only and options.baseline:
         parser.error('--config-only requires a draft')
     if options.inside_container:
