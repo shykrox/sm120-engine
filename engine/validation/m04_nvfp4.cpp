@@ -3,6 +3,7 @@
 
 #include <array>
 #include <bit>
+#include <charconv>
 #include <cstdint>
 #include <iomanip>
 #include <iostream>
@@ -473,15 +474,51 @@ void write_paths(std::ostream& out, const Paths& logits) {
     out << "}\n";
 }
 
+struct ReplayOptions {
+    bool reference_only = false;
+    bool all_layers = false;
+    std::vector<size_t> ids{155, 284, 220, 17, 15, 15, 15};
+};
+
+ReplayOptions replay_options(int argc, char** argv) {
+    ReplayOptions result;
+    for (int i = 4; i < argc; ++i) {
+        const std::string_view flag(argv[i]);
+        if (flag == "--reference-only") {
+            result.reference_only = true;
+        } else if (flag == "--all-layers") {
+            result.all_layers = true;
+        } else if (flag == "--ids" && i + 1 < argc) {
+            result.ids.clear();
+            std::string_view value(argv[++i]);
+            for (;;) {
+                const auto comma = value.find(',');
+                const auto part = value.substr(0, comma);
+                size_t id{};
+                const auto [end, error] = std::from_chars(part.data(), part.data() + part.size(), id);
+                require(!part.empty() && error == std::errc{} && end == part.data() + part.size(),
+                        "invalid replay ID");
+                result.ids.push_back(id);
+                if (comma == value.npos) break;
+                value.remove_prefix(comma + 1);
+            }
+        } else {
+            throw std::runtime_error("unknown or incomplete replay option");
+        }
+    }
+    require(result.ids.size() >= 4, "replay needs at least four IDs");
+    return result;
+}
+
 void replay(const std::filesystem::path& model, std::ostream& metrics, std::ostream& logits,
-            bool reference_only) {
-    constexpr std::array<size_t, 7> ids{155, 284, 220, 17, 15, 15, 15};
+            const ReplayOptions& options) {
+    const bool reference_only = options.reference_only;
     Checkpoint checkpoint(model);
     const auto c = sm120::Config::read(checkpoint.model);
     auto embedding = checkpoint.matrix("model.embed_tokens.weight", c.vocab, c.hidden);
     Tokens embedded;
     std::vector<uint16_t> row;
-    for (const size_t id : ids) {
+    for (const size_t id : options.ids) {
         embedding.read(id, 1, row);
         auto& token = embedded.emplace_back(c.hidden);
         std::transform(row.begin(), row.end(), token.begin(), bf16);
@@ -497,7 +534,7 @@ void replay(const std::filesystem::path& model, std::ostream& metrics, std::ostr
         return std::move(projected.outputs);
     };
     for (size_t layer = 0; layer < c.layers; ++layer) {
-        const bool sample = layer == 0 || layer == 1 || layer == c.layers / 2 || layer + 1 == c.layers;
+        const bool sample = options.all_layers || layer == 0 || layer == 1 || layer == c.layers / 2 || layer + 1 == c.layers;
         const auto prefix = "model.layers." + std::to_string(layer) + ".";
         auto norm = [&](const std::string& name, size_t dim) {
             return checkpoint.model.tensor(prefix + name + ".weight", {dim});
@@ -601,13 +638,14 @@ int main(int argc, char** argv) try {
         verify_codec();
         return 0;
     }
-    require(argc == 4 || (argc == 5 && std::string_view(argv[4]) == "--reference-only"),
-            "usage: m04_nvfp4 MODEL projection-metrics.jsonl logits.json [--reference-only]");
+    require(argc >= 4,
+            "usage: m04_nvfp4 MODEL projection-metrics.jsonl logits.json [--reference-only] [--all-layers] [--ids LIST]");
+    const auto options = replay_options(argc, argv);
     std::ofstream metrics(argv[2]), logits(argv[3]);
     require(bool(metrics) && bool(logits), "cannot open output files");
     metrics << std::setprecision(10);
     logits << std::setprecision(std::numeric_limits<float>::max_digits10);
-    replay(argv[1], metrics, logits, argc == 5);
+    replay(argv[1], metrics, logits, options);
     metrics.flush();
     logits.flush();
     require(bool(metrics) && bool(logits), "cannot finish output files");
