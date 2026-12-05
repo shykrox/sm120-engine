@@ -4,8 +4,9 @@ CXXFLAGS ?= -O3 -std=c++20 -Wall -Wextra -Wpedantic -fopenmp
 
 .PHONY: all test
 all: $(BUILD)/sm120-run
-test: $(BUILD)/test-runtime
+test: $(BUILD)/test-runtime $(BUILD)/test-packed
 	$(BUILD)/test-runtime
+	$(BUILD)/test-packed
 
 $(BUILD)/sm120-run: runtime/main.cpp runtime/qwen.hpp memory/paged_kv.hpp $(wildcard model_formats/*.hpp)
 	mkdir -p $(BUILD)
@@ -27,9 +28,20 @@ $(BUILD)/cuda-projection.o: backends/cuda_projection.cu backends/cuda_projection
 	mkdir -p $(BUILD)
 	$(NVCC) -std=c++20 -O3 -arch=sm_120 -c $< -o $@
 
-$(BUILD)/nvfp4-projection.o: backends/nvfp4_projection.cu backends/nvfp4_projection.hpp
+$(BUILD)/nvfp4-projection.o: backends/nvfp4_projection.cu backends/nvfp4_projection.hpp model_formats/packed_v1.hpp
 	mkdir -p $(BUILD)
 	$(NVCC) -std=c++20 -O3 --generate-code=arch=compute_120a,code=sm_120a -c $< -o $@
 
 $(BUILD)/sm120-cuda: $(BUILD)/main-cuda.o $(BUILD)/cuda-projection.o $(BUILD)/nvfp4-projection.o
 	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublasLt -o $@
+
+.PHONY: prepack
+prepack: $(BUILD)/sm120-pack
+$(BUILD)/sm120-pack: compiler/prepack.cpp runtime/qwen.hpp memory/paged_kv.hpp $(wildcard model_formats/*.hpp)
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) $< -o $@
+
+
+$(BUILD)/test-packed: tests/packed.cpp model_formats/packed_v1.hpp
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) $< -o $@

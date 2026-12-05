@@ -1,0 +1,41 @@
+{
+  "input_ids": [
+    155,
+    284,
+    220,
+    17
+  ],
+  "generated_ids": [
+    15,
+    15,
+    15,
+    15
+  ],
+  "identical_logits": 607744,
+  "online": {
+    "load_ms": 11138.8504,
+    "prefill_ms": 4908.00798,
+    "first_token_ms": 16047.0167,
+    "decode_ms": [
+      13.822805,
+      13.782879,
+      13.955225
+    ],
+    "decode_median_ms": 13.822805
+  },
+  "packed": {
+    "load_ms": 1017.33725,
+    "prefill_ms": 456.470793,
+    "first_token_ms": 1473.9708,
+    "decode_ms": [
+      13.578522,
+      13.683952,
+      13.830118
+    ],
+    "decode_median_ms": 13.683952
+  },
+  "output_sha256": {
+    "m04-matched-online.json": "1985e02efa79fddc040adf16f4fc1b82b5ec2406c6026191466efdcc215f7a00",
+    "m04-matched-packed.json": "07469185298a1fb17e0d4efdbbb786bcb1e28e6c0459c7872378165b76af2fed"
+  }
+}

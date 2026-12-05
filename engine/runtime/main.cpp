@@ -42,6 +42,7 @@ int main(int argc, char** argv) try {
     if (argc < 2) throw std::runtime_error(
         "Usage: sm120-run MODEL --ids ID[,ID...] [--generate N] [--seed N] [--temperature T] [--logits] [--json]");
     std::vector<size_t> ids, generated;
+    std::filesystem::path packed_directory;
     size_t count = 1, seed = 0;
     double temperature = 0;
     bool logits = false, cuda = false, fp4 = false, fp32_head = false, timings = false;
@@ -54,7 +55,8 @@ int main(int argc, char** argv) try {
         if (flag == "--timings") { timings = true; continue; }
         if (flag == "--logits") { logits = true; continue; }
         if (++i == argc) throw std::runtime_error("Missing option value");
-        if (flag == "--ids") ids = parse_ids(argv[i]);
+        if (flag == "--packed") packed_directory = argv[i];
+        else if (flag == "--ids") ids = parse_ids(argv[i]);
         else if (flag == "--generate") count = natural(argv[i]);
         else if (flag == "--seed") seed = natural(argv[i]);
         else if (flag == "--temperature") {
@@ -72,7 +74,9 @@ int main(int argc, char** argv) try {
     sm120::Model model{std::filesystem::path(argv[1])};
     const auto config = sm120::Config::read(model);
     if (ids.size() + count > config.context) throw std::runtime_error("Context exhausted");
+    if (!packed_directory.empty() && !fp4) throw std::runtime_error("--packed requires --nvfp4");
     sm120::Projection projection = sm120::linear;
+    sm120::PackedProjection packed = nullptr;
 #ifdef SM120_ENABLE_CUDA
     if (cuda && fp4) throw std::runtime_error("Choose one GPU backend");
     if (cuda) { sm120::cuda_select(true); projection = sm120::cuda_linear; }
@@ -84,11 +88,15 @@ int main(int argc, char** argv) try {
             if (fp4) sm120::nvfp4_select(false);
         }
     } cuda_scope{cuda, fp4};
+    if (!packed_directory.empty()) {
+        sm120::nvfp4_use_packed(packed_directory);
+        packed = sm120::nvfp4_packed_linear;
+    }
 #else
     if (cuda || fp4) throw std::runtime_error("CUDA backend unavailable in this binary");
 #endif
     if (fp32_head && !fp4) throw std::runtime_error("--fp32-head requires --nvfp4");
-    sm120::Qwen runtime(model, ids.size()+count, projection, fp32_head ? sm120::linear : nullptr);
+    sm120::Qwen runtime(model, ids.size()+count, projection, fp32_head ? sm120::linear : nullptr, packed);
     const auto loaded = Clock::now();
     sm120::Vector scores;
     for (size_t i = 0; i < ids.size(); ++i)

@@ -1,4 +1,5 @@
 """Run one experiment under the Mission 02 production guard and shared lock."""
+import argparse
 import fcntl
 import hashlib
 import json
@@ -16,15 +17,35 @@ import run_gpu as guard
 
 def main():
     name = f"m03-cuda-{uuid4().hex[:12]}"
-    backend = [] if "--nvfp4" in sys.argv[1:] else ["--cuda"]
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument("--resident", action="store_true")
+    parser.add_argument("--manifest", type=Path, default=ROOT / "engine/build/cuda-manifest.json")
+    options, forward = parser.parse_known_args()
+    pack_verification = None
+    if "--packed" in forward:
+        position = forward.index("--packed")
+        if options.resident or "--nvfp4" not in forward or position + 1 >= len(forward):
+            parser.error("--packed requires --nvfp4 and a directory under /src/checkpoints")
+        relative = Path(forward[position + 1])
+        if relative.parent != Path("/src/checkpoints") or relative.name in ("", ".", ".."):
+            parser.error("Use a named directory directly under /src/checkpoints")
+        path = ROOT / "engine/checkpoints" / relative.name
+        if path.is_symlink():
+            parser.error("Packed directory must not be a symlink")
+        pack_verification = json.loads(subprocess.check_output([
+            sys.executable, "-B", str(ROOT / "engine/compiler/packed_manifest.py"), str(path)
+        ], text=True))
+    binary_name = "sm120-resident" if options.resident else "sm120-cuda"
+    backend = [] if options.resident or "--nvfp4" in forward else ["--cuda"]
     args = ["podman", "run", "--rm", "--name", name, "--pull=never", "--network=none",
             "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
             "--device", "nvidia.com/gpu=all", "--memory=42g", "--env", "OMP_NUM_THREADS=4",
-            "-v", f"{ROOT / 'engine'}:/src:ro,z", "--entrypoint", "/src/build/sm120-cuda",
-            guard.IMAGE, "/src/checkpoints/Qwen3-8B", *backend, *sys.argv[1:]]
-    with (ROOT / "engine/build/sm120-cuda").open("rb") as binary:
+            "-v", f"{ROOT / 'engine'}:/src:ro,z", "--entrypoint", f"/src/build/{binary_name}",
+            guard.IMAGE, "/src/checkpoints/Qwen3-8B", *backend, *forward]
+    with (ROOT / "engine/build" / binary_name).open("rb") as binary:
         binary_sha = hashlib.file_digest(binary, "sha256").hexdigest()
-    manifest = {"command": args, "binary_sha256": binary_sha, "git_head": guard.command("git", "rev-parse", "HEAD"), "samples": []}
+    manifest = {"command": args, "binary_sha256": binary_sha, "git_head": guard.command("git", "rev-parse", "HEAD"), "samples": [],
+                "packed_verification": pack_verification}
     lock = os.open(guard.RESULTS, os.O_RDONLY)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -54,7 +75,7 @@ def main():
             return child.returncode
     finally:
         manifest["container_removed"] = guard.remove_own_container(name)
-        (ROOT / "engine" / "build" / "cuda-manifest.json").write_text(json.dumps(manifest, indent=2))
+        options.manifest.write_text(json.dumps(manifest, indent=2))
         os.close(lock)
 
 if __name__ == "__main__":

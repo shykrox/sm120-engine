@@ -61,30 +61,47 @@ inline void rope(float* x, size_t dim, size_t pos, double theta) {
     }
 }
 
+using PackedProjection = Vector (*)(const Vector&, const std::string&, size_t);
+
 class Qwen {
+    struct Matrix {
+        std::string name;
+        Vector weight;
+    };
     struct Layer {
-        Vector pre, post, q, k, v, o, qnorm, knorm, gate, up, down;
+        Vector pre, post, qnorm, knorm;
+        Matrix q, k, v, o, gate, up, down;
         PagedKV cache;
     };
     Config c;
     Projection project, project_head;
+    PackedProjection packed;
+    const bool unpacked_head;
     size_t pos = 0;
     bool usable = true;
     Vector embedding, final_norm, head;
     std::vector<Layer> layers;
 
+    Vector apply(const Vector& x, const Matrix& matrix, size_t rows) const {
+        return packed ? packed(x, matrix.name, rows) : project(x, matrix.weight, rows);
+    }
+
 public:
     template<class Model> explicit Qwen(const Model& m, size_t budget, Projection projection = linear,
-                                          Projection head_projection = nullptr)
+                                          Projection head_projection = nullptr,
+                                          PackedProjection packed_projection = nullptr)
         : c(Config::read(m)), project(projection),
-          project_head(head_projection ? head_projection : projection) {
+          project_head(head_projection ? head_projection : projection),
+          packed(packed_projection), unpacked_head(head_projection != nullptr) {
         if (c.heads % c.kv_heads || c.dim % 2 || !(c.epsilon > 0) || !(c.theta > 0) ||
             !std::isfinite(c.epsilon) || !std::isfinite(c.theta) || !budget)
             throw std::runtime_error("Invalid Qwen configuration");
         c.context = std::min(c.context, budget);
         embedding = m.tensor("model.embed_tokens.weight", {c.vocab, c.hidden});
         final_norm = m.tensor("model.norm.weight", {c.hidden});
-        if (!m.number("tie_word_embeddings", 0))
+        const bool tied = m.number("tie_word_embeddings", 0);
+        if (packed && tied) throw std::runtime_error("Packed weights require an untied head");
+        if (!tied && (!packed || unpacked_head))
             head = m.tensor("lm_head.weight", {c.vocab, c.hidden});
         layers.reserve(c.layers);
         for (size_t i = 0; i < c.layers; ++i) {
@@ -92,18 +109,23 @@ public:
             auto w = [&](std::string key, std::vector<size_t> shape) {
                 return m.tensor(p + key + ".weight", shape);
             };
+            auto matrix = [&](const char* key, std::vector<size_t> shape) {
+                Matrix result{p + key + ".weight", {}};
+                if (!packed) result.weight = m.tensor(result.name, shape);
+                return result;
+            };
             Layer l;
             l.pre = w("input_layernorm", {c.hidden});
             l.post = w("post_attention_layernorm", {c.hidden});
-            l.q = w("self_attn.q_proj", {c.heads * c.dim, c.hidden});
-            l.k = w("self_attn.k_proj", {c.kv_heads * c.dim, c.hidden});
-            l.v = w("self_attn.v_proj", {c.kv_heads * c.dim, c.hidden});
-            l.o = w("self_attn.o_proj", {c.hidden, c.heads * c.dim});
+            l.q = matrix("self_attn.q_proj", {c.heads * c.dim, c.hidden});
+            l.k = matrix("self_attn.k_proj", {c.kv_heads * c.dim, c.hidden});
+            l.v = matrix("self_attn.v_proj", {c.kv_heads * c.dim, c.hidden});
+            l.o = matrix("self_attn.o_proj", {c.hidden, c.heads * c.dim});
             l.qnorm = w("self_attn.q_norm", {c.dim});
             l.knorm = w("self_attn.k_norm", {c.dim});
-            l.gate = w("mlp.gate_proj", {c.intermediate, c.hidden});
-            l.up = w("mlp.up_proj", {c.intermediate, c.hidden});
-            l.down = w("mlp.down_proj", {c.hidden, c.intermediate});
+            l.gate = matrix("mlp.gate_proj", {c.intermediate, c.hidden});
+            l.up = matrix("mlp.up_proj", {c.intermediate, c.hidden});
+            l.down = matrix("mlp.down_proj", {c.hidden, c.intermediate});
             l.cache.configure(c.kv_heads * c.dim, c.context);
             layers.push_back(std::move(l));
         }
@@ -117,9 +139,9 @@ public:
         for (auto& l : layers) {
             Vector a = x;
             norm(a.data(), c.hidden, l.pre, c.epsilon);
-            Vector q = project(a, l.q, c.heads*c.dim);
-            Vector k = project(a, l.k, c.kv_heads*c.dim);
-            Vector v = project(a, l.v, c.kv_heads*c.dim);
+            Vector q = apply(a, l.q, c.heads*c.dim);
+            Vector k = apply(a, l.k, c.kv_heads*c.dim);
+            Vector v = apply(a, l.v, c.kv_heads*c.dim);
             for (size_t h = 0; h < c.kv_heads; ++h) {
                 norm(k.data()+h*c.dim, c.dim, l.knorm, c.epsilon);
                 rope(k.data()+h*c.dim, c.dim, pos, c.theta);
@@ -145,21 +167,22 @@ public:
                     output[h*c.dim+d] = float(y/total);
                 }
             }
-            a = project(output, l.o, c.hidden);
+            a = apply(output, l.o, c.hidden);
             for (size_t i = 0; i < x.size(); ++i) x[i] += a[i];
             a = x;
             norm(a.data(), c.hidden, l.post, c.epsilon);
-            Vector gate = project(a, l.gate, c.intermediate);
-            Vector up = project(a, l.up, c.intermediate);
+            Vector gate = apply(a, l.gate, c.intermediate);
+            Vector up = apply(a, l.up, c.intermediate);
             for (size_t i = 0; i < gate.size(); ++i)
                 gate[i] = (gate[i] / (1 + std::exp(-gate[i]))) * up[i];
-            a = project(gate, l.down, c.hidden);
+            a = apply(gate, l.down, c.hidden);
             for (size_t i = 0; i < x.size(); ++i) x[i] += a[i];
         }
         Vector y;
         if (logits) {
             norm(x.data(), c.hidden, final_norm, c.epsilon);
-            y = project_head(x, head.empty() ? embedding : head, c.vocab);
+            y = packed && !unpacked_head ? packed(x, "lm_head.weight", c.vocab)
+                 : project_head(x, head.empty() ? embedding : head, c.vocab);
             for (float value : y)
                 if (!std::isfinite(value)) throw std::runtime_error("Non-finite logit");
         }

@@ -1,4 +1,5 @@
 #include "nvfp4_projection.hpp"
+#include "../model_formats/packed_v1.hpp"
 
 #include <cublasLt.h>
 #include <cuda_bf16.h>
@@ -223,6 +224,8 @@ struct Scratch {
 struct Weight {
     Weight(const Vector& w, std::size_t rows) : original(w.data()), rows(rows), elements(w.size()) {}
 
+    Weight(std::size_t rows, std::size_t elements) : original(nullptr), rows(rows), elements(elements) {}
+
     const float* original;
     std::size_t rows, elements;
     float scale = 1.0f;
@@ -236,7 +239,51 @@ class Nvfp4Session {
     Buffer workspace;
     Scratch activation, a_payload, a_scales, output;
     std::unordered_map<const Vector*, std::unique_ptr<Weight>> weights;
+    std::unordered_map<std::string, std::unique_ptr<Weight>> packed_weights;
+    std::filesystem::path packed_directory;
     std::size_t weight_bytes = 0;
+
+    static void upload(std::istream& source, void* target, std::size_t bytes) {
+        std::vector<char> staging(std::min(bytes, mib));
+        char* destination = static_cast<char*>(target);
+        while (bytes) {
+            const auto part = std::min(staging.size(), bytes);
+            if (!source.read(staging.data(), part)) throw std::runtime_error("Truncated packed weight");
+            CUDA(cudaMemcpy(destination, staging.data(), part, cudaMemcpyHostToDevice));
+            destination += part;
+            bytes -= part;
+        }
+    }
+
+    Weight& get_packed(const std::string& name, std::size_t rows, std::size_t width) {
+        if (auto found = packed_weights.find(name); found != packed_weights.end()) {
+            auto& w = *found->second;
+            if (w.rows != rows || w.elements != rows * width)
+                throw std::runtime_error("Packed tensor shape changed within session");
+            return w;
+        }
+        const auto path = packed_v1::file(packed_directory, name);
+        const auto payload_bytes = rows * width / 2;
+        const auto scales_bytes = scale_bytes(rows, width);
+        const auto bytes = payload_bytes + scales_bytes;
+        if (bytes > budget - weight_bytes)
+            throw std::runtime_error("Packed projection exceeds weight budget");
+        if (std::filesystem::file_size(path) != 28 + bytes)
+            throw std::runtime_error("Invalid packed tensor length: " + name);
+        std::ifstream source(path, std::ios::binary);
+        auto weight = std::make_unique<Weight>(rows, rows * width);
+        weight->scale = packed_v1::read_header(source, rows, width);
+        require_space(bytes);
+        weight->payload = allocate(payload_bytes);
+        weight->scales = allocate(scales_bytes);
+        upload(source, weight->payload.get(), payload_bytes);
+        upload(source, weight->scales.get(), scales_bytes);
+        weight->plan.initialize(blas.handle, blas.preferences, rows, width,
+                                a_scales.data.get(), weight->scales.get());
+        auto entry = packed_weights.emplace(name, std::move(weight));
+        weight_bytes += bytes;
+        return *entry.first->second;
+    }
 
     Weight& get_weight(const Vector& w, std::size_t rows, std::size_t width) {
         if (auto found = weights.find(&w); found != weights.end()) {
@@ -288,7 +335,13 @@ public:
         blas.initialize();
     }
 
-    Vector run(const Vector& x, const Vector& w, std::size_t rows) {
+    void use_packed(const std::filesystem::path& directory) {
+        if (weight_bytes || !packed_directory.empty() || !std::filesystem::is_directory(directory))
+            throw std::runtime_error("Invalid packed directory selection");
+        packed_directory = std::filesystem::canonical(directory);
+    }
+
+    Vector run(const Vector& x, const Vector* w, const std::string* name, std::size_t rows) {
         const auto width = x.size();
         const auto input_bytes = width * sizeof(float);
         const auto output_bytes = rows * sizeof(__nv_bfloat16);
@@ -298,7 +351,8 @@ public:
         a_payload.reserve(width / 2);
         a_scales.reserve(scales_bytes);
         output.reserve(output_bytes);
-        auto& weight = get_weight(w, rows, width);
+        if (name && packed_directory.empty()) throw std::runtime_error("No packed directory selected");
+        auto& weight = name ? get_packed(*name, rows, width) : get_weight(*w, rows, width);
         const float alpha = activation_scale * weight.scale;
         if (!(alpha > 0.0f) || !std::isfinite(alpha))
             throw std::invalid_argument("NVFP4 combined tensor scale is outside the FP32 range");
@@ -349,7 +403,22 @@ Vector nvfp4_linear(const Vector& x, const Vector& w, std::size_t rows) {
     const std::lock_guard lock(session_lock);
     if (!session) throw std::logic_error("NVFP4 projection session is inactive");
     const DeviceScope context;
-    return session->run(x, w, rows);
+    return session->run(x, &w, nullptr, rows);
+}
+
+
+void nvfp4_use_packed(const std::filesystem::path& directory) {
+    const std::lock_guard lock(session_lock);
+    if (!session) throw std::logic_error("NVFP4 projection session is inactive");
+    session->use_packed(directory);
+}
+
+Vector nvfp4_packed_linear(const Vector& x, const std::string& name, std::size_t rows) {
+    packed_v1::validate_shape(rows, x.size());
+    const std::lock_guard lock(session_lock);
+    if (!session) throw std::logic_error("NVFP4 projection session is inactive");
+    const DeviceScope context;
+    return session->run(x, nullptr, &name, rows);
 }
 
 }

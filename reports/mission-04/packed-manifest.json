@@ -1,0 +1,2537 @@
+{
+  "format": "sm120-p41",
+  "checkpoint": "b968826d9c46dd6066d109eabc6255188de91218",
+  "layout": "E2M1-low-nibble-first;UE4M3-128x64-vector16",
+  "tensors": {
+    "model.layers.0.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "cb3a08ea3750877481a29e37552d9500658395e47c0f462c331a78030abf22b3"
+    },
+    "model.layers.0.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "0dd7bc6c372afdda4f0249d234a213031e9b4ac172e4196bd0b783668489a296"
+    },
+    "model.layers.0.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.0001220703125,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "39f96a80720c28fe38e31643524e0aad3c7292f53587c226e4d3f8c96135ef74"
+    },
+    "model.layers.0.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "4f39a4bc236fbc42851e8c6161df216a23034803eeff1a72745c45a86e76cabb"
+    },
+    "model.layers.0.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "948ccefc21213bc70426b6ec125a05498515d57c8752de2bd3502070a162a7dc"
+    },
+    "model.layers.0.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "b852ba8378b878e4ebf3eb7737f6b62894469f3fbce42cf66a1bd8064749acbf"
+    },
+    "model.layers.0.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "109bdc894c7dd792c30f0c8aa8b9f650dd7a19bf9abe5be8a378482c7fa44509"
+    },
+    "model.layers.1.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "8c7e01d1ef65188b267fab06f3b6f6f747bb27dbc829ab5bf65e658b85cfa951"
+    },
+    "model.layers.1.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "cd0fadf04d07c5a5954597b4105086f8d248556b742e95a131d8c5846d48ddb5"
+    },
+    "model.layers.1.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "87b94524ba30df2ff0f45e6735f8dace20422adcbec75a6d3ec2c8c435e8ec3e"
+    },
+    "model.layers.1.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "89e96896bfbe4d4fa26a75bed5d152632a90216a837a73c294448179acbcd8aa"
+    },
+    "model.layers.1.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "3d20525cc82b593792d8360242a76ee6b4e0cf3f3c6bc047f0daa60566765b07"
+    },
+    "model.layers.1.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "c454fcf450927a919a5ad2f5537416a58963194bd96a17ad550bbc387af55f91"
+    },
+    "model.layers.1.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "9bfe9f2b0c8d985d10af8771d610f38c76c4410f0cc7748978d10f0c55a34b61"
+    },
+    "model.layers.2.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "46e9308a0082e1f317a3e7ec2e5f35b1e96459e1eb08f4bace94d61b24bba8c3"
+    },
+    "model.layers.2.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "4341d15efb4ee746c20b9909903d8ac96ae2642fc2ecdcd7bd200bbf7633bed0"
+    },
+    "model.layers.2.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "7638f27bd8a7c9851ad37b820ee0e31ff419f1437ef4c7b6e043d992892479dc"
+    },
+    "model.layers.2.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "5428f957abb148cbf007c2e17650db7a79196a5c907f979b8e27b6a27350c8b8"
+    },
+    "model.layers.2.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "9ef27bed40091bdb192ece5af90228b09a7775195b3c0924c144f6f803dde254"
+    },
+    "model.layers.2.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "4c58786436198eb57c88bf89bda69964217d6b4def7a5b87a82a5c6ff0fc2122"
+    },
+    "model.layers.2.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "5872ade19c446426c74e6f0ae1b530ae57bbcd8a642299c198afa8f4c7c74cd9"
+    },
+    "model.layers.3.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "b3f7930bbd7f2da63e2bce7cb431df9c1bbb9e9a95e7c4a81ad8531213b338be"
+    },
+    "model.layers.3.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "87e98c206c46b03a1fea42829df7e406da05cc80cb1786ec5cf8c2159aa0318b"
+    },
+    "model.layers.3.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "9509afe83779d5c37066d791f68eeef3a65e88d318353b96bd13a8098958680f"
+    },
+    "model.layers.3.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "2e34e7b1d96d8f802dd09608afbd8aec4a6656099ed434eb8b9bfc550750de7e"
+    },
+    "model.layers.3.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "481f1512abca440112ff6328247add659b312d7f676d9cafa0ae6d75654d31ed"
+    },
+    "model.layers.3.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "c74103e6cdb48f4b3e6700f8290b44d1e3c9a511fb9e1fe70ab8bca0297a670c"
+    },
+    "model.layers.3.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "7af93d9cdc04a6d63748fe1b09c909d08d58dce43f7c7be247cbf27512b661b8"
+    },
+    "model.layers.4.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "b7e5693b41a7f3b16981d7df5cab9251472174ed79aafcd9184c1c59b4f6e94d"
+    },
+    "model.layers.4.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "b6f6df1258989e2090c40452b7e3e2faec689a5a3b7f60536fa34246b06f90c5"
+    },
+    "model.layers.4.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "46851a9244855786145ca94d735f70310b51e444e91aad072abe7c009962f5b9"
+    },
+    "model.layers.4.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "cb418bc6775f3653332749248c3089e749aa8d3d5ca086da42439b4b2927e9ff"
+    },
+    "model.layers.4.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "dd51b6917795e3194f8a3413dc31d78306dff408ea1ba1b57e8259601aedbdf4"
+    },
+    "model.layers.4.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "14049607cea4adb5f50d75b47a04a2b64768276f3f1ff2195724d4dc64619404"
+    },
+    "model.layers.4.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "1dd80eea6115ce2b462e8900ab2bc42b0ce5fab09bb8f6617116e52f1d31e1bf"
+    },
+    "model.layers.5.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "c3cf3a45f9a75764890308f56d0b9ccf91723d765e3688578a648c28ab75e5d5"
+    },
+    "model.layers.5.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "dcec535deee24e0c16e61475f0241a46c570109b473ea3d1d4bbcd6ed23e9362"
+    },
+    "model.layers.5.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "c8ffe95cafbafe466844d8c5e1f2b63b1e7371929f4a1de9abd082c4497a0e5f"
+    },
+    "model.layers.5.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "60547cefbd5882b68f04a218d01604431a539a94f91362a0a3cf7d9f26125d4c"
+    },
+    "model.layers.5.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "25e7dca7b565bea7bc7c5d738caeb0dafb527ea463922c4ea38349eebf62b9cf"
+    },
+    "model.layers.5.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "e315c7d8970dd72f667a73b437a24af6a0bbddda515bf7da8384f826d81b13dc"
+    },
+    "model.layers.5.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "cc87759340e011eb4f2d7a9e060517a5343a49bfe9f0951ddc59a9abec769e43"
+    },
+    "model.layers.6.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.001953125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "a73b6608910a193b7adbc508a6673cc7474646ffd3bba8da2c6e323206300630"
+    },
+    "model.layers.6.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "3e4e2fe8f8ea61171125860622e92719113cfe329d49ae9eff2b31c5470587b3"
+    },
+    "model.layers.6.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "46e21a13c7d929d0a51c16ad8e21e1ad0f052d58259462985b628c2e18657a7a"
+    },
+    "model.layers.6.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "6f17612cbadcbac81ddf9ae6a6fad41f6d05546d33d55b41bf26b29e34f0592a"
+    },
+    "model.layers.6.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "fd77ec5d110fcdbd4d8007b844e935e420d49ecbe9267739ae45be9dd5446eec"
+    },
+    "model.layers.6.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "d31440df0275eea577da12f0774ddb6a88b83ca6a35cf93acfdbce586395e354"
+    },
+    "model.layers.6.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "5458b1c4a41f7a80f630443e7a8233c959ccd6d64fc0e2877cfb0665270d4107"
+    },
+    "model.layers.7.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "5951828dbe67526e484f2d569630d1f69774304ce0f2db2f79641b3b6bf1afb8"
+    },
+    "model.layers.7.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "651ca30712303e1a971f793caae2654bce01b81532c3226adda271908b4129a6"
+    },
+    "model.layers.7.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "3fe4c41bacaf665787ee2c0c1d976223a08082d836025a7795641a72c86f532b"
+    },
+    "model.layers.7.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "500c2e59811352189811935091c5c32ff35a97f44682dc0ad44b402673cd74f9"
+    },
+    "model.layers.7.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "2cc63c567609e04f71f75f04a676167a8af5cd6f310852e309fcf95700df760a"
+    },
+    "model.layers.7.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "deda2519aba937dbd6b1b877ba6ccd8ed20092820d00980e6dc3d1b6fc10556e"
+    },
+    "model.layers.7.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "bfd10c6f31e90445f7eb6f7527175c947ccd8469292c946e59fbca00898d5c67"
+    },
+    "model.layers.8.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "06d022f4e84724cbbf9ab6d5eed4616826a3e10aff411e7de260e453763ad0ba"
+    },
+    "model.layers.8.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "d1ffcb52a48a462cc0358d2c6ecae6c3be0a2b4fce89c6ae179bd74215fdffb5"
+    },
+    "model.layers.8.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.0001220703125,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "80055578fa9649ed5e0d5e4afe67027e50a0d5d8519129417694bccbeebe7d1f"
+    },
+    "model.layers.8.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "277cbaa599e658a27d7eeeead71f9b9c9e5b5f5083691f88c8209486a88d3e60"
+    },
+    "model.layers.8.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "531832de62793cd7b1c8b9c13c8acb7bd4adb3d8aa6a2136eec971551d80dc86"
+    },
+    "model.layers.8.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "9cc7176b5a02f4c42ca0beff509dec63e23804ea50a0ab38173177cea1fcb1f2"
+    },
+    "model.layers.8.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "5cc15b8b559d0fd19c04e6f2dbf1ded9938f18ce3495ba7941633a29d7a3b0ee"
+    },
+    "model.layers.9.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "b6a4781aee94169cef765366b5a1fedb591f93d90a99e9ac442e8e68ff446f5c"
+    },
+    "model.layers.9.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "1c2f87d17c180ebdb4f5709dde228bb05b6ae7ab8a6d79ea19dae49158957f0b"
+    },
+    "model.layers.9.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "349e152cf98cae323feb848b376212482a0f379b9db431773279951f1baa56e3"
+    },
+    "model.layers.9.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.001953125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "ae48fc8b7493447dc63f5fa474c26226a4cdb14f2ee0fb989698ab7abc76750b"
+    },
+    "model.layers.9.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "38580aaf940ef6c654fc9911981fe02c4c3f29973d02713b5ae179f9c0174961"
+    },
+    "model.layers.9.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "ba235f388082a5705ed44154270d0fbeb592eb055a89eaa77a04591739a0da9d"
+    },
+    "model.layers.9.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "0329c57c5c742f7ebbe6cb69457145131a4e8130df26382ec545587524178a2d"
+    },
+    "model.layers.10.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "eb8b9222492b071532affe1b908bcff1458096019ff0e2434bbe2e274c245e1e"
+    },
+    "model.layers.10.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "9d22f6e41ef00a4c0b87fb26062b1dc5be62ee94a6615bb9f053d7e80ae4516d"
+    },
+    "model.layers.10.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "7aedca4352c7ddb31c02aaabce732df54038f69b5077032e27d75463fb8f65e2"
+    },
+    "model.layers.10.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "b5d74bf6dc6fdf4f68b84e3afa421e98737d2d280bcb083d702ff1f11b9757ad"
+    },
+    "model.layers.10.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "2dca13e1069e7185ebd23cda43be00deae4db6edda982d7e08ba3af2ee8227f4"
+    },
+    "model.layers.10.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "c0acf677c03c578f2e5490712aa0f003b2bbc15b1eb666fc97c96a45cc120bd1"
+    },
+    "model.layers.10.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.001953125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "0c11f9c034be0626af5600fa0d6dbf17f86f20809182d0c7f0a71f3d780c9201"
+    },
+    "model.layers.11.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "c5bc0392dc23e58a9c456fd1ad6ad1cf0f15da1185b9dace94e93db1bc7d199f"
+    },
+    "model.layers.11.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "7220c00bee4f3b95cf2887960c6df638c65f4bfaaec3f05c55de9027bd81f76f"
+    },
+    "model.layers.11.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.0001220703125,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "95ee2cbefed743513b5d88cf73f77cddf7cb83139c3c3a600002fab61d477593"
+    },
+    "model.layers.11.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "89e92437d2c8ed04c989dd0607439b1a4b043704d0d87bcfeaf6152db71dd1ab"
+    },
+    "model.layers.11.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "589044dae0ef1d732a2672ba599a779fba282efcc12021fe610c3ad8fc6d957a"
+    },
+    "model.layers.11.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "0898a8e37c7ea243483855be3760323c41357ec61953851ee260969ba0b03562"
+    },
+    "model.layers.11.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "ccb60eebca3d314e34990b412ca2a0e8bacf390b890be40949977bbc7539e79e"
+    },
+    "model.layers.12.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "1bb5c7b15a4f2d6ed415cfd3062bde2d917459959e8066f19383a750e941071d"
+    },
+    "model.layers.12.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "07224e33573318251585534822ecc17d579525d5c4428fc2d03c688a28eb033e"
+    },
+    "model.layers.12.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "2995b11612f34bbe4a955bc0435c04804e4b80f4f7ef2adc2762daa91b23f150"
+    },
+    "model.layers.12.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "3c10e62945f9cf992a1cb9de284471446ff6bab52b9d312d26e52778a6f333a3"
+    },
+    "model.layers.12.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "6b04f97b3c0e33d66284d094024cb92764d02abeac524bbd579f71d624b0d4cd"
+    },
+    "model.layers.12.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "08f5ed05c38ed32ca1d2124af33e64217da6f13a1d0a02ea0126998179fd5e13"
+    },
+    "model.layers.12.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "99124772dcf11792f840cd49718e597ce147691546accca8489a3c525cf59836"
+    },
+    "model.layers.13.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "59f6b5bab1e046ddc404b75231c4a327bf54903275b0bb09e4eec6d25699fb8d"
+    },
+    "model.layers.13.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "10ebb2316a2eaf784e4f0ea1aa3a03584b7ab9faf0115e7c6577cf06266ec8b9"
+    },
+    "model.layers.13.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "90cae67eda869b40810dead000b4b525f588fa7d1de8d1ed7825595983f4c422"
+    },
+    "model.layers.13.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "8ee1b8f5a1d11c2c14e888b7ef25fde4c3fd76b726cc365a8e36633bbc9d08db"
+    },
+    "model.layers.13.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "b0f0c6c7db53d190ff10de7dff657945f72865cfc43e6d51ea1b79df5b4dabb6"
+    },
+    "model.layers.13.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "c787506ce4cef5370b49c18879717c49044cc86c052fb3c409143f96b290b936"
+    },
+    "model.layers.13.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "9d3a97302d9dd18441f19040a8e02eb2f235f8c8fec206098cd2406681cb6b79"
+    },
+    "model.layers.14.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "a387377c25c22e568caffae3dee742716de7767b5a6252672c549adce710ab18"
+    },
+    "model.layers.14.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "4a0f9c79b4749efaf22435327646df5e1000dac064e2a050245e739257c827f9"
+    },
+    "model.layers.14.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.0001220703125,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "8e24f72eeceeb5e193f0527e355a6569b5c27a4d1945f6f3d6aa3254b96e8a08"
+    },
+    "model.layers.14.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "3b96fc7b4956ad1fd41e2c58309a3e091b5f02c5c09b711ab76ffd99f081dc2d"
+    },
+    "model.layers.14.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "4c741734b3003f191b4570f140a3622f18b3720cfb6a996cc04e7e4b54a49dfd"
+    },
+    "model.layers.14.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "2f8b1bddacf2e9644e11c2e73e0a4c5cee79796b32aed6fc6a3fe52e5cdf5dee"
+    },
+    "model.layers.14.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "4958a4e21c1c46fec85ea429a2012afaa8bad8b046251cb0ea691e058d9d65df"
+    },
+    "model.layers.15.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "9958300f75f6162a29de1e857772b8b9fbc63d2b5c5ca4d1338e776705adddb1"
+    },
+    "model.layers.15.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "8e57f653d41414224b11cbf49e2d1e581e96cea6f0ca174f3bab8a45ec8718ae"
+    },
+    "model.layers.15.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "7d754264c0e3d0e960ea938d4ebfbb554d86c9ff05fec11cb53317c520c748a8"
+    },
+    "model.layers.15.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "9f3cf54ca4cdea5077cd69488aa4a2e34146f296b38f8b309e671d345e168476"
+    },
+    "model.layers.15.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "3f5bbd1f76a94760fad4acd02b2fe7dd847f3cabbca770926f88f5203059f70a"
+    },
+    "model.layers.15.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "4e96cff578f99fb39918e2845b7f55de141e24f138f3ff6f91f538628ccab4ea"
+    },
+    "model.layers.15.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "c345938eaf329fa70dd3b701b32a2ad9bc3389b54ea7d932fc1effb38dc5f467"
+    },
+    "model.layers.16.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "d766d3d999abf382a3d1e49d70349418dbcdb3e8f431e9d18d4b380f193741c7"
+    },
+    "model.layers.16.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "fe1adea8953df8ec87b2c9c4df1644c8a9b2daeba325666926372cc64f82c911"
+    },
+    "model.layers.16.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "d9088f3be0cae9ff5b83e637e24b33079072b6156db90eaf89970547a9e2f889"
+    },
+    "model.layers.16.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "a26c671f8ff025c617a4b3e76646e1d44d543fc50288867ed14be89cd294f4df"
+    },
+    "model.layers.16.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "0911c2d779593e0db023657b32c798c6bc357d3313923977360efc6e509fd976"
+    },
+    "model.layers.16.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "f780dc00485d0a1c5c6cf94e54228a3617998924fffe1376bea03fb0003aac77"
+    },
+    "model.layers.16.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.001953125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "5cd49351dc48f02610db0b836c2f13517bc704f2d35c283e0d4dc79a7dff3185"
+    },
+    "model.layers.17.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "2f7f08daa34d84a9c83f57ce8ec147d47daad9de4a98ce7f9789f01823aa125d"
+    },
+    "model.layers.17.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "58c5096031d3da1ab4ebba8b70911e447bf628e12c2027ce83ada91bb55dd40c"
+    },
+    "model.layers.17.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "606be9cfa9dc6e145f15bebf8b4d31c1f26416b67d7bb1c7dd672d845585fe82"
+    },
+    "model.layers.17.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "d526d0d74d4bc89ae09ddd02527660ee58ca18cd6a490c951acb5dd377144938"
+    },
+    "model.layers.17.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "1794121f36bcf04e6b93b944365e23a491ac860b5973ebb59cd94c798d4426d1"
+    },
+    "model.layers.17.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "66d0460b18cd3e546b3f50970b61fe6950ee8e4d6203c20b903828ffed388381"
+    },
+    "model.layers.17.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "5dc75dee4b29c6feea7d786c1d822b5dc0778753f86a0427513b8f1dc6d93990"
+    },
+    "model.layers.18.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "f246c2953baab277e2cfe897b7d687002686769ccdceb15fcd0c5eeec788b21d"
+    },
+    "model.layers.18.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "5a6ec2532a327fe30f32b8b0fca73ec83fb927845db510b7586274b95948ca27"
+    },
+    "model.layers.18.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.0001220703125,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "eb0b7cf0e8a14470241b5d6e73b13f0dc912471c6ea8fb2d4f560b3b823253e7"
+    },
+    "model.layers.18.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "c5ecdf532c2bb9b86761bd301f6e70413599bd50ee0e8de985775e71f5a936f7"
+    },
+    "model.layers.18.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "6bef4b90c32695b43a3a3dcd3739ebca0021395a67e38a2903610e66f9133cf1"
+    },
+    "model.layers.18.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "2588d733f32ad4568aad391f8711ef1dbedd663d8383c4396fc99d972576b9be"
+    },
+    "model.layers.18.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "3a84386c5548d02abe9517bb1e3b543a918d24c4f852481925e4b77bebb7c56a"
+    },
+    "model.layers.19.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "d29f7c2670cdf6d2583c6b2ccbdb691383a89fb91a84ced80fe4c91a15b500d5"
+    },
+    "model.layers.19.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "c846c8d9fb8d40503b8ae1d6e895ea23306a4b20f2a63ff18dfd412db5232b88"
+    },
+    "model.layers.19.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "0509b441b4eb74d669fd6e1797e27f660d08fe005214d0d8f19efc9ea1170f2d"
+    },
+    "model.layers.19.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "b4f933210afd32cb833a6dd5079bfa229748d8f27c0eb2b1aadb5fb06143b936"
+    },
+    "model.layers.19.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "87a84c59b2e52307408a30af0f828ee9321c4618c6155ad5c9d3689ef7f80e93"
+    },
+    "model.layers.19.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "1b2ea885475dd9494da3f2d518b18d844a48eb46e3fdaf15ecb2d022da4d27e9"
+    },
+    "model.layers.19.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "b21ac989c01a1d7dfad49aef547a5debaeedb6b2ed6aff86c352f46fb1b7a84f"
+    },
+    "model.layers.20.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "1ee0630c5ec60612a03316045df494dee924f371a2d0ddeb7cc8924047e58320"
+    },
+    "model.layers.20.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "6e078244ff638b46d28899d2161cc94ca8680915d413b6f719b450aebe864e59"
+    },
+    "model.layers.20.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "5c8f5934c7a2cc28bf952ac6cddbd013b6d3d53193466d24c9d25f10a98d94cd"
+    },
+    "model.layers.20.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "b59ba3a381787fd9195988a1c31583cdf61026a85510be9d5294bf49945d6023"
+    },
+    "model.layers.20.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "136492df132058ef06404068c592ee88e5da4133dc21c8a941abf621401c564d"
+    },
+    "model.layers.20.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "7d8fc05109fd9f08d937f3af850fae4e5637157fef133cdd93546f4bc971ac3b"
+    },
+    "model.layers.20.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "c784326d3968de5a7b06b1bc637b79792e55f8fc4fd3bc8552d0f56c67cc28d5"
+    },
+    "model.layers.21.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "ca62521a48d2e5a3afe8d0167fa39b71bb2ced86ce42049238c259652c8b5b26"
+    },
+    "model.layers.21.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "067674f5a51c098412abc16b41884ad7753b9296014673c759293fdb0de0b914"
+    },
+    "model.layers.21.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "e834b4be6cc7a3e38f20a64f2f53a80e91d905d7bf13c290f674bd6c23b1256c"
+    },
+    "model.layers.21.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "baea7a2b4286719be666f2a4cbe8e7bf0a1256e4b9b05c71e8b17deb20e3f806"
+    },
+    "model.layers.21.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "ff7fce303938739504c0de90354ad8ff8c919ca7f1e94492b86167ef3a13f95d"
+    },
+    "model.layers.21.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "999124124121e29440e396203f445c64bed65a59aa4244f57c554fe676544a06"
+    },
+    "model.layers.21.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "6a1b71c9904e0e8dd293b7eac08423c899f957598c1e7c20c36aa2f1ee964310"
+    },
+    "model.layers.22.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "d0a3f11ac97e7b8ee15f117e6cc3da186a94ada4ba155cedac9f616e95433aa9"
+    },
+    "model.layers.22.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "fbf05f67194df3c6d2e49f4b9041cb8d856b7d95f4d7b0b89f24847cbc0a22ca"
+    },
+    "model.layers.22.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "691cce55bc8aa0f75a6f4b8dfa09066d3ffffff23c7f5cf583c6ed04324a17c3"
+    },
+    "model.layers.22.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "0756c4a118aa236fac86c734848f4528cc7449a954479d90d709c7a0914cf9ad"
+    },
+    "model.layers.22.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "a1f401d61c69521ae6b5e5d36070d823630fa1fc5487329ed1d45b34fc36882d"
+    },
+    "model.layers.22.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "4b6ff08626d60047fdb5f6eeb0ec551bc4ba68541e8e61a95088ee3f908c2733"
+    },
+    "model.layers.22.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "1edba2e1505f707056b74a3b1313430f58ef8cf90d1cfbd3e604ef55fd51883d"
+    },
+    "model.layers.23.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "f7ae68bff280fcd8af8df9ad67b30d70307f2522a708f8415a0f00669f0932ee"
+    },
+    "model.layers.23.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "102c3d3c441232e1e85e7c89a97d5bd8e21fbd0828d03f2a2df4d2a55dee0910"
+    },
+    "model.layers.23.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "8359d2aa640e1e6024418b2c4e41016d511dc541829604614033f0e38e26f738"
+    },
+    "model.layers.23.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "cda9af69d276f26f0581dd016429e3aa04ed9bfb9861d832ea9f2ded9c329dee"
+    },
+    "model.layers.23.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "d438a04e711abd75abff7dcc99451bc1b7d0ff7ea282af1075e1281c03a57ad9"
+    },
+    "model.layers.23.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "52971a198155155ead04565f42ed523899429acb6aa8ddbfdb552ea4d9b217dd"
+    },
+    "model.layers.23.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "38ced0eee56d391cbb9de774f3fe40b26e83e687917926fa3e82f0fd878a4e94"
+    },
+    "model.layers.24.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "7a4cec532884704d6d6ad2ebefedf7e0360d008b0840e1cd146b3cd70deab19c"
+    },
+    "model.layers.24.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "a009df9e0658d7a254dabea20f899447e94e4f65be65ab83c078a61e4a6bbc32"
+    },
+    "model.layers.24.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "4e58690318cb6e408e8e0773809bb0a847853ff4a43cd26232c7d548663ac9ff"
+    },
+    "model.layers.24.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "ae643c9d53d69ea1d30eaa951e344304ca40d07dc10f005edc6800a8e4365f2b"
+    },
+    "model.layers.24.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "bf375c4f6159599348afb3c6c30b1b24567713ab5acff9db86c851123cf70bd7"
+    },
+    "model.layers.24.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "3995ffe81ee4e9c506e773a1b1c7081c0a7a1cf2e8beb8e6b46c253fdbcf2234"
+    },
+    "model.layers.24.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "dd564a2a7293f34aaddee1fadb6a18e8ddc485537a0fe60017d1f8d11664b158"
+    },
+    "model.layers.25.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "11a2123d22779813c9799b235101e0747ec9f8aa1e95bc27ea50f8ccc645e894"
+    },
+    "model.layers.25.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "c0100aedba0c7effbd5cfbff60afd84f1a6c61a2414b78365600acd2ae535bd5"
+    },
+    "model.layers.25.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "e9b011c5e98b55c8400b89144af8ce77220874d63e815fcf117ac020b8c09424"
+    },
+    "model.layers.25.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "21178d8ac0634434ec5973a1efe9ac75770c14ccfee8c18f8ed008753b997fb0"
+    },
+    "model.layers.25.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "4fac7abf48e4cde47505d155b17a36e2f8dfbf119144f305f906936f33ba04ce"
+    },
+    "model.layers.25.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "9151d77c1cdb86f838ab1ab4362d026a313c67f6fbf4560c0dc2fca6cc04e9aa"
+    },
+    "model.layers.25.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "2c41e141aa5dbe9864aea6cab14400eab5f079cc61fce122dfce0cb20fa23749"
+    },
+    "model.layers.26.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "a01d20bfe9910d15a82fce5abb5ff982d1fd5f4fd70d92a29628ec1b2b65e87c"
+    },
+    "model.layers.26.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "c0a92351b99da84a28f1feaae0dba8e0a8696016ccac8248626cc1f361dfc3fd"
+    },
+    "model.layers.26.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "8f90417db86b67300e421198132820d71780f64ac47e66229ec9899960700bb9"
+    },
+    "model.layers.26.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "d7619b16a69520d906b5741587abddbd742ced49c7651a0c8769cfa96b4e11b7"
+    },
+    "model.layers.26.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "b8a785842be7fec470b8e7b3c2bd5f7788224461d3dc89b5116d4fe537d0adac"
+    },
+    "model.layers.26.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "f042572c48af84ffefe758aefad293ae937c65bd4f90dcd410f16336251017e0"
+    },
+    "model.layers.26.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "c341e82cfd48b92fee5f17ba069e86df8a4bd08d2db10ad492faa88e415ad642"
+    },
+    "model.layers.27.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "2a2ae8ac9d460fb0e49443b4b43ff40b4df6a804457379390a805db1af291953"
+    },
+    "model.layers.27.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "0cf64de3a91691e12924da755a89bf6debdd513cf86652c1ab8be79fa4a96f14"
+    },
+    "model.layers.27.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "aefafee65eab37933051c39238cdea5c2cb4994aaa55e06845f0ebb559e3f7f0"
+    },
+    "model.layers.27.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "0d73a8f815a15b6c9d88afa73a56fe18920089dda9fb819e776784a7b52670ac"
+    },
+    "model.layers.27.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "531f369755f51f9d201e8e9af50ba0fb564ac22cd05015d1444baed1afa828ca"
+    },
+    "model.layers.27.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "fdb3fd59295ddea97718bdad7b0762c7369c6f86d9720c881aecf01096d3ca6c"
+    },
+    "model.layers.27.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "9f17ea249c0005f15b19052a8609f03e4fc8bfaf5898e298d9966b1307b4519c"
+    },
+    "model.layers.28.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "75790f4669d1100fc1f1fb8c40ba5dda7e58f09105ab1190acb74f8fa9767e1b"
+    },
+    "model.layers.28.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "030cb6acd442a431f07ccf210be11c54d45bdf7d48c316e390c7bc09d9458cb7"
+    },
+    "model.layers.28.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "db9bd8785f62ada74b1795fb6f111b54dfd48614fee213a4ed1360386d8d34e4"
+    },
+    "model.layers.28.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "b810bc8f4058be63ee74b28e4ba05ec3162698bd27ed820c8585cb8d78756571"
+    },
+    "model.layers.28.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "4c53e5626241d89fe4b46b70c65b60dca864e045c82caf2733a4d2886ad1b11c"
+    },
+    "model.layers.28.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "e7125a1f42eba3959e78f5a56a9b0198ebc2652cfb956ac06c2690808cacbbe2"
+    },
+    "model.layers.28.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "2fb0ed1108da65b3522dd556335a82aec075f84d53e5b5f42fe17145667e4b50"
+    },
+    "model.layers.29.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "39cbd5af7f533063bf93cb6e6b5d5380af6a00010c7aec5887177e56ee8ff720"
+    },
+    "model.layers.29.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "380f404997f1817f45c883c4a6c380a96adbfcecf24bc48030be818dc2b07340"
+    },
+    "model.layers.29.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "19b3c8e6af9fba3d514b39fc6348906d008d98e47675c96989d0b6ac1416657b"
+    },
+    "model.layers.29.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "8f603f1470960bde93eb60bd2f6bc8edc46dd645b059e2bdc1406a33a890f209"
+    },
+    "model.layers.29.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "43c20cbb71127c4ae6b8f6517e1f53726f8d95af8aa7b3bc5ec25a632b5639b2"
+    },
+    "model.layers.29.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "a5b878ffd323c142f039d1467e9d1a8991609356d3e685cd19551516128d79e6"
+    },
+    "model.layers.29.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "ba9d4e85f33959af57befe8bbaa6236eb89ef569d87029c265f401202184e245"
+    },
+    "model.layers.30.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "61bf8ca7c5196afe6857491807e81f6937c07f4a7e0f4688db6359e51c026936"
+    },
+    "model.layers.30.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "ab8560af0bf024a0ca5c1efff48bbaf6c27ed0dba52ce67122fed0b3c65a07ad"
+    },
+    "model.layers.30.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "b775772f6b037e605d7e2147ed275fc79c0cc21b2defc572598b66d816430333"
+    },
+    "model.layers.30.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "13f54384104b4504213ed8248f1c4f88382f79d30f6c0fc48829863d447faf9e"
+    },
+    "model.layers.30.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "429cb4df0e7bb20de6ba638d43cd40ca86ac37ee3e34b41ee165de321286d59c"
+    },
+    "model.layers.30.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "21fe8af8c81226261464d77ae7489afefec91fdb36fafe9e7a8573058d883634"
+    },
+    "model.layers.30.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "0d28029e84d3da6a65a2b41cd9c596b4d4c34a0ca607bf879085ad60972b9c9a"
+    },
+    "model.layers.31.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "00801b49f7ee8906dd42925dd10d77b264aedb997d23fcc6a3a3658f4a8257d0"
+    },
+    "model.layers.31.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "4e8536cf5eb13ad8aa160a90c6c144f515d00425ab5c29b356ebb746023c1d53"
+    },
+    "model.layers.31.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "9cd749b7af40da6b1040e862c65da6d0b182732c90cc84768cc77c865d8978a6"
+    },
+    "model.layers.31.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "47c79a0830e49e5c185c4fb121b4bc8a1f4560c79cf4c2c88b6d4193e317cc8a"
+    },
+    "model.layers.31.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "495a69f37af0dd788540373741b1ae2bca35ac4e81932c16855eeff575372ef0"
+    },
+    "model.layers.31.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "f36262fccbdd72819b9342647373618db85daa0ec01dcb163b07b87ef5f21079"
+    },
+    "model.layers.31.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "f7b100573d822ec43178bd06630862f85ef51df7d40f123f1470ccd0d8282983"
+    },
+    "model.layers.32.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "42678b9b6e5118b35cf1c21867e0cfacc39982c2b45fb7a812fe8c45ad857807"
+    },
+    "model.layers.32.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "727b4f2b84a12edb75efd2111bdc21744587cf645b7dadc039ec7472ec84744d"
+    },
+    "model.layers.32.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "386cecddbb738d29ac8837282be36998fac7d5073cb9c5769b2fc68a886d14ad"
+    },
+    "model.layers.32.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "20e9abb5976f8c12eac350f51345bdddb53505644028d2378394ca00dffced36"
+    },
+    "model.layers.32.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "e68708345cb346428673172e60eadf2d9bbac6e3f80d8793eeb0ed7815eac52a"
+    },
+    "model.layers.32.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "d707b6c6de35e528e63e46fc0ee8dd1c548461a13ba9c3a43729ee1e073a4176"
+    },
+    "model.layers.32.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "3ed49dd8d50c381fbc3082efd3bf90362127d9dbe8709141d20382454442d4a9"
+    },
+    "model.layers.33.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "bced18feb842aafde01f1bd61b8ec2b7742c76dd0e58b53799554529bed5cb43"
+    },
+    "model.layers.33.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "07f325fde52fb8beeda03334b6851e16c91217961c790f5cbe509a28d73c5dfc"
+    },
+    "model.layers.33.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "799141502133732faba8c8863663effc7b42177346f3008cf6d78ad9b6f21469"
+    },
+    "model.layers.33.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "3570f999c787c48b38d4b13c3c0558b414bfbc52524fdc718cf1581d4e6861ec"
+    },
+    "model.layers.33.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "de887a6429217c2fa6e46cda35df5cc6beeecb8bf9b7b2b3b835fa44e93efbe1"
+    },
+    "model.layers.33.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "15af6655cee9aaeea4ce3de32bb7d5b767b799cbcc7a315202a596a5c6516e66"
+    },
+    "model.layers.33.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "c616eb42059036bd0dae0cb63cc018ea9d492e9064fea5972a8c8938364e5818"
+    },
+    "model.layers.34.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "0633968c40faf293f7f1d56f5a73823e2ba57e46019c3bf6a7a78c47bdf7668a"
+    },
+    "model.layers.34.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "20cc9d982a0467a58197489e55e555f4b841bdc83f39f5ddef090d4a441b39fe"
+    },
+    "model.layers.34.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "cc43a4685f754af85ae341dc74f1ba8a4357b26ea850bf6d7360656221e3dec0"
+    },
+    "model.layers.34.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "460c1c299e1c1f7a9ec60647392b2ada79f24e0b1a03ccf794e5c4dcf5e8f6cc"
+    },
+    "model.layers.34.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "9e8d34f1a4935197dbddd67322ee4a036b7916ac6bfa40302dd2765b91b725a7"
+    },
+    "model.layers.34.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "92e8ef0963e6f6414dd47be6e3676308e8397ee3c4a5f53c02787361b2a1b78a"
+    },
+    "model.layers.34.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "51578081adf4e9ed35b508af73ba3134ac0c421c32bb39630eb5145957aaa4d5"
+    },
+    "model.layers.35.self_attn.q_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "003e6e18fb6bc0a0488f125b83e3050c941d573ebd0afa0443c62b7ff55fd6ac"
+    },
+    "model.layers.35.self_attn.k_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.00048828125,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "5e75ffaba2c8c4bbd0309d2d1660ffbb0795414c1d18475c4d2538483e7746f5"
+    },
+    "model.layers.35.self_attn.v_proj.weight": {
+      "shape": [
+        1024,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 2097152,
+      "scales_bytes": 262144,
+      "sha256": "5ef519a52ccd7a77b6f957919090b581f76c21a95a6ae1e7a254306afa44c496"
+    },
+    "model.layers.35.self_attn.o_proj.weight": {
+      "shape": [
+        4096,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 8388608,
+      "scales_bytes": 1048576,
+      "sha256": "008d686eed56a928c91612b0be777018092a58e9a956b6a266e8b667d5e20ab0"
+    },
+    "model.layers.35.mlp.gate_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "f9610523f40b4e1b547699415491c74ea19a775f1504f0e8bd5473e2581787ea"
+    },
+    "model.layers.35.mlp.up_proj.weight": {
+      "shape": [
+        12288,
+        4096
+      ],
+      "tensor_scale": 0.0009765625,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "fb71fb78cf5b52fa40a295950ac37a2802e909786231b03b5efce16734d09d12"
+    },
+    "model.layers.35.mlp.down_proj.weight": {
+      "shape": [
+        4096,
+        12288
+      ],
+      "tensor_scale": 0.001953125,
+      "payload_bytes": 25165824,
+      "scales_bytes": 3145728,
+      "sha256": "59c9f9ef98e50741c83e37bb1010151e46bab538567eda3b9ad1f3d10041e7bd"
+    },
+    "lm_head.weight": {
+      "shape": [
+        151936,
+        4096
+      ],
+      "tensor_scale": 0.000244140625,
+      "payload_bytes": 311164928,
+      "scales_bytes": 38895616,
+      "sha256": "a846656845c40ceb2a5400047262dd492f2fa54da81b1ac0ff0415162082f04e"
+    }
+  }
+}
