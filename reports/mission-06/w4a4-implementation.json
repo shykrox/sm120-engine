@@ -1,7 +1,9 @@
 {
   "category": "same_recipe_implementation",
+  "comparison_dtype": "fp32",
   "pass": true,
   "compared_logits": 607744,
+  "alignment_metadata": [],
   "steps": [
     {
       "max_abs": 0.0,

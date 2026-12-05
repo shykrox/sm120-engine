@@ -1,5 +1,6 @@
 """Separate same-recipe implementation checks from quantization quality."""
 import argparse
+from array import array
 import hashlib
 import json
 import math
@@ -30,6 +31,9 @@ def binomial_upper(losses, count, alpha=0.025):
 
 
 def implementation(ref, trial):
+    for field in ("input_ids", "prefill_tokens", "recipe_sha256"):
+        if (field in ref or field in trial) and ref.get(field) != trial.get(field):
+            raise ValueError(f"implementation metadata differs: {field}")
     expected = [ref["prefill_logits"], *ref["decode_logits"]]
     actual = [trial["prefill_logits"], *trial["decode_logits"]]
     if not expected[0] or len(expected) != len(actual):
@@ -40,10 +44,13 @@ def implementation(ref, trial):
             raise ValueError("inconsistent implementation logit shapes")
         if not all(math.isfinite(x) for x in (*a, *b)):
             raise ValueError("nonfinite implementation trace")
-        results.append(metrics(a, b))
-    return {"category": "same_recipe_implementation",
+        # Both runtime traces export FP32 logits, with different JSON precision.
+        results.append(metrics(array("f", a), array("f", b)))
+    return {"category": "same_recipe_implementation", "comparison_dtype": "fp32",
             "pass": all(result["max_abs"] == 0 for result in results),
             "compared_logits": sum(len(a) for a in expected),
+            "alignment_metadata": [field for field in ("input_ids", "prefill_tokens", "recipe_sha256")
+                                   if field in ref and field in trial],
             "steps": results}
 
 
