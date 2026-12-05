@@ -40,3 +40,7 @@ Le [point de reprise](reports/mission-02/resume.md) ordonne les expériences enc
 ## Mission 04 — optimisation du moteur autonome
 
 La décision [ADR 0002](engine/documentation/adr/0002-autonomie.md) fixe le nouveau périmètre. Établir le coût de référence, puis qualifier résidence GPU, pack et transports par des essais séparés. Utiliser l’oracle M03 pour la fidélité BF16 et une ablation des erreurs intrinsèques avant de retenir un profil quantifié. La prochaine étape est consignée dans [la reprise M04](reports/mission-04/resume.md).
+
+## Mission 05 — co-optimisation et TP2
+
+Exécuter les comparaisons de placement et de capture à fidélité vérifiée. Étendre l'analyse de sensibilité et choisir les représentations selon les sorties en aval, avec calibration séparée de la validation et du test. Consigner, pour chaque profil, coût de chargement, prefill, decode, mémoire, précision et identité des composants. Les [résultats M05](reports/mission-05/campaign.md) et la [reprise](reports/mission-05/resume.md) fixent les dépendances avant l'import complet NVFP4, l'attention native et la spéculation sur modèle.

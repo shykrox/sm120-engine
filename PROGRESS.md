@@ -41,3 +41,7 @@ Branche `research/mission-03-engine` issue de `ba56d9a`. Le moteur C++ indépend
 ## Mission 04
 
 Branche research/mission-04-optimization. L’[ADR 0002](engine/documentation/adr/0002-autonomie.md) fixe le périmètre autonome. La référence M03 a été profilée en isolation. Le pipeline BF16 résident, le P2P de frontière et la fusion optionnelle sont validés sur le vrai Qwen3-8B. Le prépack NVFP4 v1 charge directement 253 matrices et reproduit le W4A4 à la volée. Le diagnostic isole la quantification et l’arrondi de sortie du chemin testé. W4A4 et KV NVFP4 restent expérimentaux. [Campagne](reports/mission-04/campaign.md) · [Reprise](reports/mission-04/resume.md).
+
+## Mission 05
+
+Branche research/mission-05-cooptimization issue de abe7ac5. TP2 BF16 avec P2P et NCCL exécuté sur Qwen3-8B. Le pipeline BF16 supporte un decode sous CUDA Graphs. La cartographie locale couvre les 253 projections sur deux suites, et les tranches calibrées Q/K/V améliorent l'erreur locale. W4A4 et les trois variantes de stockage KV NVFP4 restent hors sélection. Le contrat spéculatif CPU est testé sur cible synthétique et les drafts sont épinglés. [Campagne](reports/mission-05/campaign.md) · [Reprise](reports/mission-05/resume.md).

@@ -33,3 +33,7 @@ Lire [le rapport de campagne M03](reports/mission-03/campaign.md), puis [les com
 ## Périmètre actif
 
 Le moteur, son gestionnaire de modèles, sa CLI et sa future API locale sont autonomes. Voir [ADR 0002](engine/documentation/adr/0002-autonomie.md). Reprendre la Mission 04 via [le point de reprise](reports/mission-04/resume.md).
+
+## Reprise après Mission 05
+
+Lire [la reprise M05](reports/mission-05/resume.md) et les tâches M05 du registre. Le TP2 et le pipeline ont des chemins explicites; reconstruire le KV en rejouant le préfixe lors d'un changement de placement. Toute qualification quantifiée doit séparer calibration, validation et test. Les références et seuils existants restent attachés à leur corpus et à leur binaire. Les traces brutes M05 sont conservées sous engine/build/m05.

@@ -57,3 +57,13 @@ M04-KV	attention_kv_specialist	Review	reports/mission-04/corpus-nvfp4.json	Stock
 M04-TUNE	automation_specialist	Validated	reports/mission-04/gpu-tune-resident-final.json	Choix entre chemins GPU sur fixture fixe puis lancement; élargir formes et charge
 M04-TP2	multi_gpu_specialist	Pending	reports/mission-04/resume.md	Construire le TP2 natif et comparer au pipeline P2P déjà validé
 M04-VALIDATION	independent_validator	Validated	reports/mission-04/independent.md	Recalcul du prépack et reproduction GPU de la fusion
+M05-QUALITY	benchmark_designer	Validated	reports/mission-05/quality-protocol.md	Étendre au protocole de non-infériorité et aux jeux de tâches sous pins
+M05-TP2	multi_gpu_specialist	Validated	reports/mission-05/collectives.md	Tester prolongé, batch, contextes et transport NCCL effectif
+M05-GRAPHS	cuda_kernel_specialist	Validated	reports/mission-05/graphs.md	Capturer TP2 puis comparer à budget KV et latence identiques
+M05-NVFP4	nvfp4_specialist	Review	reports/mission-05/quant-external.md	Importer les échelles et normes dans un contrat mixte sans requantifier
+M05-CALIB	model_compiler_specialist	Review	reports/mission-05/transforms.md	Étendre la sélection d'échelle aux matrices complètes et tester les logits
+M05-SENS	nvfp4_specialist	Review	reports/mission-05/sensitivity.md	Étendre les ablations isolées et trajectoires aux vrais prompts et contextes
+M05-KV	attention_kv_specialist	Review	reports/mission-05/kv.md	Tester K FP8 et le QK natif paginé, séparer la précision PV
+M05-SPEC	speculative_decoding_specialist	Review	reports/mission-05/speculative.md	Intégrer rollback de KV résident et qualifier DFlash2 sur Qwen3
+M05-TUNE	automation_specialist	Validated	reports/mission-05/tuning.json	Indexer par charge, format, précision et mesures de qualité
+M05-REPORT	coordination	Completed	reports/mission-05/resume.md	Poursuivre les jalons ouverts selon le point de reprise
