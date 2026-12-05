@@ -112,7 +112,7 @@ float tensor_scale(const Vector& values) {
 }
 
 __global__ void pack(std::uint8_t* payload, std::uint8_t* scales, const float* source,
-                     std::size_t rows, std::size_t width, float tensor_scale) {
+                     std::size_t rows, std::size_t width, float tensor_scale, bool round_bf16) {
     const std::size_t index = std::size_t(blockIdx.x) * blockDim.x + threadIdx.x;
     const std::size_t groups_per_row = width / group_width;
     if (index >= rows * groups_per_row) return;
@@ -124,7 +124,9 @@ __global__ void pack(std::uint8_t* payload, std::uint8_t* scales, const float* s
     float maximum = 0.0f;
 #pragma unroll
     for (std::size_t i = 0; i < group_width; ++i) {
-        values[i] = source[base + i] / tensor_scale;
+        float value = source[base + i];
+        if (round_bf16) value = __bfloat162float(__float2bfloat16_rn(value));
+        values[i] = value / tensor_scale;
         maximum = fmaxf(maximum, fabsf(values[i]));
     }
     const __nv_fp8_e4m3 scale(maximum / 6.0f);
@@ -140,11 +142,11 @@ __global__ void pack(std::uint8_t* payload, std::uint8_t* scales, const float* s
 }
 
 void pack_rows(void* payload, void* scales, const void* source,
-               std::size_t rows, std::size_t width, float scale) {
+               std::size_t rows, std::size_t width, float scale, bool round_bf16 = false) {
     constexpr unsigned threads = 128;
     const auto blocks = static_cast<unsigned>((rows * (width / group_width) + threads - 1) / threads);
     pack<<<blocks, threads>>>(static_cast<std::uint8_t*>(payload), static_cast<std::uint8_t*>(scales),
-                             static_cast<const float*>(source), rows, width, scale);
+                             static_cast<const float*>(source), rows, width, scale, round_bf16);
     CUDA(cudaGetLastError());
 }
 
@@ -228,7 +230,7 @@ struct Weight {
 
     const float* original;
     std::size_t rows, elements;
-    float scale = 1.0f;
+    float scale = 1.0f, activation_scale = 0.0f;
     Buffer payload, scales;
     Plan plan;
 };
@@ -241,6 +243,7 @@ class Nvfp4Session {
     std::unordered_map<const Vector*, std::unique_ptr<Weight>> weights;
     std::unordered_map<std::string, std::unique_ptr<Weight>> packed_weights;
     std::filesystem::path packed_directory;
+    bool modelopt = false;
     std::size_t weight_bytes = 0;
 
     static void upload(std::istream& source, void* target, std::size_t bytes) {
@@ -268,11 +271,18 @@ class Nvfp4Session {
         const auto bytes = payload_bytes + scales_bytes;
         if (bytes > budget - weight_bytes)
             throw std::runtime_error("Packed projection exceeds weight budget");
-        if (std::filesystem::file_size(path) != 28 + bytes)
+        const auto header_bytes = modelopt ? packed_v1::modelopt_header_bytes : packed_v1::header_bytes;
+        if (std::filesystem::file_size(path) != header_bytes + bytes)
             throw std::runtime_error("Invalid packed tensor length: " + name);
         std::ifstream source(path, std::ios::binary);
         auto weight = std::make_unique<Weight>(rows, rows * width);
-        weight->scale = packed_v1::read_header(source, rows, width);
+        if (modelopt) {
+            const auto scales = packed_v1::read_modelopt_header(source, rows, width);
+            weight->scale = scales.weight;
+            weight->activation_scale = scales.activation;
+        } else {
+            weight->scale = packed_v1::read_header(source, rows, width);
+        }
         require_space(bytes);
         weight->payload = allocate(payload_bytes);
         weight->scales = allocate(scales_bytes);
@@ -335,10 +345,11 @@ public:
         blas.initialize();
     }
 
-    void use_packed(const std::filesystem::path& directory) {
+    void use_packed(const std::filesystem::path& directory, bool calibrated) {
         if (weight_bytes || !packed_directory.empty() || !std::filesystem::is_directory(directory))
             throw std::runtime_error("Invalid packed directory selection");
         packed_directory = std::filesystem::canonical(directory);
+        modelopt = calibrated;
     }
 
     Vector run(const Vector& x, const Vector* w, const std::string* name, std::size_t rows) {
@@ -346,20 +357,24 @@ public:
         const auto input_bytes = width * sizeof(float);
         const auto output_bytes = rows * sizeof(__nv_bfloat16);
         const auto scales_bytes = scale_bytes(1, width);
-        const auto activation_scale = tensor_scale(x);
         activation.reserve(input_bytes);
         a_payload.reserve(width / 2);
         a_scales.reserve(scales_bytes);
         output.reserve(output_bytes);
         if (name && packed_directory.empty()) throw std::runtime_error("No packed directory selected");
         auto& weight = name ? get_packed(*name, rows, width) : get_weight(*w, rows, width);
+        const bool calibrated = weight.activation_scale > 0.0f;
+        if (calibrated && !std::all_of(x.begin(), x.end(), [](float value) { return std::isfinite(value); }))
+            throw std::invalid_argument("NVFP4 projection requires finite operands");
+        const float activation_scale = calibrated ? weight.activation_scale : tensor_scale(x);
         const float alpha = activation_scale * weight.scale;
         if (!(alpha > 0.0f) || !std::isfinite(alpha))
             throw std::invalid_argument("NVFP4 combined tensor scale is outside the FP32 range");
 
         CUDA(cudaMemcpy(activation.data.get(), x.data(), input_bytes, cudaMemcpyHostToDevice));
         CUDA(cudaMemset(a_scales.data.get(), 0, scales_bytes));
-        pack_rows(a_payload.data.get(), a_scales.data.get(), activation.data.get(), 1, width, activation_scale);
+        pack_rows(a_payload.data.get(), a_scales.data.get(), activation.data.get(),
+                  1, width, activation_scale, calibrated);
         weight.plan.set_activation_scales(a_scales.data.get());
         const float beta = 0.0f;
         const auto& p = weight.plan;
@@ -407,10 +422,10 @@ Vector nvfp4_linear(const Vector& x, const Vector& w, std::size_t rows) {
 }
 
 
-void nvfp4_use_packed(const std::filesystem::path& directory) {
+void nvfp4_use_packed(const std::filesystem::path& directory, bool modelopt) {
     const std::lock_guard lock(session_lock);
     if (!session) throw std::logic_error("NVFP4 projection session is inactive");
-    session->use_packed(directory);
+    session->use_packed(directory, modelopt);
 }
 
 Vector nvfp4_packed_linear(const Vector& x, const std::string& name, std::size_t rows) {
