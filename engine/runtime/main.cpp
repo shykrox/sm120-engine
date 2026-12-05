@@ -40,15 +40,17 @@ template<class T> void array(std::ostream& out, const std::vector<T>& values) {
 
 int main(int argc, char** argv) try {
     if (argc < 2) throw std::runtime_error(
-        "Usage: sm120-run MODEL --ids ID[,ID...] [--generate N] [--seed N] [--temperature T] [--logits] [--json] [--nvfp4 --packed DIR [--modelopt]]");
+        "Usage: sm120-run MODEL --ids ID[,ID...] [--generate N] [--seed N] [--temperature T] [--logits] [--json] [--nvfp4 --packed DIR [--modelopt [--cuda-head]]]");
     std::vector<size_t> ids, generated;
     std::filesystem::path packed_directory;
     size_t count = 1, seed = 0;
     double temperature = 0;
     bool logits = false, cuda = false, fp4 = false, fp32_head = false, timings = false, modelopt = false;
+    bool cuda_head = false;
     for (int i = 2; i < argc; ++i) {
         std::string_view flag(argv[i]);
         if (flag == "--json") continue;
+        if (flag == "--cuda-head") { cuda_head = true; continue; }
         if (flag == "--fp32-head") { fp32_head = true; continue; }
         if (flag == "--modelopt") { modelopt = true; continue; }
         if (flag == "--nvfp4") { fp4 = true; continue; }
@@ -72,6 +74,8 @@ int main(int argc, char** argv) try {
     using Clock = std::chrono::steady_clock;
     auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b-a).count(); };
     const auto start = Clock::now();
+    if (cuda_head && (!modelopt || fp32_head))
+        throw std::runtime_error("--cuda-head requires --modelopt and conflicts with --fp32-head");
     if (modelopt && (!fp4 || packed_directory.empty() ||
                      !std::filesystem::equivalent(argv[1], packed_directory)))
         throw std::runtime_error("--modelopt requires --nvfp4 and --packed with the same model directory");
@@ -81,17 +85,27 @@ int main(int argc, char** argv) try {
     if (!packed_directory.empty() && !fp4) throw std::runtime_error("--packed requires --nvfp4");
     sm120::Projection projection = sm120::linear;
     sm120::PackedProjection packed = nullptr;
+    sm120::Projection head = (fp32_head || modelopt) ? sm120::linear : nullptr;
 #ifdef SM120_ENABLE_CUDA
     if (cuda && fp4) throw std::runtime_error("Choose one GPU backend");
-    if (cuda) { sm120::cuda_select(true); projection = sm120::cuda_linear; }
-    if (fp4) { sm120::nvfp4_select(true); projection = sm120::nvfp4_linear; }
     struct CudaScope {
-        bool cuda, fp4;
+        bool cuda = false, fp4 = false;
         ~CudaScope() {
             if (cuda) sm120::cuda_select(false);
             if (fp4) sm120::nvfp4_select(false);
         }
-    } cuda_scope{cuda, fp4};
+    } cuda_scope;
+    if (cuda || cuda_head) {
+        sm120::cuda_select(true, cuda_head ? 1 : 2);
+        cuda_scope.cuda = true;
+        if (cuda_head) head = sm120::cuda_linear;
+        else projection = sm120::cuda_linear;
+    }
+    if (fp4) {
+        sm120::nvfp4_select(true);
+        cuda_scope.fp4 = true;
+        projection = sm120::nvfp4_linear;
+    }
     if (!packed_directory.empty()) {
         sm120::nvfp4_use_packed(packed_directory, modelopt);
         packed = sm120::nvfp4_packed_linear;
@@ -100,8 +114,7 @@ int main(int argc, char** argv) try {
     if (cuda || fp4) throw std::runtime_error("CUDA backend unavailable in this binary");
 #endif
     if (fp32_head && !fp4) throw std::runtime_error("--fp32-head requires --nvfp4");
-    sm120::Qwen runtime(model, ids.size()+count, projection,
-                        (fp32_head || modelopt) ? sm120::linear : nullptr, packed);
+    sm120::Qwen runtime(model, ids.size()+count, projection, head, packed);
     const auto loaded = Clock::now();
     sm120::Vector scores;
     for (size_t i = 0; i < ids.size(); ++i)
@@ -132,7 +145,9 @@ int main(int argc, char** argv) try {
     }
     std::cout << std::setprecision(std::numeric_limits<float>::max_digits10) << "{\"generated_ids\":";
     array(std::cout, generated);
-    if (modelopt) std::cout << ",\"weights\":\"sm120-p42\",\"kv\":\"fp32\",\"head\":\"bf16-fp32-reference\"";
+    if (modelopt)
+        std::cout << ",\"weights\":\"sm120-p42\",\"kv\":\"fp32\",\"head\":\""
+                  << (cuda_head ? "bf16-fp32-cuda" : "bf16-fp32-reference") << '"';
     if (logits) {
         std::cout << ",\"prefill_logits\":";
         array(std::cout, trace.front());
