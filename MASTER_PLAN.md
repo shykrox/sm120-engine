@@ -44,3 +44,7 @@ La décision [ADR 0002](engine/documentation/adr/0002-autonomie.md) fixe le nouv
 ## Mission 05 — co-optimisation et TP2
 
 Exécuter les comparaisons de placement et de capture à fidélité vérifiée. Étendre l'analyse de sensibilité et choisir les représentations selon les sorties en aval, avec calibration séparée de la validation et du test. Consigner, pour chaque profil, coût de chargement, prefill, decode, mémoire, précision et identité des composants. Les [résultats M05](reports/mission-05/campaign.md) et la [reprise](reports/mission-05/resume.md) fixent les dépendances avant l'import complet NVFP4, l'attention native et la spéculation sur modèle.
+
+## Mission 06 — qualification NVFP4 et vérification spéculative
+
+Prioriser la qualification du calcul p42 par comparaison indépendante à poids, échelles et entrées identiques. Préserver le TP2 BF16 comme repli qualifié. Séparer le draft externe vérifié, le bloc de propositions capturé et le vérificateur natif. Étendre ensuite l'intégration DFlash2 et le prefill multi-token. La [campagne M06](reports/mission-06/campaign.md) précise les jalons atteints et les travaux ouverts.

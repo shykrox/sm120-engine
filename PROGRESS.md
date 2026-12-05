@@ -45,3 +45,7 @@ Branche research/mission-04-optimization. L’[ADR 0002](engine/documentation/ad
 ## Mission 05
 
 Branche research/mission-05-cooptimization issue de abe7ac5. TP2 BF16 avec P2P et NCCL exécuté sur Qwen3-8B. Le pipeline BF16 supporte un decode sous CUDA Graphs. La cartographie locale couvre les 253 projections sur deux suites, et les tranches calibrées Q/K/V améliorent l'erreur locale. W4A4 et les trois variantes de stockage KV NVFP4 restent hors sélection. Le contrat spéculatif CPU est testé sur cible synthétique et les drafts sont épinglés. [Campagne](reports/mission-05/campaign.md) · [Reprise](reports/mission-05/resume.md).
+
+## Mission 06
+
+Branche research/mission-06-native-fp4-speculation issue de 53ac69a. L'import p42 ModelOpt est sans perte de codes ou échelles et s'exécute sur SM120. Sa comparaison au modèle complet indépendant reste divergente. Four-over-Six poids et activations est exécutable avec résultats de qualité négatifs sur le pilote ARC. DFlash2 est exécuté par SGLang avec le draft réel; le TP2 natif vérifie des blocs réels, dont un bloc capturé, et restaure le curseur au préfixe accepté. SGLang fournit la comparaison BF16 appariée de 32 à 4 096 IDs. [Campagne](reports/mission-06/campaign.md) · [Reprise](reports/mission-06/resume.md).

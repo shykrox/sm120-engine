@@ -37,3 +37,7 @@ Le moteur, son gestionnaire de modèles, sa CLI et sa future API locale sont aut
 ## Reprise après Mission 05
 
 Lire [la reprise M05](reports/mission-05/resume.md) et les tâches M05 du registre. Le TP2 et le pipeline ont des chemins explicites; reconstruire le KV en rejouant le préfixe lors d'un changement de placement. Toute qualification quantifiée doit séparer calibration, validation et test. Les références et seuils existants restent attachés à leur corpus et à leur binaire. Les traces brutes M05 sont conservées sous engine/build/m05.
+
+## Reprise après Mission 06
+
+Utiliser [la reprise M06](reports/mission-06/resume.md). Conserver séparément les résultats A1 à recette quantifiée identique, la qualité A2 par rapport à BF16 et les mesures A3. Une comparaison BF16 proche ou lointaine ne valide pas à elle seule une implémentation NVFP4. Les checkpoints p42, Four-over-Six et DFlash2 sont présents localement. Vérifier leurs empreintes au lieu de les télécharger de nouveau. Les manifestes de worktrees retirés conservent le chemin de l'exécution initiale et les artefacts ont été déplacés sous engine/checkpoints.

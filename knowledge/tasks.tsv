@@ -67,3 +67,11 @@ M05-KV	attention_kv_specialist	Review	reports/mission-05/kv.md	Tester K FP8 et l
 M05-SPEC	speculative_decoding_specialist	Review	reports/mission-05/speculative.md	Intégrer rollback de KV résident et qualifier DFlash2 sur Qwen3
 M05-TUNE	automation_specialist	Validated	reports/mission-05/tuning.json	Indexer par charge, format, précision et mesures de qualité
 M05-REPORT	coordination	Completed	reports/mission-05/resume.md	Poursuivre les jalons ouverts selon le point de reprise
+M06-GATES	benchmark_designer	Validated	reports/mission-06/gates.md	Étendre la non-infériorité à des jeux de test indépendants et teacher forcing
+M06-P42	model_compiler_specialist	Validated	reports/mission-06/nvidia-modelopt-roundtrip.json	Garder provenance et empreintes des tenseurs importés sans requantifier
+M06-P42-A1	nvfp4_specialist	Review	reports/mission-06/modelopt.md	Localiser la première divergence de projection sur le contexte forcé
+M06-FOS	nvfp4_specialist	Validated	reports/mission-06/fouroversix.md	Évaluer la sélection par tenseur sans promouvoir les variantes ARC perdantes
+M06-BLOCK	cuda_kernel_specialist	Validated	reports/mission-06/native-block.md	Étendre à plusieurs cycles et remplacer les GEMV parallèles par GEMM adaptée
+M06-DRAFT	speculative_decoding_specialist	Review	reports/mission-06/dflash2-external.md	Porter les cinq captures et le backbone dans le runtime autonome
+M06-EXT	benchmark_designer	Validated	reports/mission-06/benchmark.md	Étendre la comparaison en contexte long et en génération représentative
+M06-RESUME	coordination	Completed	reports/mission-06/resume.md	Reprendre les jalons ouverts en conservant les preuves et les poids

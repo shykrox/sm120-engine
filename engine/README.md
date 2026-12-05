@@ -61,3 +61,9 @@ python3 -B engine/autotune/tune_gpu.py --output engine/build/profil-nouveau
 ```
 
 [GPU résident](resident/README.md) · [Format et prépacking](documentation/packed-m04.md) · [Rapport M04](../reports/mission-04/campaign.md).
+
+## Mission 06
+
+Le [format p42](documentation/packed-m06-modelopt.md) importe le checkpoint NVIDIA NVFP4 sans requantifier les codes. L'option `--modelopt Qwen3-8B-modelopt-p42 --cuda-head` sélectionne le checkpoint compilé avec head BF16 sur GPU. Le CLI NVFP4 dynamique accepte `--fouroversix` pour les activations. Ces configurations sont expérimentales et hors sélection automatique. La [procédure de reprise M06](../reports/mission-06/resume.md) relie les artefacts vérifiés, les comparaisons et les gardes.
+
+Le TP2 BF16 accepte `--verify-ids ID[,ID...]` pour vérifier un bloc de propositions fourni explicitement. `--verify-sequential` compare le bloc à la cible séquentielle. Le draft DFlash2 réel a été exercé comme référence externe et ses premières propositions ont été rejouées par ce mode. [Vérification native](../reports/mission-06/native-block.md).
