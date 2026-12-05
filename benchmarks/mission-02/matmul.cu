@@ -1,6 +1,7 @@
 #include <cublasLt.h>
 #include <cuda_bf16.h>
 #include <cuda_fp16.h>
+#include <cuda_fp4.h>
 #include <cuda_fp8.h>
 #include <cuda_runtime.h>
 #include <algorithm>
@@ -68,6 +69,8 @@ struct Timer {
     }
 };
 
+enum class Activations { unit, matched_bf16, matched_quantized };
+
 struct Mode {
     const char* name;
     cudaDataType_t dtype;
@@ -76,6 +79,7 @@ struct Mode {
     unsigned char scale_byte;
     int scale_block;
     bool expand_weights;
+    Activations input = Activations::unit;
 };
 const std::array modes{
     Mode{"bf16", CUDA_R_16BF, 16, CUBLASLT_MATMUL_MATRIX_SCALE_SCALAR_32F, 0, 0, false},
@@ -87,10 +91,57 @@ const std::array modes{
     Mode{"w4a16-materialized", CUDA_R_16BF, 16, CUBLASLT_MATMUL_MATRIX_SCALE_SCALAR_32F, 0, 0, true},
 };
 
+const std::array dynamic_modes{
+    Mode{"bf16-matched", CUDA_R_16BF, 16, CUBLASLT_MATMUL_MATRIX_SCALE_SCALAR_32F,
+         0, 0, false, Activations::matched_bf16},
+    Mode{"nvfp4-dynamic", CUDA_R_4F_E2M1, 4, CUBLASLT_MATMUL_MATRIX_SCALE_VEC16_UE4M3,
+         0x38, 16, false, Activations::matched_quantized},
+};
+
 __host__ __device__ int sign_value(unsigned outer, unsigned k, bool weight) {
     // Asymmetric periodic inputs, exactly representable in every tested format.
     unsigned rotation = (outer + seed + (weight ? 3U : 0U)) & 7U;
     return ((k + rotation) & 7U) < (weight ? 3U : 5U) ? 1 : -1;
+}
+
+__host__ __device__ float activation_value(unsigned row, unsigned k) {
+    constexpr float block_scales[] = {0.25f, 0.375f, 0.5f, 0.625f, 0.75f, 0.875f, 1.0f, 1.5f};
+    constexpr float magnitudes[] = {6.0f, 1.5f, 4.0f, 0.5f};
+    return sign_value(row, k, false) * magnitudes[k % 4] * block_scales[(row * 3 + k / 16) % 8];
+}
+
+__global__ void init_matched(__nv_bfloat16* result, size_t count, int k) {
+    for (size_t i = blockIdx.x * blockDim.x + threadIdx.x; i < count; i += gridDim.x * blockDim.x)
+        result[i] = __float2bfloat16(activation_value(i / k, i % k));
+}
+
+__global__ void pack_activations(uint8_t* result, uint8_t* scales, const __nv_bfloat16* source, int m, int k) {
+    const int groups_per_row = k / 16;
+    for (size_t i = blockIdx.x * blockDim.x + threadIdx.x; i < size_t(m) * groups_per_row;
+         i += gridDim.x * blockDim.x) {
+        const int row = i / groups_per_row;
+        const int group = i % groups_per_row;
+        const size_t base = i * 16;
+        float values[16];
+        float maximum = 0;
+#pragma unroll
+        for (int j = 0; j < 16; ++j) {
+            values[j] = __bfloat162float(source[base + j]);
+            maximum = fmaxf(maximum, fabsf(values[j]));
+        }
+        const __nv_fp8_e4m3 scale(maximum / 6.0f);
+        const float rounded_scale = float(scale);
+        const float inverse_scale = rounded_scale > 0 ? 1.0f / rounded_scale : 0.0f;
+        // cuBLASLt groups four K scaling factors across each group of 128 rows.
+        const size_t tile_offset = (size_t(row / 128) * (groups_per_row / 4) + group / 4) * 512;
+        const int within_tile = (row % 32) * 16 + (row % 128 / 32) * 4 + group % 4;
+        scales[tile_offset + within_tile] = scale.__x;
+#pragma unroll
+        for (int j = 0; j < 16; j += 2) {
+            result[(base + j) / 2] = __nv_fp4x2_e2m1(make_float2(values[j] * inverse_scale,
+                                                               values[j + 1] * inverse_scale)).__x;
+        }
+    }
 }
 
 template <class T> __device__ T convert(int value);
@@ -133,6 +184,21 @@ template <class T> __global__ void verify(const T* output, int m, int n, int k, 
     if (mismatch) atomicAdd(errors, mismatch);
 }
 
+__global__ void verify_matched(const __nv_bfloat16* output, int m, int n, int k, unsigned* errors) {
+    const size_t count = size_t(m) * n;
+    unsigned mismatch = 0;
+    for (size_t i = blockIdx.x * blockDim.x + threadIdx.x; i < count; i += gridDim.x * blockDim.x) {
+        const unsigned row = i % m;
+        const unsigned col = i / m;
+        float dot = 0;
+        // Both tensors repeat every 128 columns along K; the oracle never reads packed data.
+        for (int j = 0; j < 128; ++j) dot += activation_value(row, j) * sign_value(col, j, true);
+        const auto expected = __float2bfloat16(dot * (k / 128));
+        mismatch += (float)output[i] != (float)expected;
+    }
+    if (mismatch) atomicAdd(errors, mismatch);
+}
+
 static double ms_since(Clock::time_point start) {
     return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
 }
@@ -163,14 +229,22 @@ void initialize_scale(const Buffer& buffer, size_t bytes, const Mode& mode) {
 
 int matmul(const Mode& mode, int m, int n, int k, int blocks, int gpu, int repeats) {
     const auto setup = Clock::now();
+    const bool pack_input = mode.input == Activations::matched_quantized;
     Buffer a(size_t(m) * k * mode.bits / 8), b(size_t(n) * k * mode.bits / 8), c(size_t(m) * n * 2);
     Buffer packed(mode.expand_weights ? size_t(n) * k / 2 : 0);
+    Buffer original_input(pack_input ? size_t(m) * k * sizeof(__nv_bfloat16) : 0);
     const size_t a_bytes = scale_bytes(mode, m, k), b_bytes = scale_bytes(mode, n, k);
     Buffer a_scale(a_bytes), b_scale(b_bytes), workspace(workspace_bytes), errors(sizeof(unsigned));
-    initialize(a.ptr, size_t(m) * k, mode, k, false, blocks);
+    if (mode.input == Activations::unit) initialize(a.ptr, size_t(m) * k, mode, k, false, blocks);
+    else {
+        auto input = static_cast<__nv_bfloat16*>(pack_input ? original_input.ptr : a.ptr);
+        init_matched<<<blocks, threads>>>(input, size_t(m) * k, k);
+        CUDA(cudaGetLastError());
+    }
     if (mode.expand_weights) init_fp4<<<blocks, threads>>>((uint8_t*)packed.ptr, size_t(n) * k / 2, k, true);
     else initialize(b.ptr, size_t(n) * k, mode, k, true, blocks);
-    initialize_scale(a_scale, a_bytes, mode);
+    if (pack_input) CUDA(cudaMemset(a_scale.ptr, 0, a_bytes));
+    else initialize_scale(a_scale, a_bytes, mode);
     initialize_scale(b_scale, b_bytes, mode);
     CUDA(cudaMemset(c.ptr, 0, size_t(m) * n * 2));
     CUDA(cudaDeviceSynchronize());
@@ -208,7 +282,7 @@ int matmul(const Mode& mode, int m, int n, int k, int blocks, int gpu, int repea
     int algorithm = -1;
     cublasLtMatmulAlgoConfigGetAttribute(&choice.algo, CUBLASLT_ALGO_CONFIG_ID, &algorithm, sizeof(algorithm), nullptr);
     const float alpha = 1, beta = 0;
-    Timer timer;
+    Timer timer, quantization;
     auto launch = [&] {
         return cublasLtMatmul(blas.handle, blas.operation, &alpha, a.ptr, blas.a, b.ptr, blas.b,
                               &beta, c.ptr, blas.c, c.ptr, blas.c, &choice.algo,
@@ -218,7 +292,14 @@ int matmul(const Mode& mode, int m, int n, int k, int blocks, int gpu, int repea
     for (int sample = -2; sample < repeats; ++sample) {
         const auto host = Clock::now();
         float conversion_ms = 0;
-        if (mode.expand_weights) {
+        if (pack_input) {
+            const int pack_blocks = std::min(blocks, (m * (k / 16) + threads - 1) / threads);
+            quantization.begin();
+            pack_activations<<<pack_blocks, threads>>>(static_cast<uint8_t*>(a.ptr), static_cast<uint8_t*>(a_scale.ptr),
+                                                       static_cast<const __nv_bfloat16*>(original_input.ptr), m, k);
+            CUDA(cudaGetLastError());
+            CUDA(cudaEventRecord(quantization.stop));
+        } else if (mode.expand_weights) {
             timer.begin();
             expand_fp4<<<blocks, threads>>>((__nv_bfloat16*)b.ptr, (const uint8_t*)packed.ptr, size_t(n) * k);
             CUDA(cudaGetLastError());
@@ -233,9 +314,12 @@ int matmul(const Mode& mode, int m, int n, int k, int blocks, int gpu, int repea
         }
         const float kernel_ms = timer.finish();
         const double host_ms = ms_since(host);
+        if (pack_input) CUDA(cudaEventElapsedTime(&conversion_ms, quantization.start, quantization.stop));
         CUDA(cudaMemset(errors.ptr, 0, sizeof(unsigned)));
         if (output_fp16) verify<<<blocks, threads>>>((const __half*)c.ptr, m, n, k, (unsigned*)errors.ptr);
-        else verify<<<blocks, threads>>>((const __nv_bfloat16*)c.ptr, m, n, k, (unsigned*)errors.ptr);
+        else if (mode.input == Activations::unit)
+            verify<<<blocks, threads>>>((const __nv_bfloat16*)c.ptr, m, n, k, (unsigned*)errors.ptr);
+        else verify_matched<<<blocks, threads>>>((const __nv_bfloat16*)c.ptr, m, n, k, (unsigned*)errors.ptr);
         unsigned mismatch;
         CUDA(cudaMemcpy(&mismatch, errors.ptr, sizeof(mismatch), cudaMemcpyDeviceToHost));
         failed |= mismatch != 0;
@@ -248,7 +332,8 @@ int matmul(const Mode& mode, int m, int n, int k, int blocks, int gpu, int repea
 }
 
 int main(int argc, char **argv) {
-    if (argc != 3 || (std::string_view(argv[1]) != "smoke" && std::string_view(argv[1]) != "matrix") ||
+    if (argc != 3 || (std::string_view(argv[1]) != "smoke" && std::string_view(argv[1]) != "matrix" &&
+                      std::string_view(argv[1]) != "dynamic") ||
             (std::string_view(argv[2]) != "0" && std::string_view(argv[2]) != "1")) return 2;
     setvbuf(stdout, nullptr, _IOLBF, 0);
     try {
@@ -260,14 +345,20 @@ int main(int argc, char **argv) {
         std::fprintf(stderr, "cublasLt=%zu, cuda_build=%d, warmup=2, seed=%u\n", cublasLtGetVersion(), CUDART_VERSION, seed);
         std::puts("mode,gpu,m,n,k,sample,kernel_ms,conversion_ms,host_ms,mismatch,setup_ms,heuristic_ms,algorithm,workspace,status,detail,seed");
         const bool smoke = std::string_view(argv[1]) == "smoke";
+        const bool dynamic = std::string_view(argv[1]) == "dynamic";
         const std::vector<std::array<int,3>> shapes = smoke ?
             std::vector<std::array<int,3>>{{1,4096,4096},{128,4096,4096}} :
             std::vector<std::array<int,3>>{{1,4096,4096},{4,4096,4096},{16,4096,4096},{128,6144,4096},
                                            {512,24576,4096},{2048,4096,12288},{1,151936,4096},
                                            {8,4096,12288},{128,4096,4096}};
         int failed = 0;
-        for (const auto& shape : shapes) for (const auto& mode : modes) {
-            failed |= matmul(mode, shape[0], shape[1], shape[2], blocks, gpu, smoke ? 3 : 7);
+        for (const auto& shape : shapes) {
+            const auto m = shape[0], n = shape[1], k = shape[2];
+            if (dynamic) {
+                for (const auto& mode : dynamic_modes) failed |= matmul(mode, m, n, k, blocks, gpu, 7);
+            } else {
+                for (const auto& mode : modes) failed |= matmul(mode, m, n, k, blocks, gpu, smoke ? 3 : 7);
+            }
         }
         CUDA(cudaDeviceReset());
         return failed ? 3 : 0;
