@@ -7,10 +7,12 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <optional>
 #include <stdexcept>
 #include <string_view>
 #include <vector>
@@ -227,7 +229,57 @@ void initialize_scale(const Buffer& buffer, size_t bytes, const Mode& mode) {
     }
 }
 
-int matmul(const Mode& mode, int m, int n, int k, int blocks, int gpu, int repeats) {
+std::vector<__nv_bfloat16> matched_host_reference(const Buffer& a, const Buffer& b, int m, int k) {
+    // The test weights repeat every eight output columns. Accumulate their stored BF16 inputs across all K.
+    constexpr int weight_period = 8;
+    std::vector<__nv_bfloat16> activations(size_t(m) * k), weights(size_t(weight_period) * k);
+    CUDA(cudaMemcpy(activations.data(), a.ptr, activations.size() * sizeof(activations[0]), cudaMemcpyDeviceToHost));
+    CUDA(cudaMemcpy(weights.data(), b.ptr, weights.size() * sizeof(weights[0]), cudaMemcpyDeviceToHost));
+    std::vector<__nv_bfloat16> reference(size_t(m) * weight_period);
+    for (int col = 0; col < weight_period; ++col) {
+        for (int row = 0; row < m; ++row) {
+            double dot = 0;
+            for (int j = 0; j < k; ++j)
+                dot += double(float(activations[row * k + j])) * float(weights[col * k + j]);
+            reference[col * m + row] = __float2bfloat16(static_cast<float>(dot));
+        }
+    }
+    return reference;
+}
+
+int bf16_rank(__nv_bfloat16 value) {
+    const __nv_bfloat16_raw bits = value;
+    const int magnitude = bits.x & 0x7fff;
+    return bits.x & 0x8000 ? -magnitude : magnitude;
+}
+
+void report_reduction(const Mode& mode, int sample, const Buffer& result, int m, int n,
+                      const std::vector<__nv_bfloat16>& reference, unsigned mismatch) {
+    std::vector<__nv_bfloat16> values(size_t(m) * n);
+    CUDA(cudaMemcpy(values.data(), result.ptr, values.size() * sizeof(values[0]), cudaMemcpyDeviceToHost));
+    unsigned host_mismatch = 0, nonfinite = 0;
+    int max_ulp = 0;
+    float max_abs = 0;
+    for (size_t i = 0; i < values.size(); ++i) {
+        const auto expected = reference[i % reference.size()];
+        const float got = float(values[i]), want = float(expected);
+        host_mismatch += got != want;
+        if (!std::isfinite(got)) {
+            ++nonfinite;
+            continue;
+        }
+        max_abs = std::max(max_abs, std::abs(got - want));
+        max_ulp = std::max(max_ulp, std::abs(bf16_rank(values[i]) - bf16_rank(expected)));
+        if (sample == 0 && i < reference.size() && got != want)
+            std::fprintf(stderr, "%s row=%zu col=%zu expected=%g got=%g\n", mode.name, i % m, i / m, want, got);
+    }
+    std::fprintf(stderr, "%s sample=%d gpu_mismatch=%u host_mismatch=%u nonfinite=%u max_abs=%g max_ulp=%d\n",
+                 mode.name, sample, mismatch, host_mismatch, nonfinite, max_abs, max_ulp);
+    if (host_mismatch != mismatch) throw std::runtime_error("host and device oracles disagree");
+}
+
+int matmul(const Mode& mode, int m, int n, int k, int blocks, int gpu, int repeats,
+           std::optional<uint32_t> reduction_mask = std::nullopt, bool force_compute_split = false) {
     const auto setup = Clock::now();
     const bool pack_input = mode.input == Activations::matched_quantized;
     Buffer a(size_t(m) * k * mode.bits / 8), b(size_t(n) * k * mode.bits / 8), c(size_t(m) * n * 2);
@@ -268,19 +320,55 @@ int matmul(const Mode& mode, int m, int n, int k, int blocks, int gpu, int repea
     BLAS(cublasLtMatmulPreferenceCreate(&blas.preferences));
     BLAS(cublasLtMatmulPreferenceSetAttribute(blas.preferences, CUBLASLT_MATMUL_PREF_MAX_WORKSPACE_BYTES,
                                             &workspace_bytes, sizeof(workspace_bytes)));
+    if (reduction_mask)
+        BLAS(cublasLtMatmulPreferenceSetAttribute(blas.preferences, CUBLASLT_MATMUL_PREF_REDUCTION_SCHEME_MASK,
+                                                  &*reduction_mask, sizeof(*reduction_mask)));
     cublasLtMatmulHeuristicResult_t choice{};
     int found = 0;
     const auto search = Clock::now();
     auto heuristic_status = cublasLtMatmulAlgoGetHeuristic(blas.handle, blas.operation, blas.a, blas.b,
                                                           blas.c, blas.c, blas.preferences, 1, &choice, &found);
+    if (force_compute_split && heuristic_status == CUBLAS_STATUS_SUCCESS && found != 0) {
+        const uint32_t compute_scheme = CUBLASLT_REDUCTION_SCHEME_COMPUTE_TYPE;
+        uint32_t split_k = 0;
+        BLAS(cublasLtMatmulAlgoConfigGetAttribute(&choice.algo, CUBLASLT_ALGO_CONFIG_SPLITK_NUM,
+                                                 &split_k, sizeof(split_k), nullptr));
+        if (split_k <= 1) {
+            heuristic_status = CUBLAS_STATUS_NOT_SUPPORTED;
+        } else {
+            heuristic_status = cublasLtMatmulAlgoConfigSetAttribute(
+                &choice.algo, CUBLASLT_ALGO_CONFIG_REDUCTION_SCHEME, &compute_scheme, sizeof(compute_scheme));
+            if (heuristic_status == CUBLAS_STATUS_SUCCESS) {
+                cublasLtMatmulHeuristicResult_t checked{};
+                heuristic_status = cublasLtMatmulAlgoCheck(
+                    blas.handle, blas.operation, blas.a, blas.b, blas.c, blas.c, &choice.algo, &checked);
+                if (heuristic_status == CUBLAS_STATUS_SUCCESS) heuristic_status = checked.state;
+                choice.workspaceSize = checked.workspaceSize;
+                if (choice.workspaceSize > workspace_bytes) heuristic_status = CUBLAS_STATUS_NOT_SUPPORTED;
+            }
+        }
+        std::fprintf(stderr, "%s split_k=%u config_check=%s\n", mode.name, split_k,
+                     cublasLtGetStatusName(heuristic_status));
+    }
     const double search_ms = ms_since(search);
     if (heuristic_status != CUBLAS_STATUS_SUCCESS || found == 0) {
         std::printf("%s,%d,%d,%d,%d,-1,,,,,%.6f,%.6f,-1,0,unsupported,%s,%u\n",
                     mode.name, gpu, m, n, k, setup_ms, search_ms, cublasLtGetStatusName(heuristic_status), seed);
-        return 0;
+        return reduction_mask.has_value();
     }
     int algorithm = -1;
     cublasLtMatmulAlgoConfigGetAttribute(&choice.algo, CUBLASLT_ALGO_CONFIG_ID, &algorithm, sizeof(algorithm), nullptr);
+    std::vector<__nv_bfloat16> reference;
+    if (reduction_mask) {
+        uint32_t split_k = 0, scheme = 0;
+        BLAS(cublasLtMatmulAlgoConfigGetAttribute(&choice.algo, CUBLASLT_ALGO_CONFIG_SPLITK_NUM,
+                                                 &split_k, sizeof(split_k), nullptr));
+        BLAS(cublasLtMatmulAlgoConfigGetAttribute(&choice.algo, CUBLASLT_ALGO_CONFIG_REDUCTION_SCHEME,
+                                                 &scheme, sizeof(scheme), nullptr));
+        std::fprintf(stderr, "%s gpu=%d mask=%u algorithm=%d split_k=%u scheme=%u workspace=%zu\n",
+                     mode.name, gpu, *reduction_mask, algorithm, split_k, scheme, choice.workspaceSize);
+        reference = matched_host_reference(a, b, m, k);
+    }
     const float alpha = 1, beta = 0;
     Timer timer, quantization;
     auto launch = [&] {
@@ -322,6 +410,7 @@ int matmul(const Mode& mode, int m, int n, int k, int blocks, int gpu, int repea
         else verify_matched<<<blocks, threads>>>((const __nv_bfloat16*)c.ptr, m, n, k, (unsigned*)errors.ptr);
         unsigned mismatch;
         CUDA(cudaMemcpy(&mismatch, errors.ptr, sizeof(mismatch), cudaMemcpyDeviceToHost));
+        if (reduction_mask) report_reduction(mode, sample, c, m, n, reference, mismatch);
         failed |= mismatch != 0;
         std::printf("%s,%d,%d,%d,%d,%d,%.9g,%.9g,%.9g,%u,%.6f,%.6f,%d,%zu,%s,,%u\n",
                     mode.name, gpu, m, n, k, sample, kernel_ms, conversion_ms, host_ms,
@@ -333,7 +422,7 @@ int matmul(const Mode& mode, int m, int n, int k, int blocks, int gpu, int repea
 
 int main(int argc, char **argv) {
     if (argc != 3 || (std::string_view(argv[1]) != "smoke" && std::string_view(argv[1]) != "matrix" &&
-                      std::string_view(argv[1]) != "dynamic") ||
+                      std::string_view(argv[1]) != "dynamic" && std::string_view(argv[1]) != "reduction") ||
             (std::string_view(argv[2]) != "0" && std::string_view(argv[2]) != "1")) return 2;
     setvbuf(stdout, nullptr, _IOLBF, 0);
     try {
@@ -344,6 +433,24 @@ int main(int argc, char **argv) {
         const int blocks = property.multiProcessorCount * 8;
         std::fprintf(stderr, "cublasLt=%zu, cuda_build=%d, warmup=2, seed=%u\n", cublasLtGetVersion(), CUDART_VERSION, seed);
         std::puts("mode,gpu,m,n,k,sample,kernel_ms,conversion_ms,host_ms,mismatch,setup_ms,heuristic_ms,algorithm,workspace,status,detail,seed");
+        if (std::string_view(argv[1]) == "reduction") {
+            const std::array cases{
+                std::pair{"bf16-matched-default", CUBLASLT_REDUCTION_SCHEME_MASK},
+                std::pair{"bf16-matched-compute", CUBLASLT_REDUCTION_SCHEME_COMPUTE_TYPE},
+                std::pair{"bf16-matched-nosplit", CUBLASLT_REDUCTION_SCHEME_NONE},
+            };
+            int failed = 0;
+            for (const auto& [name, mask] : cases) {
+                auto mode = dynamic_modes.front();
+                mode.name = name;
+                failed |= matmul(mode, 4, 4096, 4096, blocks, gpu, 7, mask);
+            }
+            auto mode = dynamic_modes.front();
+            mode.name = "bf16-matched-compute-split";
+            failed |= matmul(mode, 4, 4096, 4096, blocks, gpu, 7, CUBLASLT_REDUCTION_SCHEME_MASK, true);
+            CUDA(cudaDeviceReset());
+            return failed ? 3 : 0;
+        }
         const bool smoke = std::string_view(argv[1]) == "smoke";
         const bool dynamic = std::string_view(argv[1]) == "dynamic";
         const std::vector<std::array<int,3>> shapes = smoke ?
