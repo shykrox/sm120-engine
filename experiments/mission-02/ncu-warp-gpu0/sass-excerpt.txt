@@ -1,0 +1,37 @@
+		Function : _Z13verify_memoryPK5uint4mPj
+		Function : _Z11stream_copyP5uint4PKS_m
+		Function : _Z10initializeP5uint4m
+		Function : _Z8warp_mmaPfijjjj
+        /*01c0*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R12.reuse, R4, R3, R0.reuse, URZ ;  /* 0x7008030c0804747f */
+        /*01f0*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R12.reuse, R4, R3, R0.reuse, URZ ;  /* 0x7008030c0804747f */
+        /*0220*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R12.reuse, R4, R3, R0.reuse, URZ ;  /* 0x7008030c0804747f */
+        /*0250*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R12, R4, R3, R0, URZ ;              /* 0x7000030c0804747f */
+        /*0360*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R12.reuse, R4, R3, R0.reuse, URZ ;  /* 0x7008030c0804747f */
+        /*0390*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R12.reuse, R4, R3, R0.reuse, URZ ;  /* 0x7008030c0804747f */
+        /*03c0*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R12.reuse, R4, R3, R0.reuse, URZ ;  /* 0x7008030c0804747f */
+        /*03f0*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R12.reuse, R4, R3, R0.reuse, URZ ;  /* 0x7008030c0804747f */
+        /*0420*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R12.reuse, R4, R3, R0.reuse, URZ ;  /* 0x7008030c0804747f */
+        /*0450*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R12.reuse, R4, R3, R0.reuse, URZ ;  /* 0x7008030c0804747f */
+        /*0480*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R12.reuse, R4, R3, R0.reuse, URZ ;  /* 0x7008030c0804747f */
+        /*04b0*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R12.reuse, R4, R3, R0.reuse, URZ ;  /* 0x7008030c0804747f */
+        /*04e0*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R12.reuse, R4, R3, R0.reuse, URZ ;  /* 0x7008030c0804747f */
+        /*0510*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R12.reuse, R4, R3, R0.reuse, URZ ;  /* 0x7008030c0804747f */
+        /*0540*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R12.reuse, R4, R3, R0.reuse, URZ ;  /* 0x7008030c0804747f */
+        /*0570*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R12.reuse, R4, R3, R0.reuse, URZ ;  /* 0x7008030c0804747f */
+        /*05a0*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R12.reuse, R4, R3, R0.reuse, URZ ;  /* 0x7008030c0804747f */
+        /*05d0*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R12.reuse, R4, R3, R0.reuse, URZ ;  /* 0x7008030c0804747f */
+        /*0600*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R12.reuse, R4, R3, R0.reuse, URZ ;  /* 0x7008030c0804747f */
+        /*0630*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R12, R4, R3, R0, URZ ;              /* 0x7000030c0804747f */
+        /*0750*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R12.reuse, R4, R3, R0.reuse, URZ ;  /* 0x7008030c0804747f */
+        /*0780*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R12.reuse, R4, R3, R0.reuse, URZ ;  /* 0x7008030c0804747f */
+        /*07b0*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R12.reuse, R4, R3, R0.reuse, URZ ;  /* 0x7008030c0804747f */
+        /*07e0*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R12.reuse, R4, R3, R0.reuse, URZ ;  /* 0x7008030c0804747f */
+        /*0810*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R12.reuse, R4, R3, R0.reuse, URZ ;  /* 0x7008030c0804747f */
+        /*0840*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R12.reuse, R4, R3, R0.reuse, URZ ;  /* 0x7008030c0804747f */
+        /*0870*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R12.reuse, R4, R3, R0.reuse, URZ ;  /* 0x7008030c0804747f */
+        /*08a0*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R12, R4, R3, R0, URZ ;              /* 0x7000030c0804747f */
+        /*0990*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R12.reuse, R4, R3, R0.reuse, URZ ;  /* 0x7008030c0804747f */
+        /*09c0*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R12.reuse, R4, R3, R0.reuse, URZ ;  /* 0x7008030c0804747f */
+        /*09f0*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R12.reuse, R4, R3, R0.reuse, URZ ;  /* 0x7008030c0804747f */
+        /*0a20*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R12, R4, R3, R0, URZ ;              /* 0x7000030c0804747f */
+        /*0b20*/                   OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X R4, R8, R2, R4, R13, R0, URZ ;              /* 0x70000d020804747f */

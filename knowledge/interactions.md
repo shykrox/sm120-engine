@@ -15,3 +15,5 @@
 | Sparsité structurée 2:4 | Sélection de poids, métadonnées, kernel spécifique, calibration/réentraînement éventuel | Support de l’opcode ne préserve pas la qualité et ne sélectionne pas une route sparse. Pas de transposition aveugle SM100/SM12x. | Poids dense vs sélection structurée, accounting métadonnées et qualité. |
 
 Sources et preuves dans [l’ISA](../audit/tensor-cores/isa-sm120.md), [NVFP4](../audit/nvfp4/native-paths.md), [KV](../audit/kv-cache/attention-nvfp4.md), [inter-GPU](../audit/multi-gpu/transport.md) et [régressions](../audit/failures/regressions.md).
+
+Après Mission 02, voir la [matrice actualisée avec niveaux de preuve](mission-02-interactions.md), notamment la réduction par type dans cuBLASLt et la garde de capacité par forme.

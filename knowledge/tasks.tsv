@@ -25,3 +25,19 @@ P09	coordination	Completed	reports/campaign.md	Première campagne intégrée, re
 P03B2	inference_engine_auditor	Review	audit/engines/offload-and-packed-alternatives.md	Cinq parcours secondaires audités, compléter les tests par moteur si pertinent
 P03B3	inference_engine_auditor	Pending	sources/code-index.tsv	Ouvrir des lots secondaires par pertinence et finir runtime, kernel, licence et régressions aux pins
 P03A2	blackwell_sm120_specialist	Validated	audit/tensor-cores/tma-compile-probe.md	Lowering TMA 1D confirmé; comportement et métriques GPU à collecter plus tard
+M02-CLI	automation_specialist	Validated	agents/checkpoints/m02-cli.md	Catalogue 20 profils et enfant automation confirmé; autres runs Work par paramètres explicites
+M02-A	repository_discovery	Review	audit/engines/mission-02-frontier.md	15 nouvelles identités, branches et code; approfondir régressions et choix de backends
+M02-A1	inference_engine_auditor	Review	agents/checkpoints/m02-audit-engines.md	19 sources indexées précédemment approfondies; audits délimités et exécution ciblée à prévoir
+M02-A2	inference_engine_auditor	Review	agents/checkpoints/m02-indexed-b.md	18 autres sources indexées approfondies; qualification GPU selon fiches
+M02-A3	inference_engine_auditor	Review	agents/checkpoints/m02-core.md	Huit secondes lectures petit M, format et repli; comparer les kernels ciblés
+M02-B	hardware_profiler	Validated	hardware/godzilla.md	Inventaire et mesures DRAM/RAM obtenus; affinité scheduler et compteurs matériel ouverts
+M02-C	multi_gpu_specialist	Validated	audit/multi-gpu/mission-02-results.md	P2P, IPC, évènements, NCCL et custom vérifiés; capturer communications sous runtime réel
+M02-D	cuda_kernel_specialist	Review	audit/tensor-cores/mission-02-sm120.md	NVFP4 et MXFP4 SM120a, GEMM et pack A; SASS des bibliothèques et W4A16 fusionné ouverts
+M02-D2	nvfp4_specialist	Validated	audit/nvfp4/mission-02-reduction.md	Split-K=3 INPLACE réplique 1 ULP max; COMPUTE_TYPE FP32 identique à l’oracle sur deux RTX
+M02-E	attention_kv_specialist	Review	agents/checkpoints/m02-attention-context.md	QK paginé avec softmax FP32 et PV BF16 reproduit, V/P natifs et qualité ouverts
+M02-F	speculative_decoding_specialist	Review	audit/speculative-decoding/mission-02.md	Pins et stratégies coûteuses identifiés; tokenizer/poids de draft et qualité à qualifier
+M02-G	model_compiler_specialist	Review	design/mission-02/model-compiler.md	Générateur 688 opérations vérifié, offsets TP2 et ABI revus indépendamment; pack synthétique à éprouver
+M02-H	automation_specialist	Review	design/mission-02/autotuning.md	Sélecteur expérimental et résumé verifiables, promotion modèle et cache de runtime ouverts
+M02-I	independent_validator	Validated	reports/mission-02/independent-validation.md	P2P et deux sondes QK/pipeline reproduits, autres données recalculées; modèle complet ouvert
+M02-J	architecture_synthesizer	Review	design/mission-02/architectures.md	Quatre placements mis à jour; départager par qualification complète
+M02-R	coordination	Completed	reports/mission-02/resume.md	Reprendre les inconnues, éviter les doublons, garder les états et les références

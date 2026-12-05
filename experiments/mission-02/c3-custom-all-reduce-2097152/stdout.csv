@@ -1,0 +1,5 @@
+record,case,dtype,gpu_a,gpu_b,bytes,output_bytes,sample,iterations,nccl_version,status,event_a_ms,event_b_ms,host_ms,error_domain,error_code,detail
+case,custom_all_reduce,bf16,0,1,2097152,2097152,-2,0,23203,started,,,,,0,""
+measurement,custom_all_reduce,bf16,0,1,2097152,2097152,0,32,23203,ok,3.555039883,3.601919889,3.616171000,,0,""
+measurement,custom_all_reduce,bf16,0,1,2097152,2097152,1,32,23203,ok,3.599647999,3.550368071,3.604458000,,0,""
+measurement,custom_all_reduce,bf16,0,1,2097152,2097152,2,32,23203,ok,3.563296080,3.606591940,3.611022000,,0,""

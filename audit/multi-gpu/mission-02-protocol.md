@@ -1,0 +1,59 @@
+# Mission 02 — Transports PCIe entre les RTX 5080 de Godzilla
+
+Le [relevé matériel](../../hardware/p2p-capabilities.md) associe les RTX 5080 aux BDF `0000:01:00.0` et `0000:03:00.0`. Il établit une topologie PHB, une capacité CUDA peer dans les deux sens et un lien Gen1 ×8 au repos. Rapprocher ces BDF des ordinals affichés par le microbenchmark, lesquels dépendent de `CUDA_VISIBLE_DEVICES`.
+
+## Exécution
+
+Le [programme CUDA](../../benchmarks/mission-02/p2p.cu) est autonome. La compilation de référence emploie `nvcc` 13.5.37, cible `sm_120` et écrit dans le répertoire temporaire privé du run. Si `nvcc` est disponible uniquement dans Podman, utiliser l’image locale `docker.io/nvidia/cuda:13.5.0-devel-ubuntu24.04`, identifiant `711046230a9bffebb05cffe74b3b2d83f33ff16dc40e61e1d83ba1e71bc1ff60`, avec `--pull=never --network=none`, le source monté en lecture seule et le temporaire en écriture. Pour la compilation et les tests CPU, ne transmettre aucun périphérique NVIDIA et définir `NVIDIA_VISIBLE_DEVICES=void`. Relever l’empreinte du source et du binaire ainsi que le toolkit, le pilote et le contexte d’exécution.
+
+```bash
+nvcc -std=c++17 -O3 -arch=sm_120 -Xcompiler=-Wall,-Wextra,-Werror \
+  benchmarks/mission-02/p2p.cu -o "$run_dir/p2p"
+"$run_dir/p2p" --list
+"$run_dir/p2p" --list --matrix --max-bytes 8388608
+```
+
+`--list` produit `case,direction,bytes,iterations` sans appeler CUDA. Sans sélection, le test couvre 8 octets, 4 Kio et 1 Mio. `--matrix` choisit les puissances de deux de 8 octets à 256 Mio. `--max-bytes` limite les tailles et `--bytes` fixe un multiple de 8. Par échantillon et par sens, le calcul automatique prend au plus 1 000 répétitions et 64 Mio transférés, avec une seule répétition pour une charge supérieure à 64 Mio. `--iterations` accepte une valeur jusque-là. `--warmup` est compris entre 1 et 8 et vaut 3 par défaut, `--samples` est compris entre 1 et 15 et vaut 3. À la taille maximale, chaque cas unidirectionnel nécessite 256 Mio de VRAM par carte, le cas bidirectionnel 512 Mio par carte et le staging 256 Mio de RAM épinglée. La vérification CPU utilise jusqu’à 1 Mio de RAM pageable. Les allocations sont libérées entre cas.
+
+Pour le prévol du directeur, relever activité GPU, mémoire libre, PCIe, température, énergie et PID en lecture seule. La campagne se déroule avec les services stables en place. Associer chaque résultat à l’activité contemporaine. Garder les sorties CSV et stderr distinctes et consigner heure UTC, code retour et éventuel timeout. Épingler l’affinité CPU si elle fait partie de la configuration mesurée et la relever. Utiliser un processus par ligne du planning, avec délai maximal appliqué par le runner. Les exemples ci-dessous démarrent les expériences GPU sur le créneau réservé par le directeur.
+
+```bash
+export CUDA_DEVICE_ORDER=PCI_BUS_ID
+timeout --kill-after=5s 30s "$run_dir/p2p" --capabilities --gpu-a 0 --gpu-b 1
+timeout --kill-after=5s 30s "$run_dir/p2p" --case copy_peer --direction ab \
+  --bytes 8 --iterations 1 --samples 5
+timeout --kill-after=5s 30s "$run_dir/p2p" --case staged --direction ba --bytes 1048576
+timeout --kill-after=5s 30s "$run_dir/p2p" --case copy_peer_bidir --bytes 1048576
+```
+
+Tester d’abord les deux sens jusqu’à 1 Mio. Élargir ensuite par paliers jusqu’au plafond compatible avec la charge et la marge mémoire observées. Surveiller la génération et la largeur du lien pendant les grands transferts, avec l’heure de chaque mesure, ainsi que l’état avant et après. Une rafale courte peut se terminer entre deux observations PCIe. Une mesure prolongée du lien relève d’un essai coordonné distinct.
+
+## Cas et garde peer
+
+`ab` désigne la circulation A → B du payload, `ba` la circulation B → A. Les lignes `access` et `capability` donnent le sens d’accès au pointeur. Chaque activation réussie est limitée au processus et libérée après le cas. La capacité seule ne demande aucune activation.
+
+| Cas | Opération chronométrée | Condition d’exécution |
+|---|---|---|
+| `copy_peer` | `cudaMemcpyPeerAsync` dans un stream du GPU source. | Accès source → destination déclaré puis activé. |
+| `remote_read` | Noyau sur la destination, lecture de la source distante, écriture locale. | Accès destination → source déclaré puis activé. |
+| `remote_write` | Noyau sur la source, lecture locale, écriture sur la destination distante. | Accès source → destination déclaré puis activé. |
+| `staged` | D2H puis H2D via `cudaHostAllocPortable`, un buffer, deux streams. La fin de chaque transfert est attendue avant de soumettre le suivant. | Deux GPU visibles. |
+| `copy_peer_bidir` | Copies `cudaMemcpyPeerAsync` soumises en alternance à deux streams, un par GPU, avec buffers source/destination disjoints dans chaque sens. | Accès déclaré et activé dans les deux sens. `--direction` est implicite. |
+
+La copie peer réussie établit que l’API avec activation a livré le payload. La réussite du noyau après accès à un pointeur pair établit que le mapping autorise effectivement cette lecture ou cette écriture. Confirmer l’attribution de la voie DMA et du recouvrement par une trace lorsque l’outillage est déjà disponible. Pour le bidirectionnel, les deux streams sont indépendants et peuvent s’exécuter simultanément. Le décalage entre soumissions hôte et l’arbitrage des moteurs influent sur le recouvrement, en particulier à 8 octets. [Guide CUDA, systèmes multi-GPU](https://docs.nvidia.com/cuda/cuda-programming-guide/03-advanced/multi-gpu-systems.html) · [Contrat de copie CUDA Runtime](https://docs.nvidia.com/cuda/cuda-runtime-api/cuda_runtime_api/group__CUDART__MEMORY.html).
+
+## Exactitude et résultats bruts
+
+Chaque initialisation écrit un motif déterministe de mots 64 bits, calculé à partir de leur position et d’un seed. La destination reçoit le complément du motif avant le préchauffage et chaque échantillon. Les deux sens ont des seeds distincts en bidirectionnel. Après chaque préchauffage et chaque lot de répétitions, le programme recopie la destination en segments sur le CPU et vérifie tous les mots. Pour le premier mot divergent, il rapporte sens, offset en octets, résultat attendu et observé. Initialisation et validation sont hors chronométrage. Les répétitions d’un échantillon réutilisent les mêmes buffers et le même motif. Les petits messages peuvent bénéficier de la résidence en cache et une répétition réussie peut masquer une défaillance antérieure dans le lot. `--iterations 1` isole la vérification d’une seule opération par échantillon et mesure la latence de soumission et d’achèvement associée.
+
+- Une ligne `case,started` précède la préparation du cas. Les enregistrements `run`, `device`, `capability` et `access` donnent versions, BDF et résultats d’API. Une ligne `measurement` au statut `ok` suit la validation. Le CSV est vidé ligne par ligne et `sample=-1` identifie une erreur de préchauffage. Les statuts `error` contiennent le code CUDA et la commande ou le diagnostic. Une capacité indisponible est marquée `skipped`, une activation échouée après capacité déclarée ou une erreur d’exécution interrompt ce processus. Une exécution rend `0` si elle a produit au moins un cas valide ou un relevé de capacités, `1` en cas d’erreur d’exécution, `2` pour la syntaxe et `3` si tous les cas sont ignorés. Conserver les lignes antérieures au timeout et noter séparément qu’elles appartiennent à un run interrompu.
+- `bytes` compte le payload par sens, `iterations` ses répétitions par échantillon. Pour le direct unidirectionnel, `event_ms` est la durée du lot entre deux événements sur le stream exécuteur. Pour le staging, `event_ms` et `aux_event_ms` sont les sommes des durées D2H et H2D, chacune mesurée sur son GPU. `host_ms` du staging couvre la boucle complète, les attentes et la lecture des événements. Pour le bidirectionnel, `event_ms` et `aux_event_ms` mesurent A → B et B → A sur leurs horloges respectives, tandis que `host_ms` mesure l’enveloppe hôte jusqu’à l’achèvement des deux flux. Aucun calcul de différence ne mélange les horloges GPU.
+- Pour une durée `ms` et `N=iterations`, la latence moyenne est `1000 × ms / N` en µs et le débit utile `bytes × N / (10^6 × ms)` en Go/s décimaux. Utiliser `host_ms` pour le staging de bout en bout et `2 × bytes × N / (10^6 × host_ms)` pour le débit agrégé bidirectionnel. Garder les métriques par direction et les temps hôte/GPU côte à côte. Un temps nul indique une résolution insuffisante pour calculer le débit. Calculer médiane et dispersion sur des échantillons valides comparables et conserver le nombre exact d’échantillons, les échecs et les omissions.
+
+## Comparaison des collectives TP2
+
+1. Commencer par une référence NCCL déjà disponible dans un environnement isolé et identifier la version chargée. Le code `p2pCanConnect` au pin `351f33fd087e0c4d0cfb99f1c61dc13da7996c28` tient compte du chemin de topologie, de la préférence réseau, de la visibilité CUDA et éventuellement d’IPC en plus du support peer. `selectTransport` peut choisir P2P, SHM, NET ou CollNet. Lire `NCCL_DEBUG=INFO` et `NCCL_DEBUG_SUBSYS=INIT,GRAPH,P2P,SHM` dans les logs du job pour confirmer le transport effectivement choisi. Comparer les réglages par défaut et `NCCL_P2P_DISABLE=1` sur le job seul. Relever le transport de repli réel dans chaque cas. Maintenir algorithme, protocole, nombre de canaux et configuration des processus contrôlés ou consignés. Quantifier séparément coûts d’initialisation, régime chaud et capture/rejeu de graphe. [NCCL, conditions P2P](https://github.com/NVIDIA/nccl/blob/351f33fd087e0c4d0cfb99f1c61dc13da7996c28/src/transport/p2p.cc#L129-L204) · [NCCL, choix du transport](https://github.com/NVIDIA/nccl/blob/351f33fd087e0c4d0cfb99f1c61dc13da7996c28/src/transport.cc#L15-L53).
+2. Pour l’all-reduce BF16 d’une activation de dimension cachée 4 096 dans [Qwen3-8B](../architectures/qwen3-8b.md), un tenseur dense de `M` tokens occupe `8192 × M` octets par rang avant padding. Mesurer 8 Kio, 64 Kio, 256 Kio, 1 Mio, 4 Mio et 16 Mio pour couvrir `M=1,8,32,128,512,2048`. Confirmer le nombre réel d’all-reduces, les tailles et le dtype à partir des traces de la couche testée. Vérifier la somme sur les deux rangs avec entrées distinctes, d’abord exactement représentables, puis avec tolérances fixées pour des activations représentatives. Présenter temps par collective, débit en payload par rang, recouvrement et coût sur la latence du token.
+3. Utiliser CapyFlash v0.17.1 comme référence d’implémentation pour les trois transports à isoler dans un futur essai. Au pin `2ae0c0750802bf1eb25f3a6f0ac010b323a6fe4a`, le chemin eager prévoit copie peer et `HostExchange` épinglé, tandis que le chemin capturé sans P2P prévoit une mailbox hôte mappée avec publication release/acquire. Son test mailbox actuel vérifie progression et sélection sur 4 Kio avec une garde de durée de 50 ms. Ajouter vérification des sommes, comportement sur rejeux successifs, conservation des epochs ainsi que compteurs de repli et de faute avant de comparer au chemin NCCL. Le staging sérialisé du microbenchmark fournit le coût d’une copie D2H/H2D avec attente hôte. La mailbox appartient à une autre cellule qui combine échange, synchronisation système et calcul. [Audit CapyFlash](../engines/capy-flash.md) · [Sonde de progression](https://github.com/ValerioDolci/capy-flash/blob/2ae0c0750802bf1eb25f3a6f0ac010b323a6fe4a/src/models/qwen3_5/program/tp2/program_impl_tp2.inc#L414-L518) · [Publication et lecture de la mailbox](https://github.com/ValerioDolci/capy-flash/blob/2ae0c0750802bf1eb25f3a6f0ac010b323a6fe4a/src/ops/kernel/peer_exchange.cuh#L100-L153).
+
+Les mesures GPU, l’attribution du transport NCCL et les choix de placement en production relèvent du run coordonné par le directeur. Le [point de reprise](../../agents/checkpoints/m02-p2p.md) conserve les preuves de compilation et de validation de l’interface.

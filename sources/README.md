@@ -15,3 +15,9 @@ Les dépôts tiers téléchargés sont des dépôts Git nus et shallow. Chacun a
 5. Les métadonnées et articles Qwen sont conservés sans checkpoint. Les licences s’amorcent via métadonnées, puis se valident par `git show SHA:LICENSE` et les en-têtes/fichiers retenus.
 
 Les snapshots GitHub datés restent consultables après reprise. Ils incluent des réponses API de provenance déclarative. Le registre intègre les consolidations examinées et la source de chaque résultat.
+
+## Campagne 02
+
+Les [15 références supplémentaires](mission-02-pins.tsv) ont chacune un pin et un [index local ciblé](mission-02-code-index.tsv). Les constats, licences racine et risques d’intégration sont dans [l’audit de découverte](../audit/engines/mission-02-frontier.md). Les [lots A](../audit/engines/mission-02-indexed.md) et [B](../audit/engines/mission-02-indexed-b.md) rendent consultables les lectures de code des sources précédemment indexées. Le registre conserve une seule ligne par identité et la portée de son audit; les branches et variantes d’un même amont restent explicitement liées dans les rapports.
+
+La [liste de branches M02](mission-02-branch-index.tsv) donne 157 paires ref/commit, observées pour sept dépôts le 5 décembre 2026. Vérifier l’ancêtre et la licence par fichier avant d’attribuer une correction ou de fusionner le périmètre d’un overlay avec l’amont.

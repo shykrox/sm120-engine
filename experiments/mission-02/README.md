@@ -1,0 +1,5 @@
+# Preuves brutes Mission 02
+
+Chaque dossier GPU contient un manifeste, le log de compilation, les paramètres, un extrait du désassemblage et le CSV ou journal d’exécution. Les manifestes signalent le retour non nul et le nettoyage. Un statut `ran` indique l’exécution du programme, des lignes pouvant rester `unsupported` dans sa matrice. Une reproduction s’appuie sur `git_head:source` et `source_sha256`. Pour les premières sondes attention compilées alors que la source était encore en travail, voir les [équivalences Git](source-provenance.tsv). Les résultats de la RAM sont à la racine avec le document de l’environnement.
+
+`python3 automation/mission02_results.py` agrège les mesures, conserve les erreurs et sépare fenêtres de temps. Dans le prototype attention v3, l’oracle contrôle le cold et le dernier warm pour chaque cellule; `NOT_CHECKED` distingue les autres timings. La colonne `bytes` des collectives est la taille de l’entrée de chaque rang. Le champ P2P `logical_GBps` additionne les entrées des deux sens pour `ab+ba`. Redémarrer une série sous un nouveau nom, garder les preuves antérieures.

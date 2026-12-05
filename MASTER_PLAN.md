@@ -20,3 +20,15 @@ Le moteur cible Godzilla et Qwen3-8B. La recherche doit établir où SM120 exéc
 Le projet est séparé des moteurs actifs sous `/srv/ai/research/`. La collecte utilise d’abord des métadonnées et le code des branches épinglées. Les autres branches et l’historique sont acquis par référence selon le besoin. La provenance reste versionnée avec les rapports. Les gros modèles, exécutions externes, changements de paramètres système et benchmarks GPU lourds sont hors de cette première campagne non coordonnée.
 
 Distinguer perfs de prefill, decode et vérification. Exiger une référence de qualité et vérifier les interactions entre quantification des poids, activations, KV, transport GPU et proposition. Les hypothèses de latence, débit, niveau de précision et taille de lot restent explicites jusque dans les tests d’ablation.
+
+## Mission 02 et seuils pour la suite
+
+| Phase | Question traitée | Suite conditionnelle |
+|---|---|---|
+| Reprise et A | Tester les profils natifs, relire les pins indexés et approfondir les chemins insuffisants | Contrôler l’artefact effectivement installé des backends et cibler versions/régressions par technique |
+| B–C | Vérifier topologie, performances mémoire et P2P, IPC, collectives, intégrité | Valider couches et TP2 avec tailles réelles, captures, gigue et longue durée |
+| D–E | Exécuter MMA natif et GEMM de référence, puis QK paginé et variantes de sortie | Attribuer SASS du backend choisi, mesurer quantification A, V transposé et ablations de précision |
+| F–H | Inventorier drafts et interactions, compiler la carte des formes de Qwen3, comparer configs | Produire petit artefact de conversion synthétique, oracle et politique CPU/GPU selon placement |
+| I–J | Protocole, confrontation des quatre placements et validation indépendante | Mesurer prefill, decode, verify et qualité avant toute architecture définitive |
+
+Le [point de reprise](reports/mission-02/resume.md) ordonne les expériences encore ouvertes en fonction des mesures et des blocages. La [procédure](benchmarks/mission-02/README.md) indique comment rejouer les microbenchmarks.

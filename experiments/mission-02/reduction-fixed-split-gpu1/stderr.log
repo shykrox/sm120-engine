@@ -1,0 +1,47 @@
+cublasLt=131000, cuda_build=13050, warmup=2, seed=84410677
+bf16-matched-default gpu=1 mask=7 algorithm=23 split_k=3 scheme=1 workspace=512
+bf16-matched-default sample=-2 gpu_mismatch=2560 host_mismatch=2560 nonfinite=0 max_abs=32 max_ulp=1
+bf16-matched-default sample=-1 gpu_mismatch=2560 host_mismatch=2560 nonfinite=0 max_abs=32 max_ulp=1
+bf16-matched-default row=3 col=2 expected=-3392 got=-3376
+bf16-matched-default row=2 col=3 expected=-3392 got=-3376
+bf16-matched-default row=2 col=6 expected=6784 got=6752
+bf16-matched-default row=3 col=6 expected=3392 got=3376
+bf16-matched-default row=2 col=7 expected=3392 got=3376
+bf16-matched-default sample=0 gpu_mismatch=2560 host_mismatch=2560 nonfinite=0 max_abs=32 max_ulp=1
+bf16-matched-default sample=1 gpu_mismatch=2560 host_mismatch=2560 nonfinite=0 max_abs=32 max_ulp=1
+bf16-matched-default sample=2 gpu_mismatch=2560 host_mismatch=2560 nonfinite=0 max_abs=32 max_ulp=1
+bf16-matched-default sample=3 gpu_mismatch=2560 host_mismatch=2560 nonfinite=0 max_abs=32 max_ulp=1
+bf16-matched-default sample=4 gpu_mismatch=2560 host_mismatch=2560 nonfinite=0 max_abs=32 max_ulp=1
+bf16-matched-default sample=5 gpu_mismatch=2560 host_mismatch=2560 nonfinite=0 max_abs=32 max_ulp=1
+bf16-matched-default sample=6 gpu_mismatch=2560 host_mismatch=2560 nonfinite=0 max_abs=32 max_ulp=1
+bf16-matched-compute gpu=1 mask=2 algorithm=23 split_k=1 scheme=0 workspace=0
+bf16-matched-compute sample=-2 gpu_mismatch=0 host_mismatch=0 nonfinite=0 max_abs=0 max_ulp=0
+bf16-matched-compute sample=-1 gpu_mismatch=0 host_mismatch=0 nonfinite=0 max_abs=0 max_ulp=0
+bf16-matched-compute sample=0 gpu_mismatch=0 host_mismatch=0 nonfinite=0 max_abs=0 max_ulp=0
+bf16-matched-compute sample=1 gpu_mismatch=0 host_mismatch=0 nonfinite=0 max_abs=0 max_ulp=0
+bf16-matched-compute sample=2 gpu_mismatch=0 host_mismatch=0 nonfinite=0 max_abs=0 max_ulp=0
+bf16-matched-compute sample=3 gpu_mismatch=0 host_mismatch=0 nonfinite=0 max_abs=0 max_ulp=0
+bf16-matched-compute sample=4 gpu_mismatch=0 host_mismatch=0 nonfinite=0 max_abs=0 max_ulp=0
+bf16-matched-compute sample=5 gpu_mismatch=0 host_mismatch=0 nonfinite=0 max_abs=0 max_ulp=0
+bf16-matched-compute sample=6 gpu_mismatch=0 host_mismatch=0 nonfinite=0 max_abs=0 max_ulp=0
+bf16-matched-nosplit gpu=1 mask=0 algorithm=23 split_k=1 scheme=0 workspace=0
+bf16-matched-nosplit sample=-2 gpu_mismatch=0 host_mismatch=0 nonfinite=0 max_abs=0 max_ulp=0
+bf16-matched-nosplit sample=-1 gpu_mismatch=0 host_mismatch=0 nonfinite=0 max_abs=0 max_ulp=0
+bf16-matched-nosplit sample=0 gpu_mismatch=0 host_mismatch=0 nonfinite=0 max_abs=0 max_ulp=0
+bf16-matched-nosplit sample=1 gpu_mismatch=0 host_mismatch=0 nonfinite=0 max_abs=0 max_ulp=0
+bf16-matched-nosplit sample=2 gpu_mismatch=0 host_mismatch=0 nonfinite=0 max_abs=0 max_ulp=0
+bf16-matched-nosplit sample=3 gpu_mismatch=0 host_mismatch=0 nonfinite=0 max_abs=0 max_ulp=0
+bf16-matched-nosplit sample=4 gpu_mismatch=0 host_mismatch=0 nonfinite=0 max_abs=0 max_ulp=0
+bf16-matched-nosplit sample=5 gpu_mismatch=0 host_mismatch=0 nonfinite=0 max_abs=0 max_ulp=0
+bf16-matched-nosplit sample=6 gpu_mismatch=0 host_mismatch=0 nonfinite=0 max_abs=0 max_ulp=0
+bf16-matched-compute-split split_k=3 config_check=CUBLAS_STATUS_SUCCESS
+bf16-matched-compute-split gpu=1 mask=7 algorithm=23 split_k=3 scheme=2 workspace=196608
+bf16-matched-compute-split sample=-2 gpu_mismatch=0 host_mismatch=0 nonfinite=0 max_abs=0 max_ulp=0
+bf16-matched-compute-split sample=-1 gpu_mismatch=0 host_mismatch=0 nonfinite=0 max_abs=0 max_ulp=0
+bf16-matched-compute-split sample=0 gpu_mismatch=0 host_mismatch=0 nonfinite=0 max_abs=0 max_ulp=0
+bf16-matched-compute-split sample=1 gpu_mismatch=0 host_mismatch=0 nonfinite=0 max_abs=0 max_ulp=0
+bf16-matched-compute-split sample=2 gpu_mismatch=0 host_mismatch=0 nonfinite=0 max_abs=0 max_ulp=0
+bf16-matched-compute-split sample=3 gpu_mismatch=0 host_mismatch=0 nonfinite=0 max_abs=0 max_ulp=0
+bf16-matched-compute-split sample=4 gpu_mismatch=0 host_mismatch=0 nonfinite=0 max_abs=0 max_ulp=0
+bf16-matched-compute-split sample=5 gpu_mismatch=0 host_mismatch=0 nonfinite=0 max_abs=0 max_ulp=0
+bf16-matched-compute-split sample=6 gpu_mismatch=0 host_mismatch=0 nonfinite=0 max_abs=0 max_ulp=0

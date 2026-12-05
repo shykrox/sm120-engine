@@ -1,0 +1,132 @@
+{
+  "utc": "2026-12-05T20:19:05.073594+00:00",
+  "branch": "research/mission-02-sm120",
+  "main": "c767f8f999924b58b86b1308fea9aa9b33d845b4",
+  "services_initial": {
+    "ai-lan.service": [
+      3137,
+      27519929
+    ],
+    "comfyui.service": [
+      1477,
+      9994315
+    ],
+    "gpustack.service": [
+      1955,
+      16805805
+    ],
+    "opencode-ai.service": [
+      2034,
+      16852976
+    ]
+  },
+  "services_observed": {
+    "ai-lan.service": [
+      3137,
+      27519929
+    ],
+    "comfyui.service": [
+      1477,
+      9994315
+    ],
+    "gpustack.service": [
+      1955,
+      16805805
+    ],
+    "opencode-ai.service": [
+      2034,
+      16852976
+    ]
+  },
+  "services_matches_original": true,
+  "manifests": 73,
+  "manifest_statuses": {
+    "ran": 63,
+    "error": 4,
+    "run_error": 6
+  },
+  "manifest_stable_service_count": 73,
+  "retained_bench_containers": [],
+  "any_m02_container": [],
+  "retained_bench_temporaries": [],
+  "task_named_paths_dev_shm": [],
+  "task_named_mounts": [],
+  "visible_bench_processes": [],
+  "final_preflight": {
+    "issue": null,
+    "utc": "2026-12-05T20:19:04.962459+00:00",
+    "gpu": [
+      {
+        "index": "0",
+        "uuid": "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+        "pci.bus_id": "00000000:01:00.0",
+        "name": "NVIDIA GeForce RTX 5080",
+        "driver_version": "620.73.04",
+        "memory.used [MiB]": "270",
+        "memory.free [MiB]": "15583",
+        "utilization.gpu [%]": "0",
+        "clocks.current.sm [MHz]": "180",
+        "clocks.current.memory [MHz]": "405",
+        "temperature.gpu": "39.87",
+        "power.draw [W]": "25.48",
+        "pcie.link.gen.current": "1",
+        "pcie.link.width.current": "8"
+      },
+      {
+        "index": "1",
+        "uuid": "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+        "pci.bus_id": "00000000:03:00.0",
+        "name": "NVIDIA GeForce RTX 5080",
+        "driver_version": "620.73.04",
+        "memory.used [MiB]": "270",
+        "memory.free [MiB]": "15585",
+        "utilization.gpu [%]": "0",
+        "clocks.current.sm [MHz]": "180",
+        "clocks.current.memory [MHz]": "405",
+        "temperature.gpu": "38.66",
+        "power.draw [W]": "18.63",
+        "pcie.link.gen.current": "1",
+        "pcie.link.width.current": "8"
+      }
+    ],
+    "compute": [
+      [
+        "1477",
+        "GPU-149fb451-673f-fa05-6934-47cbb52b064e",
+        "260"
+      ],
+      [
+        "1477",
+        "GPU-2b35c916-0ee5-ddcc-6951-74994bdd3997",
+        "260"
+      ]
+    ],
+    "comfyui": {
+      "queue_running": 0,
+      "queue_pending": 0
+    },
+    "links": {
+      "0000:01:00.0": {
+        "current_link_speed": "2.5 GT/s PCIe",
+        "current_link_width": "8"
+      },
+      "0000:03:00.0": {
+        "current_link_speed": "2.5 GT/s PCIe",
+        "current_link_width": "8"
+      }
+    }
+  },
+  "free_bytes": {
+    "ai_before": 64956198912,
+    "ai_observed": 64681947136,
+    "nas_before": 246436073472,
+    "nas_observed": 246436073472,
+    "dev_shm_observed": 29216288768
+  },
+  "new_external_bare_repositories": 15,
+  "new_external_file_allocated_bytes": 251514880,
+  "retained_experimental_file_bytes": 2707588,
+  "local_mount": "/srv/ai xfs",
+  "nas_mount": "/mnt/nas/ai-assets autofs\n/mnt/nas/ai-assets cifs",
+  "ninfer_local_head": "f6d24af630e0a2258094c316a52f29c80326d4b3"
+}

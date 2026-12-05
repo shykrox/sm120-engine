@@ -1,0 +1,27 @@
+["podman", "run", "--name", "m02-build-89a94721538c", "--rm", "--pull=never", "--network=none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--env", "NVIDIA_VISIBLE_DEVICES=void", "--env", "TMPDIR=/work", "--volume", "/dev/shm/m02-89a94721538c._579r6i4:/work:Z", "--workdir", "/work", "--entrypoint", "/bin/sh", "711046230a9bffebb05cffe74b3b2d83f33ff16dc40e61e1d83ba1e71bc1ff60", "-ec", "nvcc --version; nvcc \"$@\"; cuobjdump -sass benchmark > benchmark.sass", "build", "-std=c++17", "-O3", "-lineinfo", "-arch=sm_120a", "warp_memory.cu", "-o", "benchmark"]
+nvcc: NVIDIA (R) Cuda compiler driver
+Copyright (c) 2005-2026 NVIDIA Corporation
+Built on Mon_Oct_12_19:25:48_PDT_2026
+Cuda compilation tools, release 13.5, V13.5.37
+Build cuda_13.5.r13.5/compiler.39125733_0
+ptxas /work/tmpxft_00000003_00000000-7_warp_memory.compute_120.ptx, line 59; error   : Instruction 'mma with block scale' not supported on .target 'sm_120'
+ptxas /work/tmpxft_00000003_00000000-7_warp_memory.compute_120.ptx, line 59; error   : Feature '.kind::mxf4nvf4' not supported on .target 'sm_120'
+ptxas /work/tmpxft_00000003_00000000-7_warp_memory.compute_120.ptx, line 59; error   : Feature '.block_scale' not supported on .target 'sm_120'
+ptxas /work/tmpxft_00000003_00000000-7_warp_memory.compute_120.ptx, line 59; error   : Feature '.scale_vec::4X' not supported on .target 'sm_120'
+ptxas /work/tmpxft_00000003_00000000-7_warp_memory.compute_120.ptx, line 65; error   : Instruction 'mma with block scale' not supported on .target 'sm_120'
+ptxas /work/tmpxft_00000003_00000000-7_warp_memory.compute_120.ptx, line 65; error   : Feature '.kind::mxf4nvf4' not supported on .target 'sm_120'
+ptxas /work/tmpxft_00000003_00000000-7_warp_memory.compute_120.ptx, line 65; error   : Feature '.block_scale' not supported on .target 'sm_120'
+ptxas /work/tmpxft_00000003_00000000-7_warp_memory.compute_120.ptx, line 65; error   : Feature '.scale_vec::4X' not supported on .target 'sm_120'
+ptxas /work/tmpxft_00000003_00000000-7_warp_memory.compute_120.ptx, line 71; error   : Instruction 'mma with block scale' not supported on .target 'sm_120'
+ptxas /work/tmpxft_00000003_00000000-7_warp_memory.compute_120.ptx, line 71; error   : Feature '.kind::mxf4nvf4' not supported on .target 'sm_120'
+ptxas /work/tmpxft_00000003_00000000-7_warp_memory.compute_120.ptx, line 71; error   : Feature '.block_scale' not supported on .target 'sm_120'
+ptxas /work/tmpxft_00000003_00000000-7_warp_memory.compute_120.ptx, line 71; error   : Feature '.scale_vec::4X' not supported on .target 'sm_120'
+ptxas /work/tmpxft_00000003_00000000-7_warp_memory.compute_120.ptx, line 77; error   : Instruction 'mma with block scale' not supported on .target 'sm_120'
+ptxas /work/tmpxft_00000003_00000000-7_warp_memory.compute_120.ptx, line 77; error   : Feature '.kind::mxf4nvf4' not supported on .target 'sm_120'
+ptxas /work/tmpxft_00000003_00000000-7_warp_memory.compute_120.ptx, line 77; error   : Feature '.block_scale' not supported on .target 'sm_120'
+ptxas /work/tmpxft_00000003_00000000-7_warp_memory.compute_120.ptx, line 77; error   : Feature '.scale_vec::4X' not supported on .target 'sm_120'
+ptxas /work/tmpxft_00000003_00000000-7_warp_memory.compute_120.ptx, line 95; error   : Instruction 'mma with block scale' not supported on .target 'sm_120'
+ptxas /work/tmpxft_00000003_00000000-7_warp_memory.compute_120.ptx, line 95; error   : Feature '.kind::mxf4nvf4' not supported on .target 'sm_120'
+ptxas /work/tmpxft_00000003_00000000-7_warp_memory.compute_120.ptx, line 95; error   : Feature '.block_scale' not supported on .target 'sm_120'
+ptxas /work/tmpxft_00000003_00000000-7_warp_memory.compute_120.ptx, line 95; error   : Feature '.scale_vec::4X' not supported on .target 'sm_120'
+ptxas fatal   : Ptx assembly aborted due to errors

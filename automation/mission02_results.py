@@ -65,6 +65,36 @@ def summaries(rows):
                              'kernel_TFLOPs': lambda row: 2 * int(row['m']) * int(row['n']) * int(row['k'])
                              / (float(row['kernel_ms']) * 1e9)},
                             lambda row: row['status'] == 'ok' and int(row['mismatch']) == 0))
+    if 'pipeline_ms' in fields and 'phase' in fields:
+        checked = {(row['mode'], row['gpu'], row['visible']) for row in rows
+                   if row['phase'] == 'warm' and row['status'] == 'PASS'}
+        keys = ('mode', 'gpu', 'visible', 'capacity')
+        timing = {key: lambda row, key=key: float(row[key]) for key in
+                  ('qk_ms', 'softmax_pv_ms', 'merge_ms', 'pipeline_ms')}
+        cells = list(collect(({**row, 'sample': '-1' if row['phase'] == 'cold' else row['sample']}
+                              for row in rows), keys, timing,
+                             lambda row: row['status'] == 'PASS' or
+                             (row['status'] == 'NOT_CHECKED' and (row['mode'], row['gpu'], row['visible']) in checked)))
+        for cell in cells:
+            cell['checked_observations'] = [row for row in rows if all(row[k] == cell[k] for k in keys)
+                                            and row['status'] != 'NOT_CHECKED']
+        return cells
+    if 'launches' in fields:
+        return list(collect(rows, ('mode', 'gpu', 'launches', 'mma_steps'),
+                            {key: lambda row, key=key: float(row[key]) for key in
+                             ('event_ms', 'host_ms', 'setup_ms')},
+                            lambda row: row['status'] == 'ok' and row['mismatches'] == '0'))
+    if 'mma_event_ms' in fields:
+        return list(collect(rows, ('src', 'dst', 'bytes', 'mode'),
+                            {key: lambda row, key=key: float(row[key]) for key in
+                             ('mma_event_ms', 'copy_event_ms', 'host_ms')},
+                            lambda row: row['status'] == 'ok' and row['mma_errors'] == row['copy_errors'] == '0'))
+    if 'mismatches' in fields and 'host_ms' in fields:
+        return list(collect(rows, ('src', 'dst', 'bytes'), {'host_us': lambda row: float(row['host_ms']) * 1000},
+                            lambda row: row['status'] == 'ok' and row['mismatches'] == '0'))
+    if 'mismatches' in fields and 'event_ms' in fields:
+        return list(collect(rows, ('src', 'dst', 'bytes'), {'event_us': lambda row: float(row['event_ms']) * 1000},
+                            lambda row: row['status'] == 'ok' and row['mismatches'] == '0'))
     if 'rate' in fields:
         return list(collect(rows, ('test', 'gpu', 'bytes'), {'rate': lambda row: float(row['rate']),
                                                           'event_us': per_iteration('event_ms')},

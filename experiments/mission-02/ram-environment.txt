@@ -1,0 +1,18 @@
+commit=9fdac5218a670a802d72288a8b269ee2e4e06b8a
+compiler=16.2.1
+flags=-std=c17 -O3 -Wall -Wextra -Werror -fopenmp -fno-builtin-memcpy
+timestamp=2026-12-05T20:24:44+01:00
+NAME ONE-SIZE ALL-SIZE WAYS TYPE        LEVEL  SETS PHY-LINE COHERENCY-SIZE
+L1d       48K     768K   12 Data            1    64        1             64
+L1i       32K     512K    8 Instruction     1    64        1             64
+L2         1M      16M   16 Unified         2  1024        1             64
+L3        96M     128M   16 Unified         3 98304        1             64
+CPU 0 L3 98304K
+CPU 8 L3 32768K
+1e1cc2470ad0074ab45aaacde4540d2e19426a01b029d99c1a05ea3d17885ab5  benchmarks/mission-02/ram.c
+copy,0,1,ccd0
+copy,8,1,ccd1
+copy,0-3,4,ccd0
+copy,8-11,4,ccd1
+copy,0-1,8-9,4,cross
+copy,0-3,8-11,8,cross

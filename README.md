@@ -18,3 +18,5 @@ Le registre `knowledge/registry.sqlite` est consultable avec Python et SQLite. `
 - [ISA SM120](audit/tensor-cores/isa-sm120.md), [NVFP4 et kernels](audit/nvfp4/native-paths.md), [attention et KV](audit/kv-cache/attention-nvfp4.md), [transport](audit/multi-gpu/transport.md) et [spéculation](audit/speculative-decoding/speculation.md)
 - [Matrice de compatibilité](knowledge/compatibility.json), [catalogue](knowledge/techniques.json), [interactions](knowledge/interactions.md) et [régressions](audit/failures/regressions.md)
 - [Architectures candidates](design/candidates.md), [plafonds](audit/memory/roofline.md) et [protocole de benchmarks](benchmarks/protocol.md)
+
+La [campagne Mission 02](reports/mission-02/campaign.md) apporte les premières exécutions CUDA sur les deux RTX 5080. Consultez la [synthèse](reports/mission-02/executive-summary.md), les [preuves de reproduction et de nettoyage](reports/mission-02/verification.md) et le [point de reprise](reports/mission-02/resume.md). Les mesures GPU, manifestes, résultats RAM et sources propres sont versionnés sur `research/mission-02-sm120`.

@@ -1,0 +1,2 @@
+		Function : _ZN34_GLOBAL__N__6b341426_6_p2p_cu_main10copy_wordsEPmPKmm
+		Function : _ZN34_GLOBAL__N__6b341426_6_p2p_cu_main10init_wordsEPmmmb

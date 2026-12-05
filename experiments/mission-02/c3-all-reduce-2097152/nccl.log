@@ -1,0 +1,138 @@
+ca137b4f804b:1:1 [1] NCCL INFO ENV/Plugin: Could not find: libnccl-env.so
+ca137b4f804b:1:1 [1] NCCL INFO cudaDriverVersion 13050
+ca137b4f804b:1:1 [0] NCCL INFO NCCL version 2.32.3+cuda13.4
+ca137b4f804b:1:1 [0] NCCL INFO NCCL git version unknown unknown
+ca137b4f804b:1:64 [1] NCCL INFO NET/Plugin: Could not find: libnccl-net.so
+ca137b4f804b:1:64 [1] NCCL INFO Could not open libibverbs.so
+ca137b4f804b:1:64 [1] NCCL INFO Could not open libibverbs.so.1
+ca137b4f804b:1:64 [1] NCCL INFO transport/net_ib/init.cc:681 (ncclIbInit) -> 3
+
+[2026-12-05 20:06:13] ca137b4f804b:1:64 [1] plugin/net.cc:229 (ncclNetPluginInit) NCCL ATTN Failed to initialize NET plugin IB
+ca137b4f804b:1:64 [1] NCCL INFO NET/Socket : Using [0]lo:127.0.0.1<0>
+ca137b4f804b:1:64 [1] NCCL INFO Initialized NET plugin Socket
+ca137b4f804b:1:64 [1] NCCL INFO Assigned NET plugin Socket to comm
+ca137b4f804b:1:63 [0] NCCL INFO Initialized NET plugin Socket
+ca137b4f804b:1:63 [0] NCCL INFO Assigned NET plugin Socket to comm
+ca137b4f804b:1:64 [1] NCCL INFO RMA/Plugin: Could not find: libnccl-rma.so
+
+[2026-12-05 20:06:13] ca137b4f804b:1:64 [1] misc/ibvwrap.cc:190 (wrap_ibv_alloc_pd) NCCL WARN lib wrapper not initialized.
+ca137b4f804b:1:64 [1] NCCL INFO transport/net_ib/gdr.cc:55 (ibDmaBufSupportInitOnce) -> 3
+ca137b4f804b:1:64 [1] NCCL INFO RMA/Plugin: Failed to initialize plugin 
+
+[2026-12-05 20:06:13] ca137b4f804b:1:64 [1] transport/rma_socket.cc:32 (ncclRmaSocketProxyInit) NCCL WARN RMA/Socket : rma_socket requires GDRCopy; and GDR Copy is not available
+ca137b4f804b:1:64 [1] NCCL INFO RMA/Plugin: Failed to initialize plugin 
+ca137b4f804b:1:64 [1] NCCL INFO RMA/Plugin: Failed to initialize any plugin
+ca137b4f804b:1:63 [0] NCCL INFO RMA/Plugin: Failed to initialize any plugin
+ca137b4f804b:1:64 [1] NCCL INFO GIN/Plugin: Could not find: libnccl-gin.so
+ca137b4f804b:1:64 [1] NCCL INFO GIN/Plugin: Failed to initialize any GIN plugin
+ca137b4f804b:1:64 [1] NCCL INFO Using network Socket
+ca137b4f804b:1:63 [0] NCCL INFO GIN/Plugin: Failed to initialize any GIN plugin
+ca137b4f804b:1:63 [0] NCCL INFO Using network Socket
+ca137b4f804b:1:64 [1] NCCL INFO Loaded NVML from libnvidia-ml.so.1
+ca137b4f804b:1:64 [1] NCCL INFO [Rank 1] ncclCommInitAll comm 0x558022653a10 rank 1 nranks 2 cudaDev 1 nvmlDev 1 busId 3000 commId 0xde80fdd7887eaba - Init START
+ca137b4f804b:1:63 [0] NCCL INFO [Rank 0] ncclCommInitAll comm 0x55802252f810 rank 0 nranks 2 cudaDev 0 nvmlDev 0 busId 1000 commId 0xde80fdd7887eaba - Init START
+ca137b4f804b:1:64 [1] NCCL INFO RAS client listening socket at ::1<28028>
+ca137b4f804b:1:64 [1] NCCL INFO Topology detection: could not read /sys/devices/system/node/node4294967295/cpumap, using empty affinity
+ca137b4f804b:1:63 [0] NCCL INFO Topology detection: could not read /sys/devices/system/node/node4294967295/cpumap, using empty affinity
+ca137b4f804b:1:64 [1] NCCL INFO TOPO/NET : Importing network plugins to topology
+ca137b4f804b:1:64 [1] NCCL INFO ncclTopoPopulateNics : Filled lo in topo with pciPath=(null) net=1 gin=(null) rma=(null) keep=1 coll=(null) rail=65536 (-1) plane=65536 (-1)
+ca137b4f804b:1:63 [0] NCCL INFO TOPO/NET : Importing network plugins to topology
+ca137b4f804b:1:63 [0] NCCL INFO ncclTopoPopulateNics : Filled lo in topo with pciPath=(null) net=1 gin=(null) rma=(null) keep=1 coll=(null) rail=65536 (-1) plane=65536 (-1)
+ca137b4f804b:1:64 [1] NCCL INFO === System : maxBw 24.0 totalBw 24.0 ===
+ca137b4f804b:1:64 [1] NCCL INFO CPU/0-ffffffffffffff (1/2/3)
+ca137b4f804b:1:64 [1] NCCL INFO + PCI[5000.0] - NIC/0-0
+ca137b4f804b:1:64 [1] NCCL INFO                 + NET[1.2] - NET/0-0 (0/0/0/1.250000)
+ca137b4f804b:1:64 [1] NCCL INFO + PCI[24.0] - DEV/0-1000 (10de2c0219da1765)
+ca137b4f804b:1:64 [1] NCCL INFO               + LOC[5000.0] - GPU/0-1000
+ca137b4f804b:1:64 [1] NCCL INFO + PCI[24.0] - DEV/0-3000 (10de2c0219da1765)
+ca137b4f804b:1:64 [1] NCCL INFO               + LOC[5000.0] - GPU/0-3000
+ca137b4f804b:1:64 [1] NCCL INFO ==========================================
+ca137b4f804b:1:64 [1] NCCL INFO GPU/0-1000 :GPU/0-1000 (0/5000.0/LOC) GPU/0-3000 (4/24.0/PHB) CPU/0-ffffffffffffff (2/24.0/PHB) NET/0-0 (4/1.2/PHB) DEV/0-1000 (1/5000.0/LOC) DEV/0-3000 (3/24.0/PHB) 
+ca137b4f804b:1:64 [1] NCCL INFO GPU/0-3000 :GPU/0-1000 (4/24.0/PHB) GPU/0-3000 (0/5000.0/LOC) CPU/0-ffffffffffffff (2/24.0/PHB) NET/0-0 (4/1.2/PHB) DEV/0-1000 (3/24.0/PHB) DEV/0-3000 (1/5000.0/LOC) 
+ca137b4f804b:1:64 [1] NCCL INFO NET/0-0 :GPU/0-1000 (4/1.2/PHB) GPU/0-3000 (4/1.2/PHB) CPU/0-ffffffffffffff (2/1.2/PHB) NET/0-0 (0/5000.0/LOC) DEV/0-1000 (3/1.2/PHB) DEV/0-3000 (3/1.2/PHB) 
+ca137b4f804b:1:64 [1] NCCL INFO ncclTopoGetCpuAffinity: Affinity for GPU 1 is empty, ignoring. (GPU affinity =  ; CPU affinity = 0-31).
+ca137b4f804b:1:64 [1] NCCL INFO NVLS multicast support is not available on dev 1, transport disabled, symmetric multimem disabled
+ca137b4f804b:1:63 [0] NCCL INFO === System : maxBw 24.0 totalBw 24.0 ===
+ca137b4f804b:1:63 [0] NCCL INFO CPU/0-ffffffffffffff (1/2/3)
+ca137b4f804b:1:63 [0] NCCL INFO + PCI[5000.0] - NIC/0-0
+ca137b4f804b:1:63 [0] NCCL INFO                 + NET[1.2] - NET/0-0 (0/0/0/1.250000)
+ca137b4f804b:1:63 [0] NCCL INFO + PCI[24.0] - DEV/0-1000 (10de2c0219da1765)
+ca137b4f804b:1:63 [0] NCCL INFO               + LOC[5000.0] - GPU/0-1000
+ca137b4f804b:1:63 [0] NCCL INFO + PCI[24.0] - DEV/0-3000 (10de2c0219da1765)
+ca137b4f804b:1:63 [0] NCCL INFO               + LOC[5000.0] - GPU/0-3000
+ca137b4f804b:1:63 [0] NCCL INFO ==========================================
+ca137b4f804b:1:64 [1] NCCL INFO Pattern 4, crossNic 0, nChannels 1, bw 24.000000/24.000000, type PHB/PIX, sameChannels 1
+ca137b4f804b:1:63 [0] NCCL INFO GPU/0-1000 :GPU/0-1000 (0/5000.0/LOC) GPU/0-3000 (4/24.0/PHB) CPU/0-ffffffffffffff (2/24.0/PHB) NET/0-0 (4/1.2/PHB) DEV/0-1000 (1/5000.0/LOC) DEV/0-3000 (3/24.0/PHB) 
+ca137b4f804b:1:64 [1] NCCL INFO  0 : GPU/0-1000 GPU/0-3000
+ca137b4f804b:1:63 [0] NCCL INFO GPU/0-3000 :GPU/0-1000 (4/24.0/PHB) GPU/0-3000 (0/5000.0/LOC) CPU/0-ffffffffffffff (2/24.0/PHB) NET/0-0 (4/1.2/PHB) DEV/0-1000 (3/24.0/PHB) DEV/0-3000 (1/5000.0/LOC) 
+ca137b4f804b:1:63 [0] NCCL INFO NET/0-0 :GPU/0-1000 (4/1.2/PHB) GPU/0-3000 (4/1.2/PHB) CPU/0-ffffffffffffff (2/1.2/PHB) NET/0-0 (0/5000.0/LOC) DEV/0-1000 (3/1.2/PHB) DEV/0-3000 (3/1.2/PHB) 
+ca137b4f804b:1:63 [0] NCCL INFO ncclTopoGetCpuAffinity: Affinity for GPU 0 is empty, ignoring. (GPU affinity =  ; CPU affinity = 0-31).
+ca137b4f804b:1:63 [0] NCCL INFO NVLS multicast support is not available on dev 0, transport disabled, symmetric multimem disabled
+ca137b4f804b:1:64 [1] NCCL INFO Pattern 1, crossNic 0, nChannels 1, bw 24.000000/24.000000, type PHB/PIX, sameChannels 1
+ca137b4f804b:1:64 [1] NCCL INFO  0 : GPU/0-1000 GPU/0-3000
+ca137b4f804b:1:64 [1] NCCL INFO Rank 1: 1 Net devices
+ca137b4f804b:1:64 [1] NCCL INFO Rank 1: 0 CollNet devices
+ca137b4f804b:1:63 [0] NCCL INFO Pattern 4, crossNic 0, nChannels 1, bw 24.000000/24.000000, type PHB/PIX, sameChannels 1
+ca137b4f804b:1:63 [0] NCCL INFO  0 : GPU/0-1000 GPU/0-3000
+ca137b4f804b:1:63 [0] NCCL INFO Pattern 1, crossNic 0, nChannels 1, bw 24.000000/24.000000, type PHB/PIX, sameChannels 1
+ca137b4f804b:1:63 [0] NCCL INFO  0 : GPU/0-1000 GPU/0-3000
+ca137b4f804b:1:63 [0] NCCL INFO Rank 0: 1 Net devices
+ca137b4f804b:1:63 [0] NCCL INFO Rank 0: 0 CollNet devices
+ca137b4f804b:1:64 [1] NCCL INFO comm 0x558022653a10 rank 1 nRanks 2 nNodes 1 localRanks 2 localRank 1 MNNVL 0
+ca137b4f804b:1:63 [0] NCCL INFO Local Net device counts across ranks: min 1 max 1
+ca137b4f804b:1:63 [0] NCCL INFO Local CollNet device counts across ranks: min 0 max 0
+ca137b4f804b:1:64 [1] NCCL INFO Tree 0 : 0 -> 1 -> -1/-1/-1
+ca137b4f804b:1:64 [1] NCCL INFO Tree 1 : 0 -> 1 -> -1/-1/-1
+ca137b4f804b:1:63 [0] NCCL INFO comm 0x55802252f810 rank 0 nRanks 2 nNodes 1 localRanks 2 localRank 0 MNNVL 0
+ca137b4f804b:1:63 [0] NCCL INFO Tree 0 : -1 -> 0 -> 1/-1/-1
+ca137b4f804b:1:63 [0] NCCL INFO Tree 1 : -1 -> 0 -> 1/-1/-1
+ca137b4f804b:1:64 [1] NCCL INFO Ring 00 : 0 -> 1 -> 0
+ca137b4f804b:1:64 [1] NCCL INFO Ring 01 : 0 -> 1 -> 0
+ca137b4f804b:1:64 [1] NCCL INFO Trees [0] -1/-1/-1->1->0 [1] -1/-1/-1->1->0
+ca137b4f804b:1:64 [1] NCCL INFO P2P Chunksize set to 131072
+ca137b4f804b:1:63 [0] NCCL INFO Channel 00/02 : 0 1
+ca137b4f804b:1:63 [0] NCCL INFO Channel 01/02 : 0 1
+ca137b4f804b:1:63 [0] NCCL INFO Ring 00 : 1 -> 0 -> 1
+ca137b4f804b:1:63 [0] NCCL INFO Ring 01 : 1 -> 0 -> 1
+ca137b4f804b:1:63 [0] NCCL INFO Trees [0] 1/-1/-1->0->-1 [1] 1/-1/-1->0->-1
+ca137b4f804b:1:63 [0] NCCL INFO P2P Chunksize set to 131072
+ca137b4f804b:1:64 [1] NCCL INFO PROFILER/Plugin: Could not find: libnccl-profiler.so
+ca137b4f804b:1:64 [1] NCCL INFO Check P2P Type isAllDirectP2p 1 directMode 1 isAllCudaP2p 1
+ca137b4f804b:1:63 [0] NCCL INFO PROFILER/Plugin: Could not find: libnccl-profiler.so
+ca137b4f804b:1:63 [0] NCCL INFO Check P2P Type isAllDirectP2p 1 directMode 1 isAllCudaP2p 1
+ca137b4f804b:1:66 [0] NCCL INFO [Proxy Service] Device 1 CPU core 25
+ca137b4f804b:1:63 [0] NCCL INFO ncclP2pSchedule: group size used is 2
+ca137b4f804b:1:66 [1] NCCL INFO proxy listening socket at 127.0.0.1<36501>
+ca137b4f804b:1:67 [0] NCCL INFO [Proxy Service] Device 0 CPU core 15
+ca137b4f804b:1:64 [1] NCCL INFO ncclP2pSchedule: group size used is 2
+ca137b4f804b:1:68 [0] NCCL INFO [Proxy Service UDS] Device 0 CPU core 15
+ca137b4f804b:1:67 [0] NCCL INFO proxy listening socket at 127.0.0.1<36005>
+ca137b4f804b:1:69 [0] NCCL INFO [Proxy Service UDS] Device 1 CPU core 15
+ca137b4f804b:1:63 [0] NCCL INFO TUNER/Plugin: Could not find: libnccl-tuner.so
+ca137b4f804b:1:63 [0] NCCL INFO threadThresholds 8/8/64 | 16/8/64 | 512 | 512
+ca137b4f804b:1:63 [0] NCCL INFO 2 coll channels, 2 collnet channels, 0 nvls channels, 2 p2p channels, 2 p2p channels per peer
+ca137b4f804b:1:63 [0] NCCL INFO symmetricSupport 1, cuMemEnable 1, globalGinSupport 0, cuMemGdrSupport 0, contiguousRanksPerHost 2, crossNicSupport 1
+ca137b4f804b:1:64 [1] NCCL INFO threadThresholds 8/8/64 | 16/8/64 | 512 | 512
+ca137b4f804b:1:64 [1] NCCL INFO 2 coll channels, 2 collnet channels, 0 nvls channels, 2 p2p channels, 2 p2p channels per peer
+ca137b4f804b:1:64 [1] NCCL INFO symmetricSupport 1, cuMemEnable 1, globalGinSupport 0, cuMemGdrSupport 0, contiguousRanksPerHost 2, crossNicSupport 1
+ca137b4f804b:1:63 [0] NCCL INFO CC Off, workFifoBytes 1048576
+ca137b4f804b:1:63 [0] NCCL INFO ncclCommInitAll comm 0x55802252f810 rank 0 nranks 2 cudaDev 0 nvmlDev 0 busId 1000 commId 0xde80fdd7887eaba - Init COMPLETE
+ca137b4f804b:1:63 [0] NCCL INFO Init timings - ncclCommInitAll: rank 0 nranks 2 total 0.27 (kernels 0.24, alloc 0.02, bootstrap 0.00, allgathers 0.00, topo 0.01, graphs 0.00, connections 0.00, rest 0.00)
+ca137b4f804b:1:64 [1] NCCL INFO ncclCommInitAll comm 0x558022653a10 rank 1 nranks 2 cudaDev 1 nvmlDev 1 busId 3000 commId 0xde80fdd7887eaba - Init COMPLETE
+ca137b4f804b:1:64 [1] NCCL INFO Init timings - ncclCommInitAll: rank 1 nranks 2 total 0.27 (kernels 0.24, alloc 0.02, bootstrap 0.00, allgathers 0.00, topo 0.00, graphs 0.00, connections 0.00, rest 0.00)
+ca137b4f804b:1:1 [1] NCCL INFO Symmetric VA size=16GB
+ca137b4f804b:1:1 [0] NCCL INFO Symmetric VA size=16GB
+ca137b4f804b:1:67 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0xbde000000 size 10485760 ipcDesc 0x7fdf0400b290
+ca137b4f804b:1:67 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0xbdf400000 size 10485760 ipcDesc 0x7fdf0400ce90
+ca137b4f804b:1:71 [0] NCCL INFO Channel 00/0 : 0[0] -> 1[1] via P2P/direct pointer
+ca137b4f804b:1:66 [1] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0xbdea00000 size 10485760 ipcDesc 0x7fdf0c00b290
+ca137b4f804b:1:67 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0xbdfe00000 size 2097152 ipcDesc 0x7fdf0400e9d0
+ca137b4f804b:1:71 [0] NCCL INFO Channel 01/0 : 0[0] -> 1[1] via P2P/direct pointer
+ca137b4f804b:1:66 [1] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x7fded2400000 size 10485760 ipcDesc 0x7fdf0c00ccb0
+ca137b4f804b:1:70 [1] NCCL INFO Channel 00/0 : 1[1] -> 0[0] via P2P/direct pointer
+ca137b4f804b:1:67 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x7fded2e00000 size 2097152 ipcDesc 0x7fdf04010270
+ca137b4f804b:1:66 [1] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x7fded3000000 size 2097152 ipcDesc 0x7fdf0c00e7f0
+ca137b4f804b:1:70 [1] NCCL INFO Channel 01/0 : 1[1] -> 0[0] via P2P/direct pointer
+ca137b4f804b:1:66 [1] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x7fded3200000 size 2097152 ipcDesc 0x7fdf0c010270
+ca137b4f804b:1:70 [1] NCCL INFO Connected all rings, use ring PXN 0 GDR 1
+ca137b4f804b:1:71 [0] NCCL INFO Connected all rings, use ring PXN 0 GDR 1

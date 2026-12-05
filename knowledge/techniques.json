@@ -3,16 +3,16 @@
     "id": "t01",
     "name": "Poids et activations W4A4 NVFP4",
     "operation": "MMA block-scaled E2M1 × E2M1",
-    "reference": "audit/nvfp4/native-paths.md",
+    "reference": "audit/tensor-cores/mission-02-sm120.md",
     "prerequisites": "SM120/121 selon cible; formes CUDA supportées; packing A/B et E4M3",
     "cost": "0,5625 B/élément avant à-côtés. GEMM 2MNK plus quantization",
     "benefit": "Trafic DRAM et calcul FP4 natif",
     "limits": "Qualité de calibration, saturation, coût A4 à petit M",
     "interactions": "Baseline W4A16, fusion RMSNorm, layout, SASS",
     "license": "BSD-3-Clause CUTLASS, licences FlashInfer/NInfer selon fichiers",
-    "evidence": "implemented",
-    "maturity": "candidat avec implémentation externe",
-    "validation": "Microbenchmarks BF16 et W4A4, Qwen et SASS"
+    "evidence": "local_validated_synthetic",
+    "maturity": "Sonde OMMA+cuBLASLt aux formes épinglées",
+    "validation": "Ablations W4A4, BF16 et W4A16 fusionné, quantification A réelle, qualité Qwen"
   },
   {
     "id": "t02",
@@ -93,31 +93,31 @@
     "id": "t07",
     "name": "CUDA Graphs",
     "operation": "Capture puis rejeu de séquences de kernels et dépendances CUDA",
-    "reference": "audit/multi-gpu/transport.md",
+    "reference": "audit/tensor-cores/mission-02-sm120.md; Graph de 16 MMA courts",
     "prerequisites": "Pointeurs/forme stables ou updates supportées; transport capturable",
     "cost": "Buffers permanents; réduit appels CPU",
     "benefit": "Réduit overhead surtout decode",
     "limits": "Sensibilité shapes, audit replay, erreurs selon dépendances",
     "interactions": "Rings, IPC, PDL et dimension du draft",
     "license": "API CUDA; exemple NInfer-all Apache-2.0",
-    "evidence": "implemented",
+    "evidence": "implemented+local_validated_single_gpu",
     "maturity": "candidat avec implémentation externe",
-    "validation": "Comparer eager/graph, captures de formes et des deux devices"
+    "validation": "Comparer eager et Graphs avec les transports collectifs et layouts du runtime, coût de capture"
   },
   {
     "id": "t08",
     "name": "TP2 sur PCIe",
     "operation": "Shard colonne/ligne, communication des sorties partielles",
-    "reference": "audit/multi-gpu/transport.md",
+    "reference": "audit/multi-gpu/mission-02-results.md",
     "prerequisites": "Collectives, placement Q/KV compatible, P2P ou repli",
     "cost": "Poids locaux réduits; jusqu’à 72 collectives vs PP de référence",
     "benefit": "Agrège capacité et bande passante",
     "limits": "Coût synchronisation et latence, qualité des réductions",
     "interactions": "Format de poids pre-shard, capture",
     "license": "NCCL mixte, autres firmwares/dépendances à vérifier",
-    "evidence": "implemented",
+    "evidence": "local_validated_transport",
     "maturity": "candidat avec implémentation externe",
-    "validation": "NCCL et latence PCIe par taille, offload et exactitude"
+    "validation": "Intégrer collectives au vrai parcours, Graph et qualité multiprocessus"
   },
   {
     "id": "t09",
@@ -138,7 +138,7 @@
     "id": "t10",
     "name": "DFlash et drafters conditionnés",
     "operation": "Diffusion bloc et vérification target",
-    "reference": "audit/speculative-decoding/speculation.md",
+    "reference": "audit/speculative-decoding/mission-02.md",
     "prerequisites": "Proposeur entraîné sur le target, adaptation hidden states et tokenizer",
     "cost": "Modèle draft, KV et transfert du contexte du round",
     "benefit": "Vérification amortie sur plusieurs tokens acceptés",
@@ -178,5 +178,20 @@
     "evidence": "design",
     "maturity": "candidat à qualifier",
     "validation": "Contrôles hit/miss, méta, sorties indépendantes"
+  },
+  {
+    "id": "t13",
+    "name": "QK paginé natif NVFP4",
+    "operation": "MMA SM120a E2M1 UE4M3, pages adressées logiquement et GQA4",
+    "reference": "audit/kv-cache/mission-02-native.md",
+    "prerequisites": "SM120a, page alignée N8, Q/K groupées FP4 sur D",
+    "cost": "0,5625 B/élément avant à-côtés, travail de packing Q/K, masques et scratch du prototype",
+    "benefit": "Évite conversion des fragments Q et K en 16 bits avant QK",
+    "limits": "Données exactement représentables; QK et extension softmax/PV BF16 synthétiques, pas de qualité du modèle",
+    "interactions": "Softmax FP32, layout de V, pages privées, verify, GQA et Split-KV",
+    "license": "Sonde de recherche locale, contrats NVIDIA PTX et références citées",
+    "evidence": "local_validated+independent_local_reproduction",
+    "maturity": "Prototype isolé et réplication indépendante 128K",
+    "validation": "Tester qualité, performances GPU comparables et FP4 P/PV natif"
   }
 ]

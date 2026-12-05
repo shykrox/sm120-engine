@@ -1,0 +1,36 @@
+["podman", "run", "--name", "m02-build-f3a808b0eeac", "--rm", "--pull=never", "--network=none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--env", "NVIDIA_VISIBLE_DEVICES=void", "--env", "TMPDIR=/work", "--volume", "/dev/shm/m02-f3a808b0eeac.n5x2jprw:/work:Z", "--workdir", "/work", "--entrypoint", "/bin/sh", "711046230a9bffebb05cffe74b3b2d83f33ff16dc40e61e1d83ba1e71bc1ff60", "-ec", "nvcc --version; nvcc \"$@\"; cuobjdump -sass benchmark > benchmark.sass", "build", "-std=c++17", "-O3", "-lineinfo", "--generate-code=arch=compute_120a,code=sm_120a", "warp_memory.cu", "-o", "benchmark"]
+nvcc: NVIDIA (R) Cuda compiler driver
+Copyright (c) 2005-2026 NVIDIA Corporation
+Built on Mon_Oct_12_19:25:48_PDT_2026
+Cuda compilation tools, release 13.5, V13.5.37
+Build cuda_13.5.r13.5/compiler.39125733_0
+warp_memory.cu(164): error: no instance of overloaded function "cudaMalloc" matches the argument list
+            argument types are: (const cudaError_t *, unsigned long)
+      do { const cudaError_t result = (cudaMalloc(&result, outputs * sizeof(float))); if (result != cudaSuccess) { std::fprintf(
+                                       ^
+/usr/local/cuda/bin/../targets/x86_64-linux/include/cuda_runtime_api.h(4759): note #3326-D: function "cudaMalloc(void **, size_t)" does not match because argument #1 does not match parameter
+  extern __attribute__((host)) __attribute__((cudart_builtin)) cudaError_t cudaMalloc(void **devPtr, size_t size);
+                                                                           ^
+/usr/local/cuda/bin/../targets/x86_64-linux/include/cuda_runtime.h(875): note #3327-D: candidate function template "cudaMalloc(T **, size_t)" failed deduction
+  static __inline__ __attribute__((host)) cudaError_t cudaMalloc(
+                                                      ^
+
+warp_memory.cu(196): error: argument of type "cudaError_t" (aka "cudaError") is incompatible with parameter of type "const void *"
+              do { const cudaError_t result = (cudaMemcpy(output.data(), result, outputs * sizeof(float), cudaMemcpyDeviceToHost)); if (result != cudaSuccess) { std::fprintf(
+                                                                         ^
+
+warp_memory.cu(196): warning #549-D: variable "result" is used before its value is set
+              do { const cudaError_t result = (cudaMemcpy(output.data(), result, outputs * sizeof(float), cudaMemcpyDeviceToHost)); if (result != cudaSuccess) { std::fprintf(
+                                                                         ^
+
+Remark: The warnings can be suppressed with "-diag-suppress <warning-number>"
+
+warp_memory.cu(216): error: argument of type "cudaError_t" (aka "cudaError") is incompatible with parameter of type "void *"
+      do { const cudaError_t result = (cudaFree(result)); if (result != cudaSuccess) { std::fprintf(
+                                                ^
+
+warp_memory.cu(216): warning #549-D: variable "result" is used before its value is set
+      do { const cudaError_t result = (cudaFree(result)); if (result != cudaSuccess) { std::fprintf(
+                                                ^
+
+3 errors detected in the compilation of "warp_memory.cu".

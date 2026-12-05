@@ -1,0 +1,29 @@
+# Cartographie Qwen3-8B et proposition de format natif
+
+Le [manifeste de provenance](qwen3-reference.json) fixe `Qwen/Qwen3-8B@b968826d9c46dd6066d109eabc6255188de91218`. La [carte JSON](qwen3-operations.json), vérifiable avec `python3 automation/qwen3_operations.py --check`, réconcilie 399 tenseurs de l’index public, 8 190 735 360 paramètres et 16 381 470 720 octets BF16. Les formes sont dérivées de la config et du code et les noms vérifiés contre chacun des cinq shards de l’index. Les headers physiques des poids n’ont pas été ouverts. Les variantes fusionnées, le TP2, les précisions et leurs kernels candidats figurent par couche. [Config et index du checkpoint](https://huggingface.co/Qwen/Qwen3-8B/tree/b968826d9c46dd6066d109eabc6255188de91218).
+
+| Opération | Dimensions logiques pour `M` tokens | Artefact et calcul à qualifier |
+|---|---|---|
+| Embedding | `151936×4096`, gathering de M lignes | Garder BF16 au départ, séparé du head. |
+| RMSNorm attention / MLP | M×4096, poids 4096 | BF16 avec réduction FP32 et sortie compatible quantification A fusionnée. |
+| Q/K/V | `(4096,4096)/(1024,4096)/(1024,4096)`, QKV `(6144,4096)` | W4A4 prépacké, A16 fusionné ou BF16. Respecter les offsets et l’ordre des têtes GQA. |
+| Q/K norm puis RoPE | 32/8 têtes ×128, poids norm 128 par Q/K | Normaliser et faire RoPE avant d’écrire/quantifier K. Éviter la répétition physique de K pour les quatre têtes Q. |
+| QK, softmax, PV | tuiles logiques M×L×128 par tête, groupage 4:1 | Variantes attention A–F, FP32 statistique softmax, QK native possible sur SM120a. |
+| O projection | `(4096,4096)` | TP2 K partagé, puis somme de contributions. Compensation d’échelle avant réduction. |
+| Gate/Up | `2×(12288,4096)`, fusion `(24576,4096)` | Packing à offsets stables et échelles indépendantes par tenseur logique. |
+| SwiGLU, Down | M×12288 → `(4096,12288)` | Gate SiLU puis produit Up, calibration d’activation aux sorties irrégulières et réduction TP2. |
+| RMSNorm finale, head, sampling | M×4096 → M×151936 | Fusion locale à évaluer, garder top-k/logits de réf. et état du générateur par requête. |
+
+36 couches, D=128, GQA4, `max_position_embeddings=40960`, `tie_word_embeddings=false`. En TP2, 16 têtes Q et 4 KV par GPU. Groupes de couches et TP2 utilisent des artefacts de sharding différents. Aucun découpage de D ou de la dimension échelle à l’intérieur d’un bloc FP4. Un head shardé par vocabulaire impose une stratégie de sampling distribuée ou une récollection explicite. Pour chaque GPU, découper Q, K et V séparément avant la fusion QKV, et Gate et Up séparément avant leur fusion. Les offsets des sous-tenseurs d’origine, les facteurs globaux par segment et les épilogues compatibles font partie du contrat. [Validation indépendante des offsets et exemple synthétique](compiler-validation.md).
+
+## Conteneur d’artefacts proposé
+
+Version d’ABI explicite dans un manifeste JSON canonique, payloads binaires alignés mappables en lecture seule et empreinte de chaque plage. Les coordonnées logiques du checkpoint sont stables. Un résultat compilé contient les tuples `tensor_id, logical_op, shape, dtype_original, shard_axis, rank, logical_offsets, physical_shape, stride_bytes, layout_id, scale_schema, storage_dtype, activation_dtype, mma_dtype, acc_dtype, output_dtype, alignment, offset, nbytes, sha256`. La provenance comprend révision et SHA des entrées, tokenizer et chat template, révision du compilateur et des kernels, calibration et seeds, rapports d’erreur et backend ciblé. L’ID de layout comprend la taille de groupe, l’ordre des nibbles, le sens des échelles, la convention de compensation globale et le swizzle. Les descripteurs de dispatch ajoutent l’ID algorithme, le nombre de partitions Split-K, le schéma et le type de leur réduction et les limites workspace. Les blobs peuvent partager une plage immuable quand l’empreinte et le contrat sont identiques.
+
+À l’import, vérifier l’ABI, les tailles et débordements, l’alignement, la couverture des morceaux, les limites, le padding (zéro) et la provenance avant mappage. Un kernel accepte seulement un `layout_id` déclaré. Pour toute projection indisponible, la table de dispatch peut choisir un artefact de précision ou de layout de référence compatible; un format absent produit une erreur au démarrage. Publication transactionnelle d’une nouvelle révision avec journal de validation, puis pointeur atomique. Conserver l’artefact stable antérieur et lier l’exécution à un snapshot. Le runtime ne refait pas de transposition, packing ou sharding des poids à chaque token.
+
+## Calibration et promotions
+
+Comparer W4A4, BF16, W4A16 fusionné et FP8 avec les mêmes inputs. Utiliser échelles par 16 UE4M3 et un facteur supérieur distinct pour NVFP4; aucune hypothèse de stockage identique entre cuBLASLt, CuTe et XQA. Comparer granularités et Four-over-Six à calibration égale, mesurer saturation et erreurs par bloc puis couche. Fusions Gate/Up et QKV peuvent préserver des facteurs globaux distincts; la quantification partagée n’est admise que si le kernel et l’oracle démontrent une équivalence suffisante. Les masques 2:4 exigent un artefact de métadonnées et la validation indépendante du prune/retrain et de l’instruction. Garder embeddings, normes et head en précision de référence tant qu’une ablation ne valide pas leur changement. Séparer transferts, Q/DQ, calcul et épilogue dans les mesures.
+
+Valider d’abord surtensions et valeurs non finies, ordre des échelles, repack et sharding avec tenseurs synthétiques, puis erreurs couche/logits, divergence des sorties, code, raisonnement et contexte long avec seeds et corpus identifiables. Rapporter la performance conjointe à qualité équivalente. Tester séparément l’adaptateur spéculatif et la dépendance au tokenizer et aux hidden states. Aucun checkpoint modifié lors de cette campagne. [Contrats et pistes](../../audit/nvfp4/native-paths.md) · [GEMM mesurée](../../audit/tensor-cores/mission-02-sm120.md).

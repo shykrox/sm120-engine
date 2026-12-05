@@ -2,3 +2,5 @@ timestamp	task_id	from_model	to_model	state	checkpoint	result
 2026-12-05T18:24:00+00:00	P05	gpt-6-luna/medium	gpt-6.2-sol/ultra	Escalated	agents/handoffs/p05-capy-identity.md	CapyFlash identifié par variante capy-flash, analyse du transport déléguée
 2026-12-05T18:35:00+00:00	P05	gpt-6-luna/medium	gpt-6.2-sol/ultra	Validated	reports/independent-validation.md	CapyFlash identifié et transports confirmés au code; les performances sur Godzilla restent ouvertes
 2026-12-05T18:35:00+00:00	P06	gpt-6.1-terra/high	gpt-6.2-sol/ultra	Validated	reports/independent-validation.md	XQA GQA dépaquette K/V puis MMA 16 bits au pin; wheel et variantes verify à relier
+2026-12-05T20:10:30+00:00	M02-D2	direction	gpt-6.2-sol/ultra	Escalated	agents/checkpoints/m02-bf16-reduction.md	Écart BF16 apparié M4 répété sur deux RTX; isoler la réduction Split-K sans relâcher oracle
+2026-12-05T20:17:35+00:00	M02-D2	gpt-6.2-sol/ultra	gpt-6.2-sol/ultra	Validated	audit/nvfp4/mission-02-reduction.md	Sur deux RTX, à algo 23 et Split-K=3 constants, INPLACE diverge et COMPUTE_TYPE est exact; contrat et coût workspace confirmés

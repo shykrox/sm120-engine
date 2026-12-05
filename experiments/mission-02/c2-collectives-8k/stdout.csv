@@ -1,0 +1,11 @@
+record,case,dtype,gpu_a,gpu_b,bytes,output_bytes,sample,iterations,nccl_version,status,event_a_ms,event_b_ms,host_ms,error_domain,error_code,detail
+case,all_reduce,bf16,0,1,8192,8192,-2,0,23203,started,,,,,0,""
+measurement,all_reduce,bf16,0,1,8192,8192,0,1,23203,ok,0.013888000,0.012768000,0.017714000,,0,""
+measurement,all_reduce,bf16,0,1,8192,8192,1,1,23203,ok,0.015648000,0.014496000,0.019798000,,0,""
+measurement,all_reduce,bf16,0,1,8192,8192,2,1,23203,ok,0.015008000,0.013824000,0.019237000,,0,""
+measurement,all_reduce,bf16,0,1,8192,8192,3,1,23203,ok,0.018848000,0.018719999,0.023545000,,0,""
+measurement,all_reduce,bf16,0,1,8192,8192,4,1,23203,ok,0.014464000,0.012288000,0.018525000,,0,""
+measurement,all_reduce,bf16,0,1,8192,8192,5,1,23203,ok,0.014496000,0.012480000,0.018294000,,0,""
+measurement,all_reduce,bf16,0,1,8192,8192,6,1,23203,ok,0.020288000,0.019200001,0.024296000,,0,""
+measurement,all_reduce,bf16,0,1,8192,8192,7,1,23203,ok,0.011264000,0.010272000,0.015089000,,0,""
+measurement,all_reduce,bf16,0,1,8192,8192,8,1,23203,ok,0.012832000,0.010656000,0.016561000,,0,""

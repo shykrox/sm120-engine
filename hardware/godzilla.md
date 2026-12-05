@@ -47,3 +47,18 @@ L’image Podman NVIDIA CUDA 13.5 de développement préexistante `docker.io/nvi
 | `GPU_DIRECT_RDMA_SUPPORTED` | 116 | 0 |
 
 Ces maxima structurent les tests d’occupation et de taille de tile. Les ressources d’un kernel, le calendrier des warps, l’arrondi de l’allocation de registres et la forme des blocs réduisent la limite pratique. Le support Tensor Map et cluster se lit à côté de la matrice des formes TMA précises. L’attribut GPUDirect RDMA est distinct d’un essai GPUDirect Storage.
+
+## Mesures de la deuxième campagne
+
+Les deux RTX 5080 passent à 32 GT/s ×8 pendant les transferts expérimentaux. La topologie `PHB`, les deux ports racine, NUMA 0 et les identités IOMMU ont été relevés sans changement de réglage. Le statut CUDA est passé du résultat déclaré à la [validation de transferts](../audit/multi-gpu/mission-02-results.md). L’image CUDA existante a fourni `nvcc` 13.5.37, `cuobjdump`, CUDA Runtime 13050 et NCCL 2.32.3. Nsight Compute se lance et signale `ERR_NVGPUCTRPERM`; aucun résultat de compteur n’a été obtenu. Nsight Systems n’a pas été trouvé dans le PATH de l’image inspectée. Voir [preuves de version, journaux et instantanés](../experiments/mission-02/).
+
+| Groupe Linux | Cœurs logiques utilisés (SMT voisin) | L3 partagé | Chase aléatoire 64 MiB | Copie 256 MiB, 4 threads physiques |
+|---|---|---:|---:|---:|
+| CCD avec 3D V-Cache | 0–7 (16–23) | 96 MiB | 20,39 ns sur CPU0 | 48,38 Go/s |
+| Autre CCD | 8–15 (24–31) | 32 MiB | 73,88 ns sur CPU8 | 55,11 Go/s |
+
+Le chase mesure une chaîne dépendante, un passage de warmup et sept répétitions. À 64 Kio, la médiane vaut 3,33/2,52 ns sur CPU0/8, à 16 Mio 13,98/10,08 ns, à 128 Mio 60,51/82,57 ns et à 256 Mio 80,00/88,77 ns. La copie compte lecture et écriture logiques hors validation, médiane de sept répétitions affectées avec `taskset`. Les groupes mixtes à quatre et huit threads mesurent 51,12/51,42 Go/s. Pour une boucle CPU de planification, tester les deux CCD avec les accès et la contention propres au runtime. Aucun réglage d’affinité système n’a été changé. [Données RAM et provenance](../experiments/mission-02/ram-environment.txt).
+
+La fréquence de repos relevée était 180 MHz SM et 405 MHz mémoire, maxima annoncés par NVML de 3 090/15 001 MHz. Les relevés en cours de campagne ont atteint 2 880/2 850 MHz SM et 14 801 MHz mémoire sur les deux cartes. Températures d’environ 39–40 °C aux relevés de repos, avec point observé lors d’une campagne 49,58/43,49 °C et puissance maximale échantillonnée 63,73/55,46 W. Les courtes charges peuvent finir entre deux relevés NVML. Le plafond de puissance relevé est 360 W par défaut, 380 W maximum. NVML expose la marge thermique `T.Limit`, environ 48/49 °C lors du contrôle, seuils spécifiés 0 °C operating, −2 °C slowdown et −5 °C shutdown, en coordonnées de marge. Ce ne sont pas des températures absolues. [Manifests](../experiments/mission-02/).
+
+La copie GPU isolée atteint 817,73 et 817,64 Go/s logiques à 256 Mio par tampon. La transition en agrandissant les tampons est cohérente avec l’attribut L2 de 64 Mio. Les compteurs matériels et la contention réelle du moteur restent des essais distincts. [Rapport SM120](../audit/tensor-cores/mission-02-sm120.md).

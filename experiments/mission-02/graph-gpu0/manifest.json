@@ -1,0 +1,29 @@
+{
+  "git_head": "fda85422b8f2b03f5a566ab4bd37e79b227752d8",
+  "source": "benchmarks/mission-02/warp_memory.cu",
+  "source_sha256": "16aa98ac58cda22230d8718be4a3643ef2e3ee9d481496774e097ca29fc2613f",
+  "utc": "2026-12-05T20:05:44.919322+00:00",
+  "args": [
+    "graph",
+    "0"
+  ],
+  "image_id": "711046230a9bffebb05cffe74b3b2d83f33ff16dc40e61e1d83ba1e71bc1ff60",
+  "image_digest": "sha256:d3fa71793540a2b76ab227ee00016e754da2758b7a51b49bc8a72543af5a8bc2",
+  "kernel": "7.3.6-300.fc45.x86_64",
+  "services_before": "Id=ai-lan.service\nActiveState=active\nActiveEnterTimestampMonotonic=27519929\nMainPID=3137\n\nId=comfyui.service\nActiveState=active\nActiveEnterTimestampMonotonic=9994315\nMainPID=1477\n\nId=gpustack.service\nActiveState=active\nActiveEnterTimestampMonotonic=16805805\nMainPID=1955\n\nId=opencode-ai.service\nActiveState=active\nActiveEnterTimestampMonotonic=16852976\nMainPID=2034",
+  "samples": [],
+  "git_source_matches": true,
+  "temporary": "/dev/shm/m02-6bf583a57636.ts_ip49c",
+  "container_names": [
+    "m02-build-6bf583a57636",
+    "m02-run-6bf583a57636"
+  ],
+  "containers_removed": {
+    "m02-build-6bf583a57636": true,
+    "m02-run-6bf583a57636": true
+  },
+  "status": "error",
+  "issue": "build failed with exit 2",
+  "temporary_removed": true,
+  "services_after": "Id=ai-lan.service\nActiveState=active\nActiveEnterTimestampMonotonic=27519929\nMainPID=3137\n\nId=comfyui.service\nActiveState=active\nActiveEnterTimestampMonotonic=9994315\nMainPID=1477\n\nId=gpustack.service\nActiveState=active\nActiveEnterTimestampMonotonic=16805805\nMainPID=1955\n\nId=opencode-ai.service\nActiveState=active\nActiveEnterTimestampMonotonic=16852976\nMainPID=2034"
+}

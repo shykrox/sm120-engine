@@ -3,17 +3,17 @@
     "id": "mma-nvfp4-dense",
     "technique": "MMA warp NVFP4 dense",
     "condition": "SM100: tcgen05 spécifique; SM120/121: warp MMA avec version/cible appropriée",
-    "evidence": "local_compile_and_sass",
-    "reference": "ISA PTX; code CUTLASS/NInfer et sonde CUDA 13.5 avec OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X",
-    "validation": "Compiler les kernels de moteur, relever le chemin actif et tester numériquement sur GPU"
+    "evidence": "local_validated+independent_static_review",
+    "reference": "audit/tensor-cores/mission-02-sm120.md; PTX et SASS sm_120a; deux RTX 5080, trois motifs exacts",
+    "validation": "Mesurer et attribuer les chemins de kernels sélectionnés par forme; sm_120f/SM121 compilation seule"
   },
   {
     "id": "mma-mx-lowbits",
     "technique": "MMA MXFP4, MXFP8, FP6",
     "condition": "SM12x: formes et cibles distinctes de W4A4 NVFP4",
-    "evidence": "specified+implemented",
-    "reference": "ISA PTX et CuTe au pin",
-    "validation": "Vérifier variantes du type, exposition du toolkit et layout"
+    "evidence": "local_validated_mxfp4_warp+local_api_mxfp8+specified_fp6",
+    "reference": "audit/tensor-cores/mission-02-sm120.md; OMMA.SF MXFP4 E8, descripteurs cuBLASLt MXFP4 rejetés",
+    "validation": "Qualifier MXFP4 GEMM complet, SASS du chemin MXFP8 actif et FP6 séparément"
   },
   {
     "id": "mma-tcgen05",
@@ -67,9 +67,9 @@
     "id": "nvfp4-paged-xqa",
     "technique": "KV NVFP4 XQA decode",
     "condition": "SM12x selon forme, type Q et sélection du backend; source XQA au pin déquantifie K/V pour MMA 16 bits",
-    "evidence": "implemented+independent_static_review",
-    "reference": "Audit P03D et code FlashInfer csrc/xqa/mha.cu, mma.cuh contrôlés en P06",
-    "validation": "Instrumenter le binaire réellement distribué et vLLM; mesurer q_len et masques du verify"
+    "evidence": "implemented+independent_static_review+wheel_source_verified",
+    "reference": "audit/kv-cache/mission-02-native.md; vLLM 281bfa5 / flashinfer-python 0.7.6.post1 / .so active non relevée",
+    "validation": "Identifier et désassembler module JIT/AOT chargé; instrumenter modèles verify réel"
   },
   {
     "id": "nvfp4-dense-qkpv",
@@ -81,42 +81,74 @@
   },
   {
     "id": "peer-access",
-    "technique": "Capacité CUDA P2P",
-    "condition": "Pilote annonce accès r/w, tableaux, sans atomiques natives; topologie PHB",
-    "evidence": "local_validated",
-    "reference": "cuDeviceCanAccessPeer/cuDeviceGetP2PAttribute et nvidia-smi",
-    "validation": "Transferts chronométrés et intègres sous charge"
+    "technique": "CUDA P2P direct et accès distant",
+    "condition": "RTX 5080 ×2, pilote 620.73.04, PHB Gen5 ×8, atomiques natives annoncées non disponibles",
+    "evidence": "local_validated+independent_local_reproduction",
+    "reference": "audit/multi-gpu/mission-02-results.md; p2p-matrix et independent-peer",
+    "validation": "Mesurer avec un runtime complet et vérifier stabilité/capture"
   },
   {
     "id": "nccl",
     "technique": "NCCL et Custom AllReduce",
-    "condition": "Code prévoit chemins P2P et repli; décision runtime inconnue sur Godzilla",
-    "evidence": "implemented",
-    "reference": "NCCL/vLLM au pin",
-    "validation": "Tracer le transport retenu et mesurer petites réponses"
+    "condition": "NCCL 2.32.3, P2P/direct pointer et repli SHM/direct explicite, deux rangs dans un processus",
+    "evidence": "local_validated+independent_static_review",
+    "reference": "audit/multi-gpu/mission-02-results.md; collectives et logs CUDA/NCCL",
+    "validation": "Comparer MPI/multiprocessus, graphs et plus de cellules proches de 8–256 Kio"
   },
   {
     "id": "pipeline-staged-host",
     "technique": "Pipeline hôte épinglé, D2H/H2D",
     "condition": "Référence NInfer-all; gains et capture à vérifier en configuration cible",
-    "evidence": "implemented",
-    "reference": "NInfer-all StageLink au pin",
-    "validation": "Comparer host/direct/eager/graph"
+    "evidence": "implemented+local_validated_transport",
+    "reference": "NInfer-all StageLink au pin; sonde RAM épinglée, pas stage d’un moteur",
+    "validation": "Comparer host/direct/eager/graph avec pipeline et faible M"
   },
   {
     "id": "dflash-qwen3",
     "technique": "DFlash Qwen3-8B",
     "condition": "Draft public et intégrations à épingler; efficacité dépend du placement et du verify",
     "evidence": "announced+author_tested",
-    "reference": "Publication et modèle de proposition z-lab",
-    "validation": "Vérifier modes thinking, backend et sorties"
+    "reference": "audit/speculative-decoding/mission-02.md; pins auteur, Speculators et DFlash b16",
+    "validation": "Tester révisions et mode spécifiés, puis l’écart d’acceptation NVFP4"
   },
   {
     "id": "native-gen5",
     "technique": "Liaisons PCIe Gen5 ×8 + ×8",
-    "condition": "Câblage x8 et capacité Gen5 observés, vitesse Gen1 au repos",
+    "condition": "Deux liens PCIe Gen1 ×8 à l’arrêt et Gen5 ×8 sous transfert",
     "evidence": "local_validated",
-    "reference": "PCIe sysfs, lspci et nvidia-smi",
-    "validation": "Observer négociation effective et débit sous transfert"
+    "reference": "hardware/godzilla.md; instantanés PCIe de p2p-matrix",
+    "validation": "Observer fréquence et stabilité sous charge et fenêtre production réelle"
+  },
+  {
+    "id": "nvfp4-paged-native-qk",
+    "technique": "QK paginé NVFP4 natif",
+    "condition": "sm_120a, D128 GQA4, masque causal, tables permutées",
+    "evidence": "local_validated+independent_local_reproduction",
+    "reference": "audit/kv-cache/mission-02-native.md et mission-02-attention-context.md, plus validation indépendante",
+    "validation": "Isoler la qualité de quantification réelle, la comparaison kernel optimisé et le PV natif"
+  },
+  {
+    "id": "peer-ipc-event",
+    "technique": "CUDA IPC et dépendances CUDA Event inter-GPU",
+    "condition": "Deux processus pour lecture IPC; deux streams et cartes pour événement dans un processus",
+    "evidence": "local_validated",
+    "reference": "audit/multi-gpu/mission-02-results.md",
+    "validation": "Tester capture/replay et durée de vie dans un vrai runtime"
+  },
+  {
+    "id": "cublaslt-nvfp4",
+    "technique": "cuBLASLt W4A4 NVFP4",
+    "condition": "E2M1, UE4M3, FP32 accumulation, BF16 sortie; 9 formes sur deux cartes",
+    "evidence": "local_validated_api",
+    "reference": "audit/tensor-cores/mission-02-sm120.md",
+    "validation": "Attribuer SASS du kernel de bibliothèque actif; ajouter vraie quantification A"
+  },
+  {
+    "id": "nvfp4-paged-native-qk-bf16-v",
+    "technique": "QK paginé NVFP4, softmax FP32 et PV avec stockage BF16",
+    "condition": "D128, 1 tête KV GQA4, 8 longueurs de 1024 à 262144 en GPU0, réplication GPU1 à 131072",
+    "evidence": "local_validated+independent_local_reproduction",
+    "reference": "audit/kv-cache/mission-02-attention-context.md; V3 et independent-attention-131072-gpu1",
+    "validation": "Mesurer sous layouts et valeurs réalistes, mesurer pipeline optimisé et rollback"
   }
 ]

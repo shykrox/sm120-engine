@@ -1,77 +1,92 @@
 source_id	level	report	scope	next_action
-sglang	partial_source_audit	audit/engines/sglang.md	Ordonnanceur, Radix/pools de KV, exécution, sampling, SM120	Lire les limites de la fiche pour la prochaine preuve
-tensorrt-llm	partial_source_audit	audit/engines/tensorrt-llm.md	Admissibilité et exécution Torch SM120, GEMM et attention sélectionnées	Lire les limites de la fiche pour la prochaine preuve
-vllm	partial_source_audit	audit/engines/vllm.md	Moteur V1, scheduling, cache, SM120, exécution et échantillonnage	Lire les limites de la fiche pour la prochaine preuve
-llama-cpp	partial_source_audit	audit/engines/llama-cpp.md	Serveur, contexte, sampling, cache, CUDA et offload	Lire les limites de la fiche pour la prochaine preuve
+sglang	partial_source_audit	audit/engines/sglang.md	Ordonnanceur, Radix/pools de KV, exécution, sampling, SM120; M02 W4A16 / Marlin	Voir seconde passe audit/engines/mission-02-core.md et protocole SM120
+tensorrt-llm	partial_source_audit	audit/engines/tensorrt-llm.md	Admissibilité et exécution Torch SM120, GEMM et attention sélectionnées; M02 tactiques petit M	Voir seconde passe audit/engines/mission-02-core.md et protocole SM120
+vllm	partial_source_audit	audit/engines/vllm.md	Moteur V1, scheduling, cache, SM120, exécution et échantillonnage; M02 tuiles et dispatch	Voir seconde passe audit/engines/mission-02-core.md et protocole SM120
+llama-cpp	partial_source_audit	audit/engines/llama-cpp.md	Serveur, contexte, sampling, cache, CUDA et offload; M02 few-row MMQ	Voir seconde passe audit/engines/mission-02-core.md et protocole SM120
 ik-llama-cpp	partial_source_audit	audit/engines/offload-and-packed-alternatives.md	CUDA block-scaled, formats packés	Lire les limites de la fiche pour la prochaine preuve
 exllamav3	partial_source_audit	audit/engines/exllamav3.md	Qwen3, KV mixte, méthodes spéculatives, dispatch EXL3	Lire les limites de la fiche pour la prochaine preuve
-exllamav2	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+exllamav2	partial_source_audit	audit/engines/mission-02-indexed.md	Mission 02, lecture de code au pin, section ligne 11	Vérifier code de production, tests et limites selon la section
 ktransformers	partial_source_audit	audit/engines/offload-and-packed-alternatives.md	MoE déporté CPU et buffers épinglés	Lire les limites de la fiche pour la prochaine preuve
 powerinfer	partial_source_audit	audit/engines/offload-and-packed-alternatives.md	Dispatch des opérations sparse et CPU/GPU	Lire les limites de la fiche pour la prochaine preuve
 lmdeploy	partial_source_audit	audit/engines/offload-and-packed-alternatives.md	TurboMind, compatibilité de build et swap KV PyTorch	Lire les limites de la fiche pour la prochaine preuve
-modular-max	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
-mlc-llm	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
-mistral-rs	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
-candle	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
-chitu	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
-rtp-llm	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
-lightllm	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
-aphrodite	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+modular-max	partial_source_audit	audit/engines/mission-02-indexed.md	Mission 02, lecture de code au pin, section ligne 19	Vérifier code de production, tests et limites selon la section
+mlc-llm	partial_source_audit	audit/engines/mission-02-indexed.md	Mission 02, lecture de code au pin, section ligne 27	Vérifier code de production, tests et limites selon la section
+mistral-rs	partial_source_audit	audit/engines/mission-02-indexed.md	Mission 02, lecture de code au pin, section ligne 35	Vérifier code de production, tests et limites selon la section
+candle	partial_source_audit	audit/engines/mission-02-indexed.md	Mission 02, lecture de code au pin, section ligne 43	Vérifier code de production, tests et limites selon la section
+chitu	partial_source_audit	audit/engines/mission-02-indexed.md	Mission 02, lecture de code au pin, section ligne 51	Vérifier code de production, tests et limites selon la section
+rtp-llm	partial_source_audit	audit/engines/mission-02-indexed.md	Mission 02, lecture de code au pin, section ligne 59	Vérifier code de production, tests et limites selon la section
+lightllm	partial_source_audit	audit/engines/mission-02-indexed.md	Mission 02, lecture de code au pin, section ligne 67	Vérifier code de production, tests et limites selon la section
+aphrodite	partial_source_audit	audit/engines/mission-02-indexed.md	Mission 02, lecture de code au pin, section ligne 75	Vérifier code de production, tests et limites selon la section
 flexgen	partial_source_audit	audit/engines/offload-and-packed-alternatives.md	Budget et recouvrement GPU, CPU et stockage	Lire les limites de la fiche pour la prochaine preuve
-airllm	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
-bitnet	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+airllm	partial_source_audit	audit/engines/mission-02-indexed.md	Mission 02, lecture de code au pin, section ligne 83	Vérifier code de production, tests et limites selon la section
+bitnet	partial_source_audit	audit/engines/mission-02-indexed.md	Mission 02, lecture de code au pin, section ligne 91	Vérifier code de production, tests et limites selon la section
 flashinfer	partial_source_audit	audit/kv-cache/attention-nvfp4.md	FA2/XQA, layout des pages NVFP4 et dense FP4 natif	Lire les limites de la fiche pour la prochaine preuve
 flashattention	partial_source_audit	audit/kv-cache/paging-and-offload.md	Attention CuTe `FlashAttentionForwardSm120`	Lire les limites de la fiche pour la prochaine preuve
-cutlass	partial_source_audit	audit/nvfp4/native-paths.md	Atom PTX CuTe, GEMM/tuiles, contrat et test source	Lire les limites de la fiche pour la prochaine preuve
-triton	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
-transformer-engine	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+cutlass	partial_source_audit	audit/nvfp4/native-paths.md	Atom PTX CuTe, GEMM/tuiles, contrat et test source; M02 builder et TestSmall	Voir seconde passe audit/engines/mission-02-core.md et protocole SM120
+triton	partial_source_audit	audit/engines/mission-02-indexed-b.md	Mission 02, lecture de code au pin, section ligne 13	Vérifier code de production, tests et limites selon la section
+transformer-engine	partial_source_audit	audit/engines/mission-02-indexed-b.md	Mission 02, lecture de code au pin, section ligne 23	Vérifier code de production, tests et limites selon la section
 dynamo	partial_source_audit	audit/kv-cache/paging-and-offload.md	Abstraction du worker, annulation et quiescence KV	Lire les limites de la fiche pour la prochaine preuve
 nccl	partial_source_audit	audit/multi-gpu/transport.md	Garde topologie, choix transport et CUDA P2P/IPC	Lire les limites de la fiche pour la prochaine preuve
 lmcache	partial_source_audit	audit/kv-cache/paging-and-offload.md	StorageManager et prefetch asynchrone	Lire les limites de la fiche pour la prochaine preuve
 mooncake	partial_source_audit	audit/kv-cache/paging-and-offload.md	API de cycle de vie des transports et buffers	Lire les limites de la fiche pour la prochaine preuve
 eagle	partial_source_audit	audit/speculative-decoding/speculation.md	Arbres dynamiques et conditionnement	Lire les limites de la fiche pour la prochaine preuve
-marlin	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
-bitblas	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
-aiter	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
-flash-linear-attention	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+marlin	partial_source_audit	audit/engines/mission-02-indexed-b.md	Mission 02, lecture de code au pin, section ligne 33	Vérifier code de production, tests et limites selon la section
+bitblas	partial_source_audit	audit/engines/mission-02-indexed-b.md	Mission 02, lecture de code au pin, section ligne 43	Vérifier code de production, tests et limites selon la section
+aiter	partial_source_audit	audit/engines/mission-02-indexed-b.md	Mission 02, lecture de code au pin, section ligne 53	Vérifier code de production, tests et limites selon la section
+flash-linear-attention	partial_source_audit	audit/engines/mission-02-indexed-b.md	Mission 02, lecture de code au pin, section ligne 63	Vérifier code de production, tests et limites selon la section
 modelopt	partial_source_audit	audit/architectures/qwen3-8b.md	Conversion NVFP4, pack, interprétation des échelles et calibration	Valider le round-trip de formats, le sharding et les distributions de calibration
 compressed-tensors	partial_source_audit	audit/architectures/qwen3-8b.md	Conversion NVFP4, pack, interprétation des échelles et calibration	Valider le round-trip de formats, le sharding et les distributions de calibration
-llm-compressor	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
-torchao	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
-cudnn-frontend	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
-cuda-samples	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+llm-compressor	partial_source_audit	audit/engines/mission-02-indexed-b.md	Mission 02, lecture de code au pin, section ligne 73	Vérifier code de production, tests et limites selon la section
+torchao	partial_source_audit	audit/engines/mission-02-indexed-b.md	Mission 02, lecture de code au pin, section ligne 83	Vérifier code de production, tests et limites selon la section
+cudnn-frontend	partial_source_audit	audit/engines/mission-02-indexed-b.md	Mission 02, lecture de code au pin, section ligne 93	Vérifier code de production, tests et limites selon la section
+cuda-samples	partial_source_audit	audit/engines/mission-02-indexed-b.md	Mission 02, lecture de code au pin, section ligne 103	Vérifier code de production, tests et limites selon la section
 transformers	partial_source_audit	audit/architectures/qwen3-8b.md	Code de référence de Qwen3 et ordre des opérations	Lire les limites de la fiche pour la prochaine preuve
-text-generation-inference	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
-qserve	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
-awq	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
-gptqmodel	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
-flute	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
-medusa	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
-ninfer	partial_source_audit	audit/engines/ninfer.md	Contrat modèle, W4A4/W4A16 et dispatcher	Lire les limites de la fiche pour la prochaine preuve
+text-generation-inference	partial_source_audit	audit/engines/mission-02-indexed.md	Mission 02, lecture de code au pin, section ligne 99	Vérifier code de production, tests et limites selon la section
+qserve	partial_source_audit	audit/engines/mission-02-indexed.md	Mission 02, lecture de code au pin, section ligne 107	Vérifier code de production, tests et limites selon la section
+awq	partial_source_audit	audit/engines/mission-02-indexed-b.md	Mission 02, lecture de code au pin, section ligne 113	Vérifier code de production, tests et limites selon la section
+gptqmodel	partial_source_audit	audit/engines/mission-02-indexed-b.md	Mission 02, lecture de code au pin, section ligne 123	Vérifier code de production, tests et limites selon la section
+flute	partial_source_audit	audit/engines/mission-02-indexed-b.md	Mission 02, lecture de code au pin, section ligne 133	Vérifier code de production, tests et limites selon la section
+medusa	partial_source_audit	audit/engines/mission-02-indexed-b.md	Mission 02, lecture de code au pin, section ligne 143	Vérifier code de production, tests et limites selon la section
+ninfer	partial_source_audit	audit/engines/ninfer.md	Contrat modèle, W4A4/W4A16 et dispatcher; M02 NVFP4 A16 petit M	Voir seconde passe audit/engines/mission-02-core.md et protocole SM120
 ninfer-all	partial_source_audit	audit/engines/ninfer.md	StageLink pipeline et références transverses	Lire les limites de la fiche pour la prochaine preuve
 deepinfer	partial_source_audit	audit/engines/deepinfer.md	Main runner, CUDA Graph, sampling et capture spéculative	Lire les limites de la fiche pour la prochaine preuve
-edge0	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+edge0	partial_source_audit	audit/engines/mission-02-indexed.md	Mission 02, lecture de code au pin, section ligne 115	Vérifier code de production, tests et limites selon la section
 strata	partial_source_audit	audit/engines/strata.md	Decode Int8 dérivé de format NVFP4 et MoE block-scaled	Lire les limites de la fiche pour la prochaine preuve
-strata-zapabob	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
-strata-safetensors	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+strata-zapabob	partial_source_audit	audit/engines/mission-02-indexed.md	Mission 02, lecture de code au pin, section ligne 123	Vérifier code de production, tests et limites selon la section
+strata-safetensors	partial_source_audit	audit/engines/mission-02-indexed.md	Mission 02, lecture de code au pin, section ligne 131	Vérifier code de production, tests et limites selon la section
 colibri	partial_source_audit	audit/engines/colibri.md	Registre de stores, données experts MoE et I/O	Lire les limites de la fiche pour la prochaine preuve
-b12x	partial_source_audit	audit/nvfp4/native-paths.md	Quantizer BF16 vers FP4 et chemins de calcul MoE	Lire les limites de la fiche pour la prochaine preuve
-sparkinfer	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+b12x	partial_source_audit	audit/nvfp4/native-paths.md	Quantizer BF16 vers FP4 et chemins de calcul MoE; M02 W4A16 direct et petits groupes	Voir seconde passe audit/engines/mission-02-core.md et protocole SM120
+sparkinfer	partial_source_audit	audit/engines/mission-02-indexed.md	Mission 02, lecture de code au pin, section ligne 139	Vérifier code de production, tests et limites selon la section
 sparkinfer-k3	partial_source_audit	audit/engines/sparkinfer-k3.md	Scheduler et attention BF16 GQA8 spécialisée	Lire les limites de la fiche pour la prochaine preuve
-sparkinfer-sparsity	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+sparkinfer-sparsity	partial_source_audit	audit/engines/mission-02-indexed.md	Mission 02, lecture de code au pin, section ligne 147	Vérifier code de production, tests et limites selon la section
 dflash2	partial_source_audit	audit/speculative-decoding/speculation.md	Compatibilité du drafter et dispatch de vérification	Lire les limites de la fiche pour la prochaine preuve
-rest	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
-deepgemm	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
-flashmla	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
-deepseek-v3	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+rest	partial_source_audit	audit/engines/mission-02-indexed-b.md	Mission 02, lecture de code au pin, section ligne 153	Vérifier code de production, tests et limites selon la section
+deepgemm	partial_source_audit	audit/engines/mission-02-indexed-b.md	Mission 02, lecture de code au pin, section ligne 163	Vérifier code de production, tests et limites selon la section
+flashmla	partial_source_audit	audit/engines/mission-02-indexed-b.md	Mission 02, lecture de code au pin, section ligne 173	Vérifier code de production, tests et limites selon la section
+deepseek-v3	partial_source_audit	audit/engines/mission-02-indexed.md	Mission 02, lecture de code au pin, section ligne 155	Vérifier code de production, tests et limites selon la section
 dflash	partial_source_audit	audit/speculative-decoding/speculation.md	Drafter par diffusion de bloc et vérification	Lire les limites de la fiche pour la prochaine preuve
 four-over-six	partial_source_audit	audit/nvfp4/native-paths.md	Choix d’échelle par bloc et chemins de référence	Lire les limites de la fiche pour la prochaine preuve
-atom-lowbit	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+atom-lowbit	partial_source_audit	audit/engines/mission-02-indexed-b.md	Mission 02, lecture de code au pin, section ligne 183	Vérifier code de production, tests et limites selon la section
 qwen3-8b	metadata_reviewed	audit/architectures/qwen3-8b.md	Métadonnées, paramètres logiques et plan de compilation	Lire les limites de la fiche pour la prochaine preuve
 ninfer-shykrox-local	local_provenance	sources/frontier-discovery.md	Provenance du checkout existant, révision et branche	Tracer le chemin commité utile en lecture seule et préserver les modifications locales
 sglang-shykrox-local	local_provenance	sources/frontier-discovery.md	Provenance du checkout existant, révision et branche	Tracer le chemin commité utile en lecture seule et préserver les modifications locales
 basalt-shykrox-local	local_provenance	sources/frontier-discovery.md	Provenance du checkout existant, révision et branche	Tracer le chemin commité utile en lecture seule et préserver les modifications locales
-capy-flash	partial_source_audit	audit/engines/capy-flash.md	Construction mailbox et transports direct/hôte, gardes capture et exactitude	Lire les limites de la fiche pour la prochaine preuve
+capy-flash	partial_source_audit	audit/engines/capy-flash.md	Construction mailbox et transports direct/hôte, gardes capture et exactitude; M02 projection entrée, petit M et TP2	Voir seconde passe audit/engines/mission-02-core.md et protocole SM120
 capy-flash-omar	partial_source_audit	audit/engines/capy-flash.md	Comparaison historique des usages mailbox et eager avec v0.17.1	Lire les limites de la fiche pour la prochaine preuve
 dflash-qwen3-8b-draft	metadata_reviewed	audit/speculative-decoding/speculation.md	Métadonnées de compatibilité du drafter Qwen3-8B	Lire les limites de la fiche pour la prochaine preuve
 dflash2-qwen38-27b-draft	metadata_reviewed	audit/speculative-decoding/speculation.md	Métadonnées Qwen3.8-27B, cible distincte	Lire les limites de la fiche pour la prochaine preuve
+sm120-nvfp4-ops	partial_source_audit	audit/engines/mission-02-frontier.md	include/sm120_nvfp4/sparse_mla.hpp:11–30	Lire dépendances, branches et tests ciblés
+quadbit	partial_source_audit	audit/engines/mission-02-frontier.md	cuda/dense_nvfp4_fast_lib.cu:115–140	Lire dépendances, branches et tests ciblés
+horizon-kernels	partial_source_audit	audit/engines/mission-02-frontier.md	nvidia-sm120/scripts/kernels/w4a8_probe.cu:4–21	Lire dépendances, branches et tests ciblés
+flashrt	partial_source_audit	audit/engines/mission-02-frontier.md	csrc/bindings.cpp:258–287	Lire dépendances, branches et tests ciblés
+vllm-sm120-overlay	partial_source_audit	audit/engines/mission-02-frontier.md	patches/vllm/model_executor/kernels/linear/nvfp4/flashinfer.py:22–44	Lire dépendances, branches et tests ciblés
+sglang-sm120-fixes	partial_source_audit	audit/engines/mission-02-frontier.md	patches/01-e4m3-nan-clamp.patch:1–12	Lire dépendances, branches et tests ciblés
+helion	partial_source_audit	audit/engines/mission-02-frontier.md	helion/autotuner/aot_cache.py:2196–2221	Lire dépendances, branches et tests ciblés
+tilelang	partial_source_audit	audit/engines/mission-02-frontier.md	tilelang/autotuner/tuner.py:1354–1376	Lire dépendances, branches et tests ciblés
+sageattention	partial_source_audit	audit/engines/mission-02-frontier.md	sageattention3_blackwell/sageattn3/api.py:125–152	Lire dépendances, branches et tests ciblés
+cudalibrarysamples	partial_source_audit	audit/engines/mission-02-frontier.md	cuBLASLt/LtNvfp4Matmul/main.cpp:18–35	Lire dépendances, branches et tests ciblés
+nccl-tests	partial_source_audit	audit/engines/mission-02-frontier.md	src/all_reduce.cu:491–512	Lire dépendances, branches et tests ciblés
+tilekernels	partial_source_audit	audit/engines/mission-02-frontier.md	tile_kernels/quant/batched_transpose_weight_sf_kernel.py:11–30	Lire dépendances, branches et tests ciblés
+speculators	partial_source_audit	audit/engines/mission-02-frontier.md	docs/user_guide/tutorials/train.md:363–390	Lire dépendances, branches et tests ciblés
+trt-edge-llm	partial_source_audit	audit/engines/mission-02-frontier.md	cpp/kernels/speculative/dflash2CandidateSelector.cu:69–98	Lire dépendances, branches et tests ciblés
+ninfer-ext	partial_source_audit	audit/engines/mission-02-frontier.md	src/models/qwen3_5/load/dflash2.cpp:5–29	Lire dépendances, branches et tests ciblés

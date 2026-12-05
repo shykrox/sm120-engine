@@ -20,3 +20,16 @@ Démarrage local du 5 décembre 2026 sur Godzilla. Le dépôt Git est à `/srv/a
 3. Contrôler `python3 automation/registry.py check` et `python3 automation/verify_refs.py`. Utiliser `git -C sources/<catégorie>/<id> show refs/audit/pinned:<fichier>` pour les pins. Si nécessaire, `automation/sources.py fetch` matérialise les pins manquants sans écraser un autre commit.
 4. Pour la prochaine tranche d’audit, prioriser les spécialisations XQA verify, branchement pipeline/TP et un prototype de layout KV à mesurer. Attribuer des chemins disjoints et enregistrer tout blocage, nouvel essai et provenance.
 5. Actualiser le registre canonique, reconstruire SQLite, vérifier les preuves puis commit les jalons locaux. Arrêter dès qu’une ressource impose une limite vérifiable et consigner précisément le point de reprise.
+
+## Campagne 02 sur Godzilla
+
+Branche de recherche `research/mission-02-sm120`, à partir de `c767f8f`, avec rapports, code expérimental et preuves brutes. [Synthèse](reports/mission-02/executive-summary.md) · [Rapport technique](reports/mission-02/campaign.md) · [Point de reprise](reports/mission-02/resume.md).
+
+| Volet | Jalon et limite de preuve |
+|---|---|
+| CLI et organisation | Les 20 profils TOML apparaissent dans le catalogue CLI. Un enfant lancé via son profil confirme modèle, effort et instruction. Les autres exécutions restent explicitement déléguées dans Work. |
+| Inventaire | 91 références, 15 nouvelles sources Git consultables au SHA, auditeurs sur deux lots précédemment indexés et une seconde passe critique. |
+| Matériel et transport | CPU 9950X3D, deux Gen5 ×8 observés en charge, P2P et repli bidirectionnels intègres, NCCL et custom comparés, IPC et dépendance inter-GPU testés. |
+| Tensor Cores | OMMA native NVFP4 et MXFP4 exécutée sur les deux cartes, cuBLASLt, pack d’activation et GDDR mesurés. Écart BF16 Split-K reproduit puis résolu en réduction FP32. Accès compteurs Nsight Compute refusé dans le conteneur. |
+| Attention | QK natif paginé, preuve sur les deux RTX et reproduction indépendante. Extension de la sonde à softmax/PV BF16 synthétique. Le wheel XQA de référence est inspecté; l’exécution du binaire vLLM/FlashInfer est ouverte. |
+| Compilation et choix | Cartographie Qwen3-8B, format natif, études spéculative et AutoTuning, quatre architectures revues en fonction des preuves. Qualité en tâche, réglages d’ABI et choix final restent ouverts. |
