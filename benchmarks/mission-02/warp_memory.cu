@@ -32,10 +32,26 @@ __device__ __forceinline__ void nvfp4(float (&acc)[4], uint32_t a, uint32_t b,
         : "r"(a), "r"(b), "r"(a_scale), "r"(b_scale), "h"(selector));
 }
 
+__device__ __forceinline__ void mxfp4(float (&acc)[4], uint32_t a, uint32_t b,
+                                      uint32_t a_scale, uint32_t b_scale) {
+    const uint16_t selector = 0;
+    asm volatile(
+        "mma.sync.aligned.kind::mxf4nvf4.block_scale.scale_vec::2X."
+        "m16n8k64.row.col.f32.e2m1.e2m1.f32.ue8m0 "
+        "{%0, %1, %2, %3}, {%4, %4, %4, %4}, {%5, %5},"
+        " {%0, %1, %2, %3}, {%6}, {%8, %8}, {%7}, {%8, %8};\n"
+        : "+f"(acc[0]), "+f"(acc[1]), "+f"(acc[2]), "+f"(acc[3])
+        : "r"(a), "r"(b), "r"(a_scale), "r"(b_scale), "h"(selector));
+}
+
+template <bool use_mxfp4 = false>
 __global__ void warp_mma(float *out, int iterations, uint32_t a, uint32_t b,
                           uint32_t as, uint32_t bs) {
     float acc[4] = {0, 0, 0, 0};
-    for (int step = 0; step < iterations; ++step) nvfp4(acc, a, b, as, bs);
+    for (int step = 0; step < iterations; ++step) {
+        if constexpr (use_mxfp4) mxfp4(acc, a, b, as, bs);
+        else nvfp4(acc, a, b, as, bs);
+    }
     const size_t base = (blockIdx.x * blockDim.x + threadIdx.x) * 4;
     for (int j = 0; j < 4; ++j) out[base + j] = acc[j];
 }
@@ -80,8 +96,9 @@ static double since(std::chrono::steady_clock::time_point start) {
     return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
 }
 
+template <bool use_mxfp4 = false>
 static int inspect_mma(const char *test, uint32_t a, uint32_t b, uint32_t scale, float expected,
-                       int iterations, int repeats, int blocks, int gpu) {
+                       int iterations, int repeats, int blocks, int gpu, uint32_t b_scale = 0x38383838U) {
     std::vector<float> output(size_t(blocks) * threads * 4);
     float *device;
     CUDA(cudaMalloc(&device, output.size() * sizeof(float)));
@@ -90,7 +107,7 @@ static int inspect_mma(const char *test, uint32_t a, uint32_t b, uint32_t scale,
     for (int rep = -1; rep < repeats; ++rep) {
         const auto host = std::chrono::steady_clock::now();
         timer.begin();
-        warp_mma<<<blocks, threads>>>(device, iterations, a, b, scale, 0x38383838U);
+        warp_mma<use_mxfp4><<<blocks, threads>>>(device, iterations, a, b, scale, b_scale);
         CUDA(cudaGetLastError());
         const float ms = timer.end();
         const double host_ms = since(host);
@@ -179,7 +196,7 @@ static int overlap(int src, int blocks) {
             CUDA(cudaSetDevice(src));
             const auto start = std::chrono::steady_clock::now();
             CUDA(cudaEventRecord(mma_timer.start, compute));
-            warp_mma<<<blocks, threads, 0, compute>>>(device_output, steps, 0x22222222U, 0x22222222U,
+            warp_mma<><<<blocks, threads, 0, compute>>>(device_output, steps, 0x22222222U, 0x22222222U,
                                                      0x38383838U, 0x38383838U);
             CUDA(cudaGetLastError());
             CUDA(cudaEventRecord(mma_timer.stop, compute));
@@ -222,7 +239,7 @@ static int overlap(int src, int blocks) {
 
 int main(int argc, char **argv) {
     if (argc != 3 || (std::strcmp(argv[1], "warp") && std::strcmp(argv[1], "memory") &&
-                       std::strcmp(argv[1], "overlap")) ||
+                       std::strcmp(argv[1], "overlap") && std::strcmp(argv[1], "mxwarp")) ||
             (std::strcmp(argv[2], "0") && std::strcmp(argv[2], "1"))) return 2;
     setvbuf(stdout, nullptr, _IOLBF, 0);
     const int gpu = argv[2][0] - '0';
@@ -240,6 +257,16 @@ int main(int argc, char **argv) {
         failed |= inspect_mma("nvfp4_signed", 0xAAAAAAAAU, 0x33333333U, 0x38383838U, -96.0f, 1, 1, 1, gpu);
         if (!failed) failed |= inspect_mma("nvfp4_dependent_TFLOPs", 0x22222222U, 0x22222222U,
                                             0x38383838U, 64.0f, 512, samples, blocks, gpu);
+    } else if (std::strcmp(argv[1], "mxwarp") == 0) {
+        constexpr uint32_t scales = 0x00007f7fU;
+        failed |= inspect_mma<true>("mxfp4_ones", 0x22222222U, 0x22222222U, scales, 64.0f,
+                                    1, 1, 1, gpu, scales);
+        failed |= inspect_mma<true>("mxfp4_group_scale", 0x22222222U, 0x22222222U, 0x00007f80U, 96.0f,
+                                    1, 1, 1, gpu, scales);
+        failed |= inspect_mma<true>("mxfp4_signed", 0xAAAAAAAAU, 0x33333333U, scales, -96.0f,
+                                    1, 1, 1, gpu, scales);
+        if (!failed) failed |= inspect_mma<true>("mxfp4_dependent_TFLOPs", 0x22222222U, 0x22222222U,
+                                                 scales, 64.0f, 512, samples, blocks, gpu, scales);
     } else {
         for (size_t size : {1UL, 8UL, 24UL, 48UL, 128UL, 256UL}) failed |= copy_memory(size, gpu, blocks);
     }
