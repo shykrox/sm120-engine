@@ -97,7 +97,8 @@ def build(source, libs, temporary, name, artifact):
     staged.write_bytes(source.read_bytes())
     args = [*container_args(name, temporary, False), '--entrypoint', '/bin/sh', IMAGE, '-ec',
             'nvcc --version; nvcc "$@"; cuobjdump -sass benchmark > benchmark.sass', 'build',
-            '-std=c++17', '-O3', '-lineinfo', '-arch=sm_120a', source.name, '-o', 'benchmark', *libs]
+            '-std=c++17', '-O3', '-lineinfo', '--generate-code=arch=compute_120a,code=sm_120a',
+            source.name, '-o', 'benchmark', *libs]
     with (artifact / 'build.log').open('w') as stream:
         print(json.dumps(args), file=stream, flush=True)
         result = subprocess.run(args, stdout=stream, stderr=subprocess.STDOUT, check=False, timeout=90)
