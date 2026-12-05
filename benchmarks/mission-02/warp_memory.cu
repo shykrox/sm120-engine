@@ -237,9 +237,61 @@ static int overlap(int src, int blocks) {
     return passed ? 0 : 4;
 }
 
+static int peer_event(int src, int blocks) {
+    const int dst = 1 - src;
+    bool passed = true;
+    std::puts("src,dst,bytes,sample,seed,host_ms,mismatches,status");
+    for (size_t bytes : {8192UL, 33554432UL}) {
+        const size_t count = bytes / sizeof(uint4);
+        uint4 *input, *remote;
+        unsigned *errors;
+        cudaStream_t producer, consumer;
+        cudaEvent_t ready;
+        CUDA(cudaSetDevice(src));
+        CUDA(cudaMalloc(&input, bytes));
+        CUDA(cudaStreamCreateWithFlags(&producer, cudaStreamNonBlocking));
+        CUDA(cudaEventCreateWithFlags(&ready, cudaEventDisableTiming));
+        initialize<<<blocks, threads, 0, producer>>>(input, count);
+        CUDA(cudaGetLastError());
+        CUDA(cudaSetDevice(dst));
+        CUDA(cudaMalloc(&remote, bytes));
+        CUDA(cudaMalloc(&errors, sizeof(*errors)));
+        CUDA(cudaStreamCreateWithFlags(&consumer, cudaStreamNonBlocking));
+        for (int rep = -1; rep < samples; ++rep) {
+            CUDA(cudaMemsetAsync(remote, 0, bytes, consumer));
+            CUDA(cudaMemsetAsync(errors, 0, sizeof(*errors), consumer));
+            CUDA(cudaStreamSynchronize(consumer));
+            const auto start = std::chrono::steady_clock::now();
+            CUDA(cudaSetDevice(src));
+            CUDA(cudaMemcpyPeerAsync(remote, dst, input, src, bytes, producer));
+            CUDA(cudaEventRecord(ready, producer));
+            CUDA(cudaSetDevice(dst));
+            CUDA(cudaStreamWaitEvent(consumer, ready));
+            verify_memory<<<blocks, threads, 0, consumer>>>(remote, count, errors);
+            CUDA(cudaGetLastError());
+            CUDA(cudaStreamSynchronize(consumer));
+            const double host_ms = since(start);
+            unsigned mismatches;
+            CUDA(cudaMemcpy(&mismatches, errors, sizeof(mismatches), cudaMemcpyDeviceToHost));
+            passed &= mismatches == 0;
+            std::printf("%d,%d,%zu,%d,%u,%.9g,%u,%s\n", src, dst, bytes, rep, seed,
+                        host_ms, mismatches, mismatches == 0 ? "ok" : "failed");
+        }
+        CUDA(cudaStreamDestroy(consumer));
+        CUDA(cudaFree(errors));
+        CUDA(cudaFree(remote));
+        CUDA(cudaSetDevice(src));
+        CUDA(cudaEventDestroy(ready));
+        CUDA(cudaStreamDestroy(producer));
+        CUDA(cudaFree(input));
+    }
+    return passed ? 0 : 4;
+}
+
 int main(int argc, char **argv) {
     if (argc != 3 || (std::strcmp(argv[1], "warp") && std::strcmp(argv[1], "memory") &&
-                       std::strcmp(argv[1], "overlap") && std::strcmp(argv[1], "mxwarp")) ||
+                       std::strcmp(argv[1], "overlap") && std::strcmp(argv[1], "mxwarp") &&
+                       std::strcmp(argv[1], "peer-event")) ||
             (std::strcmp(argv[2], "0") && std::strcmp(argv[2], "1"))) return 2;
     setvbuf(stdout, nullptr, _IOLBF, 0);
     const int gpu = argv[2][0] - '0';
@@ -249,6 +301,10 @@ int main(int argc, char **argv) {
     if (property.major != 12 || property.minor != 0) return 3;
     const int blocks = property.multiProcessorCount * 8;
     if (std::strcmp(argv[1], "overlap") == 0) return overlap(gpu, blocks);
+    if (std::strcmp(argv[1], "peer-event") == 0) {
+        CUDA(cudaDeviceEnablePeerAccess(1 - gpu, 0));
+        return peer_event(gpu, blocks);
+    }
     std::puts("test,gpu,sample,bytes,blocks,threads,iterations,event_ms,host_ms,rate,error,seed");
     int failed = 0;
     if (std::strcmp(argv[1], "warp") == 0) {
