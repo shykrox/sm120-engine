@@ -10,3 +10,11 @@ Base de recherche sur Godzilla pour co-optimiser un moteur LLM destiné à Model
 - [Décisions](knowledge/decisions.md)
 
 Le registre `knowledge/registry.sqlite` est consultable avec Python et SQLite. `python3 automation/registry.py status` affiche les tâches. `python3 automation/registry.py rebuild` reconstruit le registre à partir des entrées Git versionnées. `python3 automation/registry.py check` compare le contenu aux entrées et vérifie l’intégrité.
+
+## Résultats de la campagne
+
+- [Synthèse](reports/executive-summary.md) et [rapport de campagne](reports/campaign.md)
+- [Inventaire et reprise des sources](sources/README.md), [registre des pins](knowledge/sources.tsv), [couverture par projet](knowledge/coverage.tsv) et [littérature](sources/papers/literature.md)
+- [ISA SM120](audit/tensor-cores/isa-sm120.md), [NVFP4 et kernels](audit/nvfp4/native-paths.md), [attention et KV](audit/kv-cache/attention-nvfp4.md), [transport](audit/multi-gpu/transport.md) et [spéculation](audit/speculative-decoding/speculation.md)
+- [Matrice de compatibilité](knowledge/compatibility.json), [catalogue](knowledge/techniques.json), [interactions](knowledge/interactions.md) et [régressions](audit/failures/regressions.md)
+- [Architectures candidates](design/candidates.md), [plafonds](audit/memory/roofline.md) et [protocole de benchmarks](benchmarks/protocol.md)

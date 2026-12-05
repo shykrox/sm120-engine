@@ -21,3 +21,29 @@ Les deux ports racine `00:01.1` et `00:01.3` annoncent 32 GT/s ×8 dans `lspci -
 | NAS | `/mnt/nas/ai-assets` déjà monté CIFS, 246 436 073 472 octets libres (~229,52 GiB) au relevé. Les sauvegardes Fedora et deux dossiers de recherche préexistants y ont été repérés. |
 
 Le Ryzen 7 9800X3D de la description initiale est remplacé dans les hypothèses par le processeur observé. La capacité mémoire de référence est dérivée des modules, et les budgets d’exécution utilisent la mémoire effectivement visible par Linux. Les tests de performance retiendront l’état de coexistence avec les services et l’état du lien PCIe au moment des mesures.
+
+Le log de build trouvé dans le checkout NInfer-Shykrox indique un historique `CMAKE_CUDA_ARCHITECTURES=120a` avec `/usr/local/cuda/bin/nvcc`. Cette trace ne localise pas un binaire utilisable aujourd’hui sur l’hôte. Voir également le [relevé indépendant de la Driver API](p2p-capabilities.md).
+
+L’image Podman NVIDIA CUDA 13.5 de développement préexistante `docker.io/nvidia/cuda:13.5.0-devel-ubuntu24.04` a été identifiée localement. Un conteneur éphémère avec cette image a fourni `nvcc` 13.5.37 et `cuobjdump` pour une [sonde de compilation hors GPU](../audit/tensor-cores/compile-probe.md). L’image a été réutilisée sans récupération ni installation. Nsight et les outils à employer en campagne GPU restent à valider.
+
+## Attributs CUDA des deux GPU
+
+`cuDeviceGetAttribute` du pilote 13.5, appelé pour chaque `CUdevice` après `cuInit`, sans contexte ni allocation GPU. Tous les codes de retour sont `CUDA_SUCCESS`. Identifiants d’attribut contrôlés dans `cuda.h` de l’image CUDA 13.5 préexistante.
+
+| Attribut | Identifiant | Valeur sur chacune des RTX 5080 |
+|---|---:|---:|
+| `MULTIPROCESSOR_COUNT` | 16 | 84 SM |
+| `WARP_SIZE` | 10 | 32 threads |
+| `L2_CACHE_SIZE` | 38 | 67 108 864 octets (64 MiB) |
+| `GLOBAL_MEMORY_BUS_WIDTH` | 37 | 256 bits |
+| `MEMORY_CLOCK_RATE` | 36 | 15 001 000 kHz, valeur exposée par le pilote |
+| `MAX_THREADS_PER_MULTIPROCESSOR` | 39 | 1 536 threads (48 warps) |
+| `MAX_REGISTERS_PER_MULTIPROCESSOR` | 82 | 65 536 registres 32 bits |
+| `MAX_SHARED_MEMORY_PER_MULTIPROCESSOR` | 81 | 102 400 octets (100 KiB) |
+| `MAX_SHARED_MEMORY_PER_BLOCK_OPTIN` | 97 | 101 376 octets (99 KiB) |
+| `MAX_BLOCKS_PER_MULTIPROCESSOR` | 106 | 24 blocs |
+| `CLUSTER_LAUNCH` | 120 | 1 |
+| `TENSOR_MAP_ACCESS_SUPPORTED` | 127 | 1 |
+| `GPU_DIRECT_RDMA_SUPPORTED` | 116 | 0 |
+
+Ces maxima structurent les tests d’occupation et de taille de tile. Les ressources d’un kernel, le calendrier des warps, l’arrondi de l’allocation de registres et la forme des blocs réduisent la limite pratique. Le support Tensor Map et cluster se lit à côté de la matrice des formes TMA précises. L’attribut GPUDirect RDMA est distinct d’un essai GPUDirect Storage.

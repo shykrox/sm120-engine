@@ -68,3 +68,5 @@ deepseek-v3	experimental	deepseek-ai/DeepSeek-V3
 dflash	experimental	z-lab/dflash
 four-over-six	quantization	mit-han-lab/fouroversix
 atom-lowbit	quantization	efeslab/Atom
+capy-flash	engines	ValerioDolci/capy-flash
+capy-flash-omar	engines	OmarxGx/capy-flash

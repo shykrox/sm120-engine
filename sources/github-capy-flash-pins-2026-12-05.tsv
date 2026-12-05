@@ -1,0 +1,3 @@
+source_id	category	url	branch	commit	observed_utc	license	storage	evidence
+capy-flash	engines	https://github.com/ValerioDolci/capy-flash	main	2ae0c0750802bf1eb25f3a6f0ac010b323a6fe4a	2026-12-05T18:22:57+00:00	Apache-2.0	remote	git ls-remote --symref HEAD; SPDX from repository metadata; pinned license review pending; fork of Neroued/ninfer
+capy-flash-omar	engines	https://github.com/OmarxGx/capy-flash	main	70e4c89551770af126edde59a457371f3dcfe0a0	2026-12-05T18:22:56+00:00	Apache-2.0	remote	git ls-remote --symref HEAD; SPDX from repository metadata; pinned license review pending; fork of ValerioDolci/capy-flash

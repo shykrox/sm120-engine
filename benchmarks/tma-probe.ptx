@@ -1,0 +1,65 @@
+// Compile-only probe. Substitute .target to match ptxas -arch.
+// SMEM offsets, tensor maps and barriers are deliberately external inputs.
+.version 9.5
+.target sm_120a
+.address_size 64
+
+.visible .entry tma_unicast_cta(
+    .param .u32 dst,
+    .param .u64 map,
+    .param .s32 coord,
+    .param .u32 barrier
+)
+{
+    .reg .b32 %dst, %coord, %barrier;
+    .reg .b64 %map;
+
+    ld.param.u32 %dst, [dst];
+    ld.param.u64 %map, [map];
+    ld.param.s32 %coord, [coord];
+    ld.param.u32 %barrier, [barrier];
+    cp.async.bulk.tensor.1d.shared::cta.global.mbarrier::complete_tx::bytes.tile
+        [%dst], [%map, {%coord}], [%barrier];
+    ret;
+}
+
+.visible .entry tma_unicast_cluster(
+    .param .u32 dst,
+    .param .u64 map,
+    .param .s32 coord,
+    .param .u32 barrier
+)
+{
+    .reg .b32 %dst, %coord, %barrier;
+    .reg .b64 %map;
+
+    ld.param.u32 %dst, [dst];
+    ld.param.u64 %map, [map];
+    ld.param.s32 %coord, [coord];
+    ld.param.u32 %barrier, [barrier];
+    cp.async.bulk.tensor.1d.shared::cluster.global.mbarrier::complete_tx::bytes.tile
+        [%dst], [%map, {%coord}], [%barrier];
+    ret;
+}
+
+.visible .entry tma_multicast_cluster(
+    .param .u32 dst,
+    .param .u64 map,
+    .param .s32 coord,
+    .param .u32 barrier,
+    .param .u16 mask
+)
+{
+    .reg .b16 %mask;
+    .reg .b32 %dst, %coord, %barrier;
+    .reg .b64 %map;
+
+    ld.param.u32 %dst, [dst];
+    ld.param.u64 %map, [map];
+    ld.param.s32 %coord, [coord];
+    ld.param.u32 %barrier, [barrier];
+    ld.param.u16 %mask, [mask];
+    cp.async.bulk.tensor.1d.shared::cluster.global.mbarrier::complete_tx::bytes.multicast::cluster.tile
+        [%dst], [%map, {%coord}], [%barrier], %mask;
+    ret;
+}

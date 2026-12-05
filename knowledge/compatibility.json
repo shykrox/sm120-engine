@@ -1,1 +1,122 @@
-[]
+[
+  {
+    "id": "mma-nvfp4-dense",
+    "technique": "MMA warp NVFP4 dense",
+    "condition": "SM100: tcgen05 spécifique; SM120/121: warp MMA avec version/cible appropriée",
+    "evidence": "local_compile_and_sass",
+    "reference": "ISA PTX; code CUTLASS/NInfer et sonde CUDA 13.5 avec OMMA.SF.16864.F32.E2M1.E2M1.UE4M3.4X",
+    "validation": "Compiler les kernels de moteur, relever le chemin actif et tester numériquement sur GPU"
+  },
+  {
+    "id": "mma-mx-lowbits",
+    "technique": "MMA MXFP4, MXFP8, FP6",
+    "condition": "SM12x: formes et cibles distinctes de W4A4 NVFP4",
+    "evidence": "specified+implemented",
+    "reference": "ISA PTX et CuTe au pin",
+    "validation": "Vérifier variantes du type, exposition du toolkit et layout"
+  },
+  {
+    "id": "mma-tcgen05",
+    "technique": "MMA tcgen05 et TMEM",
+    "condition": "SM10x/SM11x selon forme; indisponible sur SM120/121",
+    "evidence": "specified",
+    "reference": "ISA PTX 9.4",
+    "validation": "Éviter la sélection de ces chemins sur SM12x"
+  },
+  {
+    "id": "mma-nvfp4-sparse",
+    "technique": "MMA NVFP4 2:4 dense/sparse",
+    "condition": "Forme sparse compacte SM120a/SM121a selon ISA; qualité inconnue",
+    "evidence": "specified+implemented",
+    "reference": "ISA PTX; test source CUTLASS",
+    "validation": "Assembler la forme, contrôler métadonnées et qualité"
+  },
+  {
+    "id": "tma-baseline",
+    "technique": "TMA bulk tensor",
+    "condition": "SM12x: unicast CTA UTMALDG.1D; cluster multicast/unicast 1D compilent avec branche syscall au pin 13.5, contrairement à multicast direct SM100a",
+    "evidence": "local_compile_and_sass",
+    "reference": "ISA PTX, CUTLASS et benchmarks/tma-probe.ptx avec désassemblage et relocations",
+    "validation": "Mesurer comportement et coût des chemins, sans extrapoler aux autres formes TMA"
+  },
+  {
+    "id": "fp4-flashinfer-gemm",
+    "technique": "FlashInfer GEMM FP4 SM12x",
+    "condition": "Backends et formats selon shape, versions et layout",
+    "evidence": "implemented",
+    "reference": "mm_fp4 et code dispatch au pin",
+    "validation": "Comparer direct CUTLASS et b12x sur formes réelles"
+  },
+  {
+    "id": "w4a16-ninfer",
+    "technique": "Poids NVFP4, MMA BF16",
+    "condition": "SM120 et autres targets selon backend; conversion avant calcul",
+    "evidence": "implemented",
+    "reference": "NInfer nvfp4_a16_mma.cuh",
+    "validation": "Comparer GEMV/decode à A4 en qualité et latence"
+  },
+  {
+    "id": "nvfp4-paged-fa2",
+    "technique": "KV NVFP4 avec FA2 prefill",
+    "condition": "SM120/121, selon backend, taille de tête et layout; calcul par déquantification vers 16 bits",
+    "evidence": "implemented",
+    "reference": "FlashInfer et vLLM au pin",
+    "validation": "Contrôle D=128, taille de page, GQA et qualité"
+  },
+  {
+    "id": "nvfp4-paged-xqa",
+    "technique": "KV NVFP4 XQA decode",
+    "condition": "SM12x selon forme, type Q et sélection du backend; source XQA au pin déquantifie K/V pour MMA 16 bits",
+    "evidence": "implemented+independent_static_review",
+    "reference": "Audit P03D et code FlashInfer csrc/xqa/mha.cu, mma.cuh contrôlés en P06",
+    "validation": "Instrumenter le binaire réellement distribué et vLLM; mesurer q_len et masques du verify"
+  },
+  {
+    "id": "nvfp4-dense-qkpv",
+    "technique": "Attention dense QK/PV NVFP4",
+    "condition": "Implémentée séparément sur SM120; adaptation pour cache paginé",
+    "evidence": "implemented",
+    "reference": "FlashInfer dense SM120 au pin",
+    "validation": "Tester packing V, écriture paginée et débit utile"
+  },
+  {
+    "id": "peer-access",
+    "technique": "Capacité CUDA P2P",
+    "condition": "Pilote annonce accès r/w, tableaux, sans atomiques natives; topologie PHB",
+    "evidence": "local_validated",
+    "reference": "cuDeviceCanAccessPeer/cuDeviceGetP2PAttribute et nvidia-smi",
+    "validation": "Transferts chronométrés et intègres sous charge"
+  },
+  {
+    "id": "nccl",
+    "technique": "NCCL et Custom AllReduce",
+    "condition": "Code prévoit chemins P2P et repli; décision runtime inconnue sur Godzilla",
+    "evidence": "implemented",
+    "reference": "NCCL/vLLM au pin",
+    "validation": "Tracer le transport retenu et mesurer petites réponses"
+  },
+  {
+    "id": "pipeline-staged-host",
+    "technique": "Pipeline hôte épinglé, D2H/H2D",
+    "condition": "Référence NInfer-all; gains et capture à vérifier en configuration cible",
+    "evidence": "implemented",
+    "reference": "NInfer-all StageLink au pin",
+    "validation": "Comparer host/direct/eager/graph"
+  },
+  {
+    "id": "dflash-qwen3",
+    "technique": "DFlash Qwen3-8B",
+    "condition": "Draft public et intégrations à épingler; efficacité dépend du placement et du verify",
+    "evidence": "announced+author_tested",
+    "reference": "Publication et modèle de proposition z-lab",
+    "validation": "Vérifier modes thinking, backend et sorties"
+  },
+  {
+    "id": "native-gen5",
+    "technique": "Liaisons PCIe Gen5 ×8 + ×8",
+    "condition": "Câblage x8 et capacité Gen5 observés, vitesse Gen1 au repos",
+    "evidence": "local_validated",
+    "reference": "PCIe sysfs, lspci et nvidia-smi",
+    "validation": "Observer négociation effective et débit sous transfert"
+  }
+]

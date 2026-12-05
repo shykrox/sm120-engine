@@ -1,0 +1,77 @@
+source_id	level	report	scope	next_action
+sglang	partial_source_audit	audit/engines/sglang.md	Ordonnanceur, Radix/pools de KV, exécution, sampling, SM120	Lire les limites de la fiche pour la prochaine preuve
+tensorrt-llm	partial_source_audit	audit/engines/tensorrt-llm.md	Admissibilité et exécution Torch SM120, GEMM et attention sélectionnées	Lire les limites de la fiche pour la prochaine preuve
+vllm	partial_source_audit	audit/engines/vllm.md	Moteur V1, scheduling, cache, SM120, exécution et échantillonnage	Lire les limites de la fiche pour la prochaine preuve
+llama-cpp	partial_source_audit	audit/engines/llama-cpp.md	Serveur, contexte, sampling, cache, CUDA et offload	Lire les limites de la fiche pour la prochaine preuve
+ik-llama-cpp	partial_source_audit	audit/engines/offload-and-packed-alternatives.md	CUDA block-scaled, formats packés	Lire les limites de la fiche pour la prochaine preuve
+exllamav3	partial_source_audit	audit/engines/exllamav3.md	Qwen3, KV mixte, méthodes spéculatives, dispatch EXL3	Lire les limites de la fiche pour la prochaine preuve
+exllamav2	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+ktransformers	partial_source_audit	audit/engines/offload-and-packed-alternatives.md	MoE déporté CPU et buffers épinglés	Lire les limites de la fiche pour la prochaine preuve
+powerinfer	partial_source_audit	audit/engines/offload-and-packed-alternatives.md	Dispatch des opérations sparse et CPU/GPU	Lire les limites de la fiche pour la prochaine preuve
+lmdeploy	partial_source_audit	audit/engines/offload-and-packed-alternatives.md	TurboMind, compatibilité de build et swap KV PyTorch	Lire les limites de la fiche pour la prochaine preuve
+modular-max	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+mlc-llm	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+mistral-rs	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+candle	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+chitu	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+rtp-llm	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+lightllm	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+aphrodite	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+flexgen	partial_source_audit	audit/engines/offload-and-packed-alternatives.md	Budget et recouvrement GPU, CPU et stockage	Lire les limites de la fiche pour la prochaine preuve
+airllm	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+bitnet	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+flashinfer	partial_source_audit	audit/kv-cache/attention-nvfp4.md	FA2/XQA, layout des pages NVFP4 et dense FP4 natif	Lire les limites de la fiche pour la prochaine preuve
+flashattention	partial_source_audit	audit/kv-cache/paging-and-offload.md	Attention CuTe `FlashAttentionForwardSm120`	Lire les limites de la fiche pour la prochaine preuve
+cutlass	partial_source_audit	audit/nvfp4/native-paths.md	Atom PTX CuTe, GEMM/tuiles, contrat et test source	Lire les limites de la fiche pour la prochaine preuve
+triton	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+transformer-engine	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+dynamo	partial_source_audit	audit/kv-cache/paging-and-offload.md	Abstraction du worker, annulation et quiescence KV	Lire les limites de la fiche pour la prochaine preuve
+nccl	partial_source_audit	audit/multi-gpu/transport.md	Garde topologie, choix transport et CUDA P2P/IPC	Lire les limites de la fiche pour la prochaine preuve
+lmcache	partial_source_audit	audit/kv-cache/paging-and-offload.md	StorageManager et prefetch asynchrone	Lire les limites de la fiche pour la prochaine preuve
+mooncake	partial_source_audit	audit/kv-cache/paging-and-offload.md	API de cycle de vie des transports et buffers	Lire les limites de la fiche pour la prochaine preuve
+eagle	partial_source_audit	audit/speculative-decoding/speculation.md	Arbres dynamiques et conditionnement	Lire les limites de la fiche pour la prochaine preuve
+marlin	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+bitblas	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+aiter	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+flash-linear-attention	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+modelopt	partial_source_audit	audit/architectures/qwen3-8b.md	Conversion NVFP4, pack, interprétation des échelles et calibration	Valider le round-trip de formats, le sharding et les distributions de calibration
+compressed-tensors	partial_source_audit	audit/architectures/qwen3-8b.md	Conversion NVFP4, pack, interprétation des échelles et calibration	Valider le round-trip de formats, le sharding et les distributions de calibration
+llm-compressor	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+torchao	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+cudnn-frontend	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+cuda-samples	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+transformers	partial_source_audit	audit/architectures/qwen3-8b.md	Code de référence de Qwen3 et ordre des opérations	Lire les limites de la fiche pour la prochaine preuve
+text-generation-inference	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+qserve	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+awq	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+gptqmodel	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+flute	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+medusa	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+ninfer	partial_source_audit	audit/engines/ninfer.md	Contrat modèle, W4A4/W4A16 et dispatcher	Lire les limites de la fiche pour la prochaine preuve
+ninfer-all	partial_source_audit	audit/engines/ninfer.md	StageLink pipeline et références transverses	Lire les limites de la fiche pour la prochaine preuve
+deepinfer	partial_source_audit	audit/engines/deepinfer.md	Main runner, CUDA Graph, sampling et capture spéculative	Lire les limites de la fiche pour la prochaine preuve
+edge0	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+strata	partial_source_audit	audit/engines/strata.md	Decode Int8 dérivé de format NVFP4 et MoE block-scaled	Lire les limites de la fiche pour la prochaine preuve
+strata-zapabob	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+strata-safetensors	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+colibri	partial_source_audit	audit/engines/colibri.md	Registre de stores, données experts MoE et I/O	Lire les limites de la fiche pour la prochaine preuve
+b12x	partial_source_audit	audit/nvfp4/native-paths.md	Quantizer BF16 vers FP4 et chemins de calcul MoE	Lire les limites de la fiche pour la prochaine preuve
+sparkinfer	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+sparkinfer-k3	partial_source_audit	audit/engines/sparkinfer-k3.md	Scheduler et attention BF16 GQA8 spécialisée	Lire les limites de la fiche pour la prochaine preuve
+sparkinfer-sparsity	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+dflash2	partial_source_audit	audit/speculative-decoding/speculation.md	Compatibilité du drafter et dispatch de vérification	Lire les limites de la fiche pour la prochaine preuve
+rest	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+deepgemm	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+flashmla	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+deepseek-v3	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+dflash	partial_source_audit	audit/speculative-decoding/speculation.md	Drafter par diffusion de bloc et vérification	Lire les limites de la fiche pour la prochaine preuve
+four-over-six	partial_source_audit	audit/nvfp4/native-paths.md	Choix d’échelle par bloc et chemins de référence	Lire les limites de la fiche pour la prochaine preuve
+atom-lowbit	indexed	sources/code-index.tsv	Identité, branche, commit et chemins candidats	Évaluer la pertinence SM120 et ouvrir un parcours réel du code au pin
+qwen3-8b	metadata_reviewed	audit/architectures/qwen3-8b.md	Métadonnées, paramètres logiques et plan de compilation	Lire les limites de la fiche pour la prochaine preuve
+ninfer-shykrox-local	local_provenance	sources/frontier-discovery.md	Provenance du checkout existant, révision et branche	Tracer le chemin commité utile en lecture seule et préserver les modifications locales
+sglang-shykrox-local	local_provenance	sources/frontier-discovery.md	Provenance du checkout existant, révision et branche	Tracer le chemin commité utile en lecture seule et préserver les modifications locales
+basalt-shykrox-local	local_provenance	sources/frontier-discovery.md	Provenance du checkout existant, révision et branche	Tracer le chemin commité utile en lecture seule et préserver les modifications locales
+capy-flash	partial_source_audit	audit/engines/capy-flash.md	Construction mailbox et transports direct/hôte, gardes capture et exactitude	Lire les limites de la fiche pour la prochaine preuve
+capy-flash-omar	partial_source_audit	audit/engines/capy-flash.md	Comparaison historique des usages mailbox et eager avec v0.17.1	Lire les limites de la fiche pour la prochaine preuve
+dflash-qwen3-8b-draft	metadata_reviewed	audit/speculative-decoding/speculation.md	Métadonnées de compatibilité du drafter Qwen3-8B	Lire les limites de la fiche pour la prochaine preuve
+dflash2-qwen38-27b-draft	metadata_reviewed	audit/speculative-decoding/speculation.md	Métadonnées Qwen3.8-27B, cible distincte	Lire les limites de la fiche pour la prochaine preuve

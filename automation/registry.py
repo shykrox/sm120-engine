@@ -12,6 +12,7 @@ STATES = ('Pending', 'Running', 'Blocked', 'Escalated', 'Review', 'Validated', '
 TABLES = {
     'tasks': ('task_id', 'agent', 'state', 'checkpoint', 'next_action'),
     'sources': ('source_id', 'category', 'url', 'branch', 'commit', 'observed_utc', 'license', 'storage', 'evidence'),
+    'coverage': ('source_id', 'level', 'report', 'scope', 'next_action'),
     'escalations': ('timestamp', 'task_id', 'from_model', 'to_model', 'state', 'checkpoint', 'result'),
     'compatibility': ('id', 'record'),
     'techniques': ('id', 'record'),
@@ -45,6 +46,9 @@ def load_entries():
     task_ids = {row[0] for row in entries['tasks']}
     if any(row[1] not in task_ids for row in entries['escalations']):
         raise ValueError('escalations: unknown task')
+    source_ids = {row[0] for row in entries['sources']}
+    if {row[0] for row in entries['coverage']} != source_ids:
+        raise ValueError('coverage: expected one row per source')
     return entries
 
 

@@ -1,0 +1,8 @@
+# SparkInfer K3 — scheduling et attention
+
+Commit `7a9b77a043596157d74e4af376cf9f29f68ce368` de `gittensor-ai-lab/sparkinfer-k3`. À distinguer du runtime `sparkinfer` original et du prototype de sparsité de même nom.
+
+- `Scheduler::schedule` trie les séquences par priorité. Le choix legacy réserve la prochaine émission à un prefill avant les decodes, tandis que les modes chunked/continuous admettent decode en premier puis un prefill dans le budget et peuvent différer les prefills atomiques longs. Il s’agit du comportement de la méthode lue, pas d’une mesure de politique globale. [Ordonnanceur](https://github.com/gittensor-ai-lab/sparkinfer-k3/blob/7a9b77a043596157d74e4af376cf9f29f68ce368/runtime/src/scheduler.cpp#L39-L98).
+- `flash_decode_gqa8` charge Q/K/V BF16, garde une accumulation float et organise un bloc par séquence et tête KV, avec un warp par tête Q du groupe. Le launcher montré fixe `D=128`, page 16 et 8 warps pour 8 têtes Q par tête KV. Qwen3-8B a un ratio 4 Q/KV. Adapter ou sélectionner une autre voie; ce symbole précis n’est pas une preuve de couverture de son GQA. [Dtypes et tile](https://github.com/gittensor-ai-lab/sparkinfer-k3/blob/7a9b77a043596157d74e4af376cf9f29f68ce368/kernels/csrc/cuda/attention/flash_decode_gqa8.cu#L27-L64) · [launcher](https://github.com/gittensor-ai-lab/sparkinfer-k3/blob/7a9b77a043596157d74e4af376cf9f29f68ce368/kernels/csrc/cuda/attention/flash_decode_gqa8.cu#L110-L128).
+
+Référence de scheduling et d’organisation CUDA à granularité KV. Sélection des kernels d’inférence, conversions FP4 et fallback réel sur RTX 5080 à relever avant classement de perfs. Aucun run local.
