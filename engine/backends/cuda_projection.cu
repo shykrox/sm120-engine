@@ -139,6 +139,7 @@ __global__ void projection(const float* x, const __nv_bfloat16* w, float* y,
 class ProjectionCache {
     const std::size_t budget = weight_budget();
     std::array<Device, 2> devices;
+    const int device_limit;
     std::unordered_map<const Vector*, Weight> weights;
     int next_device = 0;
 
@@ -166,7 +167,7 @@ class ProjectionCache {
         const std::size_t bytes = w.size() * sizeof(__nv_bfloat16);
         if (bytes > budget)
             throw std::runtime_error("A CUDA projection matrix exceeds SM120_CUDA_WEIGHT_MIB");
-        for (int id = next_device; id < static_cast<int>(devices.size()); ++id) {
+        for (int id = next_device; id < device_limit; ++id) {
             Device& device = devices[id];
             if (bytes > budget - device.weight_bytes) continue;
 
@@ -187,12 +188,15 @@ class ProjectionCache {
     }
 
 public:
-    ProjectionCache() {
+    explicit ProjectionCache(int limit) : device_limit(limit) {
+        if (device_limit < 1 || device_limit > static_cast<int>(devices.size()))
+            throw std::invalid_argument("CUDA projection supports at most two devices");
         int count = 0;
         check(cudaGetDeviceCount(&count), "cudaGetDeviceCount");
-        if (count < static_cast<int>(devices.size()))
-            throw std::runtime_error("CUDA projection requires two visible SM120 devices");
-        for (int id = 0; id < static_cast<int>(devices.size()); ++id) {
+        if (count < device_limit)
+            throw std::runtime_error("CUDA projection requires " + std::to_string(device_limit) +
+                                     " visible SM120 device(s)");
+        for (int id = 0; id < device_limit; ++id) {
             cudaDeviceProp properties{};
             check(cudaGetDeviceProperties(&properties, id), "cudaGetDeviceProperties");
             if (properties.major != 12 || properties.minor != 0 ||
@@ -235,11 +239,11 @@ std::unique_ptr<ProjectionCache> session;
 
 }
 
-void cuda_select(bool enabled) {
+void cuda_select(bool enabled, int devices) {
     const std::lock_guard lock(session_lock);
     if (enabled) {
         if (session) throw std::logic_error("CUDA projection session is already active");
-        session = std::make_unique<ProjectionCache>();
+        session = std::make_unique<ProjectionCache>(devices);
     } else {
         session.reset();
     }

@@ -25,6 +25,8 @@ def main():
     modes.add_argument("--modelopt", metavar="CHECKPOINT_NAME")
     parser.add_argument("--manifest", type=Path, default=ROOT / "engine/build/cuda-manifest.json")
     options, forward = parser.parse_known_args()
+    if "--cuda-head" in forward and (not options.modelopt or "--fp32-head" in forward):
+        parser.error("--cuda-head requires --modelopt and conflicts with --fp32-head")
     if "--fouroversix" in forward and (options.modelopt or options.resident or options.tp2 or
                                       options.tp2_nccl or "--nvfp4" not in forward):
         parser.error("--fouroversix requires the dynamic --nvfp4 backend")
@@ -73,6 +75,8 @@ def main():
         binary_sha = hashlib.file_digest(binary, "sha256").hexdigest()
     manifest = {"command": args, "binary_sha256": binary_sha, "git_head": guard.command("git", "rev-parse", "HEAD"), "samples": [],
                 "packed_verification": pack_verification}
+    if options.modelopt:
+        manifest["runtime_head"] = "bf16-fp32-cuda" if "--cuda-head" in forward else "bf16-fp32-reference"
     # All linked worktrees contend for the same lock as the primary checkout.
     common_git_directory = Path(guard.command("git", "rev-parse", "--path-format=absolute", "--git-common-dir"))
     lock = os.open(common_git_directory.parent / "experiments/mission-02", os.O_RDONLY)
