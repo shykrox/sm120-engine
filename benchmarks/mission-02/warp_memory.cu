@@ -146,8 +146,83 @@ static int copy_memory(size_t mib, int gpu, int blocks) {
     return failed;
 }
 
+static int overlap(int src, int blocks) {
+    const int dst = 1 - src;
+    const size_t bytes = 32UL * 1024 * 1024;
+    const size_t count = bytes / sizeof(uint4);
+    const int steps = 8192;
+    const size_t outputs = size_t(blocks) * threads * 4;
+    uint4 *input, *remote;
+    float *result;
+    unsigned *errors;
+    CUDA(cudaSetDevice(dst));
+    CUDA(cudaMalloc(&remote, bytes));
+    CUDA(cudaMalloc(&errors, sizeof(*errors)));
+    CUDA(cudaSetDevice(src));
+    CUDA(cudaDeviceEnablePeerAccess(dst, 0));
+    CUDA(cudaMalloc(&input, bytes));
+    CUDA(cudaMalloc(&result, outputs * sizeof(float)));
+    initialize<<<blocks, threads>>>(input, count);
+    CUDA(cudaDeviceSynchronize());
+    cudaStream_t compute, transfer;
+    CUDA(cudaStreamCreateWithFlags(&compute, cudaStreamNonBlocking));
+    CUDA(cudaStreamCreateWithFlags(&transfer, cudaStreamNonBlocking));
+    Events mma_timer, copy_timer;
+    std::vector<float> output(outputs);
+    bool passed = true;
+    std::puts("src,dst,bytes,mode,sample,seed,mma_steps,mma_event_ms,copy_event_ms,host_ms,mma_errors,copy_errors,status");
+    for (int rep = -1; rep < samples; ++rep) {
+        for (const bool concurrent : {rep % 2 == 0, rep % 2 != 0}) {
+            CUDA(cudaSetDevice(dst));
+            CUDA(cudaMemset(remote, 0, bytes));
+            CUDA(cudaDeviceSynchronize());
+            CUDA(cudaSetDevice(src));
+            const auto start = std::chrono::steady_clock::now();
+            CUDA(cudaEventRecord(mma_timer.start, compute));
+            warp_mma<<<blocks, threads, 0, compute>>>(result, steps, 0x22222222U, 0x22222222U,
+                                                     0x38383838U, 0x38383838U);
+            CUDA(cudaGetLastError());
+            CUDA(cudaEventRecord(mma_timer.stop, compute));
+            if (!concurrent) CUDA(cudaStreamWaitEvent(transfer, mma_timer.stop));
+            CUDA(cudaEventRecord(copy_timer.start, transfer));
+            CUDA(cudaMemcpyPeerAsync(remote, dst, input, src, bytes, transfer));
+            CUDA(cudaEventRecord(copy_timer.stop, transfer));
+            CUDA(cudaStreamSynchronize(transfer));
+            CUDA(cudaStreamSynchronize(compute));
+            const double host_ms = since(start);
+            float mma_ms, copy_ms;
+            CUDA(cudaEventElapsedTime(&mma_ms, mma_timer.start, mma_timer.stop));
+            CUDA(cudaEventElapsedTime(&copy_ms, copy_timer.start, copy_timer.stop));
+            CUDA(cudaMemcpy(output.data(), result, outputs * sizeof(float), cudaMemcpyDeviceToHost));
+            const auto mma_errors = std::count_if(output.begin(), output.end(),
+                                                   [](float value) { return value != steps * 64.0f; });
+            CUDA(cudaSetDevice(dst));
+            CUDA(cudaMemset(errors, 0, sizeof(*errors)));
+            verify_memory<<<blocks, threads>>>(remote, count, errors);
+            CUDA(cudaGetLastError());
+            unsigned copy_errors;
+            CUDA(cudaMemcpy(&copy_errors, errors, sizeof(copy_errors), cudaMemcpyDeviceToHost));
+            const bool exact = mma_errors == 0 && copy_errors == 0;
+            passed &= exact;
+            std::printf("%d,%d,%zu,%s,%d,%u,%d,%.9g,%.9g,%.9g,%zu,%u,%s\n",
+                        src, dst, bytes, concurrent ? "concurrent" : "serial", rep, seed, steps,
+                        mma_ms, copy_ms, host_ms, size_t(mma_errors), copy_errors, exact ? "ok" : "failed");
+        }
+    }
+    CUDA(cudaSetDevice(dst));
+    CUDA(cudaFree(errors));
+    CUDA(cudaFree(remote));
+    CUDA(cudaSetDevice(src));
+    CUDA(cudaFree(result));
+    CUDA(cudaFree(input));
+    CUDA(cudaStreamDestroy(transfer));
+    CUDA(cudaStreamDestroy(compute));
+    return passed ? 0 : 4;
+}
+
 int main(int argc, char **argv) {
-    if (argc != 3 || (std::strcmp(argv[1], "warp") && std::strcmp(argv[1], "memory")) ||
+    if (argc != 3 || (std::strcmp(argv[1], "warp") && std::strcmp(argv[1], "memory") &&
+                       std::strcmp(argv[1], "overlap")) ||
             (std::strcmp(argv[2], "0") && std::strcmp(argv[2], "1"))) return 2;
     setvbuf(stdout, nullptr, _IOLBF, 0);
     const int gpu = argv[2][0] - '0';
@@ -155,9 +230,10 @@ int main(int argc, char **argv) {
     cudaDeviceProp property{};
     CUDA(cudaGetDeviceProperties(&property, gpu));
     if (property.major != 12 || property.minor != 0) return 3;
+    const int blocks = property.multiProcessorCount * 8;
+    if (std::strcmp(argv[1], "overlap") == 0) return overlap(gpu, blocks);
     std::puts("test,gpu,sample,bytes,blocks,threads,iterations,event_ms,host_ms,rate,error,seed");
     int failed = 0;
-    const int blocks = property.multiProcessorCount * 8;
     if (std::strcmp(argv[1], "warp") == 0) {
         failed |= inspect_mma("nvfp4_ones", 0x22222222U, 0x22222222U, 0x38383838U, 64.0f, 1, 1, 1, gpu);
         failed |= inspect_mma("nvfp4_group_scale", 0x22222222U, 0x22222222U, 0x38383840U, 80.0f, 1, 1, 1, gpu);
