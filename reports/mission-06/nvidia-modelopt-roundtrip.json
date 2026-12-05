@@ -1,0 +1,15 @@
+{
+  "format": "sm120-p42",
+  "source_revision": "ccd10a893cbca613259517c3efe08e151ddf2b8e",
+  "manifest_sha256": "16615069c002607f421a62068e2c3703b1b2261e015bb9cbc11a2f6c822b4dd8",
+  "identical_e2m1_payload_bytes": 3472883712,
+  "identical_logical_e4m3_bytes": 434110464,
+  "identical_bf16_bytes": 2489935872,
+  "bf16_tensors": 147,
+  "head_bf16_bytes": 1244659712,
+  "head_sha256": "6e46ee56769d64b9a338f350100bdfca5f26a91c3fb5bf479ffcb36c733f7939",
+  "identical_projection_scale_pairs_f32": 252,
+  "identical_kv_f32_scales": 72,
+  "method": "Independent 5-axis inverse CUDA tile permutation and exhaustive direct byte comparison against Safetensors offsets",
+  "numpy": "2.3.5"
+}
