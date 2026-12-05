@@ -1,0 +1,11 @@
+# M02 B02 · Extension attention paginée
+
+[Rapport](../../audit/kv-cache/mission-02-attention-context.md), [CSV froid, médianes et MAD](../../audit/kv-cache/mission-02-attention-context.csv) et [source](../../benchmarks/mission-02/attention_context.cu). La sonde QK d’origine conserve son empreinte `55c8a69ea122f2c535bae9f95ce69beae477f3dadc5c9c76cc3dd130153fea16`. La V3 SHA256 `d4bfd404698b37a6a9e3934327d3be4b215407da9eca61152ca3cb373cea7bb7` est versionnée dans `ea032ae97c890a5a3b986c33fdec58b39543c38c`. Les huit manifestes et le blob Git concordent. Les SASS présentent deux OMMA E2M1 UE4M3 par tuile dans `native_qk`.
+
+Sur le GPU 0, les longueurs 1K, 4K, 8K, 16K, 32K, 64K, 128K et 256K couvrent chacune deux modes avec un lancement froid et neuf échantillons chauds. Les 32 validations aux bornes des séries confirment les scores, les masques, les 512 sorties PV et les quatre LSE. Tous les scores et LSE concordent avec l’oracle à la précision FP32, les 1 024 scores de réserve par mode donnent `−∞` et l’écart PV maximal est `5,36441803e-7`. À 256K, 1 048 576 scores finis par mode sont vérifiés. La référence GPU emploie QK BF16 scalaire, les deux modes utilisent le même PV BF16→FP32. [Manifeste 256K](../../experiments/mission-02/attention-context-v3-262144/manifest.json) · [Résultats bruts 256K](../../experiments/mission-02/attention-context-v3-262144/stdout.csv).
+
+La variante préliminaire V1 à 1 020 clés visibles possède sa preuve brute distincte. La source reconstituée correspond exactement au SHA d’origine `03fc7ea0b68b37581da432d63e2dbdd6df5735d30db6f31947562ae7b4f8e33f`. La V2 est conservée à l’identique dans `d173b5a` sous le SHA `87e12701813f81300c50f3d9a34087127896c28a4c7b6b8ad424176d75cce563`. Les deux manifestes préliminaires référencent un HEAD antérieur à cet ajout.
+
+## Vérification du nettoyage
+
+Les quatorze répertoires temporaires et vingt-huit conteneurs de la série ont été contrôlés absents. Aucun montage ni port propre à ces essais ne reste. Aucun cache nouveau. `/srv/ai` indique 61 Gio libres avant et après. Les services stables ont gardé leurs états et PID. Les artefacts de résultats et les données précédentes ont été préservés. Aucune configuration stable à restaurer. Le GPU a été rendu au directeur.

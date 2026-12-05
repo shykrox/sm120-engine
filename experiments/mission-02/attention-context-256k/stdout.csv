@@ -1,0 +1,3 @@
+mode,gpu,capacity,visible,finite,masked,score_errors,mask_errors,pv_errors,lse_errors,max_qk_abs,max_pv_abs,max_lse_abs,qk_ms,softmax_pv_ms,merge_ms,pipeline_ms,status
+native_nvfp4_qk,0,262400,262144,1048576,1024,0,0,0,0,0,1.78813934e-07,0,0.024576,0.141312,0.034816,0.200704,PASS
+scalar_bf16_qk,0,262400,262144,1048576,1024,0,0,0,0,0,1.78813934e-07,0,0.146432,0.145408,0.034816,0.326656,PASS
