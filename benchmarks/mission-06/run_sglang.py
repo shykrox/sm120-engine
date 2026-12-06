@@ -36,7 +36,8 @@ def main():
 
 def run_guarded(command, name, manifest):
     record = {"command": command, "samples": [], "git_head": guard.command("git", "rev-parse", "HEAD")}
-    lock = os.open(guard.RESULTS, os.O_RDONLY)
+    common_git_directory = Path(guard.command("git", "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    lock = os.open(common_git_directory.parent / "experiments/mission-02", os.O_RDONLY)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         comfy = guard.command("systemctl", "show", "-p", "MainPID", "--value", "comfyui")
