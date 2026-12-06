@@ -24,7 +24,9 @@ public:
     void wait_for_consumer(Qwen4DeviceActivation consumer) const;
     std::vector<float> forward(std::span<const float> activation) const;
     // Borrowed outputs remain valid until these matrices are reused or destroyed.
-    // The consumer must wait for each output event and finish before reuse.
+    // The consumer must wait for each output event and finish before reuse; use
+    // wait_for_consumer on the first matrix, whose stream runs the group.
+    // The input must not overlap any member output (the fused path rejects it).
     static std::vector<Qwen4DeviceActivation> project_device_group(
         std::span<const Qwen4CudaDense* const> matrices, Qwen4DeviceActivation input);
     static std::vector<std::vector<float>> read_device_group(

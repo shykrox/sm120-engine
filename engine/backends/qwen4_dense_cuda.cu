@@ -6,6 +6,7 @@
 #include <cuda_runtime.h>
 
 #include <cmath>
+#include <cstdint>
 #include <stdexcept>
 #include <string>
 
@@ -287,9 +288,22 @@ std::vector<Qwen4DeviceActivation> Qwen4CudaDense::project_device_group(
             for (size_t j = 0; j < i; ++j)
                 distinct &= matrices[i] != matrices[j];
         bool bounded = true;
+        bool disjoint_input = true;
         for (const auto* matrix : matrices)
             bounded &= matrix->weights_->rows <= (1u << 24);
-        if (distinct && bounded && matrices.size() > 1 && matrices.size() <= max_q8_group &&
+        if (bounded) {
+            const auto begin = reinterpret_cast<uintptr_t>(input.data);
+            for (const auto* matrix : matrices) {
+                const auto out = reinterpret_cast<uintptr_t>(matrix->weights_->output);
+                const auto bytes = matrix->weights_->rows * sizeof(float);
+                const auto input_bytes = input.size * sizeof(float);
+                // Difference comparisons avoid overflowing pointer end addresses.
+                disjoint_input &= out <= begin ? begin - out >= bytes : out - begin >= input_bytes;
+            }
+        }
+        if (!disjoint_input)
+            throw std::invalid_argument("Q8 group input aliases a projection output");
+        if (distinct && bounded && disjoint_input && matrices.size() > 1 && matrices.size() <= max_q8_group &&
             (input.size == 512 || input.size == 2048 || input.size == 4096)) {
             Q8Group group{};
             unsigned blocks = 0;

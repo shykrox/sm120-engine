@@ -91,8 +91,7 @@ void projection(int device, size_t rows, size_t columns) {
     std::cout << "GPU " << device << " Q8 " << rows << 'x' << columns << " PASS\n";
 }
 
-void mixed_group(int device) {
-    constexpr size_t columns = 2048;
+void mixed_group(int device, size_t columns) {
     const std::array<size_t, 3> sizes{32, 512, 2048};
     std::vector<std::unique_ptr<sm120::Qwen4CudaDense>> owned;
     std::vector<const sm120::Qwen4CudaDense*> matrices;
@@ -102,9 +101,9 @@ void mixed_group(int device) {
     for (auto rows : sizes) {
         std::vector<unsigned char> codes(rows * columns), scales(rows * columns / 16);
         for (size_t i = 0; i < codes.size(); ++i)
-            codes[i] = static_cast<unsigned char>(int((i * 13 + i / columns) % 255) - 127);
+            codes[i] = static_cast<unsigned char>(int((i * 13 + i / columns + rows) % 255) - 127);
         for (size_t i = 0; i < scales.size(); i += 2) {
-            const auto v = __half_as_ushort(__float2half(float(int(i % 31) - 15) / 113));
+            const auto v = __half_as_ushort(__float2half(float(int((i + rows) % 31) - 15) / 113));
             scales[i] = v & 255; scales[i + 1] = v >> 8;
         }
         expected.push_back(warp_reference(rows, columns, columns, codes, scales, input));
@@ -120,8 +119,24 @@ void mixed_group(int device) {
     const auto actual = sm120::Qwen4CudaDense::read_device_group(
         sm120::Qwen4CudaDense::project_device_group(matrices, {activation, columns, device, ready}));
     for (size_t i = 0; i < sizes.size(); ++i) exact(expected[i], actual.at(i));
+    const std::array aliases{matrices.front(), matrices.front()};
+    const auto alias_outputs = sm120::Qwen4CudaDense::read_device_group(
+        sm120::Qwen4CudaDense::project_device_group(aliases, {activation, columns, device, ready}));
+    exact(expected.front(), alias_outputs.at(0));
+    exact(expected.front(), alias_outputs.at(1));
+#if defined(SM120_F008_Q8_KERNEL) && defined(SM120_F011_Q8_GROUP)
+    if (columns == 2048) {
+        const std::array single{matrices.back()};
+        const auto output_view = sm120::Qwen4CudaDense::project_device_group(
+            single, {activation, columns, device, ready}).at(0);
+        bool rejected = false;
+        try { (void) sm120::Qwen4CudaDense::project_device_group(matrices, output_view); }
+        catch (const std::invalid_argument&) { rejected = true; }
+        if (!rejected) throw std::runtime_error("Q8 group accepted an aliased input");
+    }
+#endif
     cudaEventDestroy(ready); cudaFree(activation);
-    std::cout << "GPU " << device << " mixed Q8 projection group PASS\n";
+    std::cout << "GPU " << device << " mixed Q8 projection group width=" << columns << " PASS\n";
 }
 
 } // namespace
@@ -136,6 +151,6 @@ int main() {
         assert(cudaSetDevice(device) == cudaSuccess);
         for (const auto& [rows, columns] : shapes)
             projection(device, rows, columns);
-        mixed_group(device);
+        for (size_t columns : {512, 2048, 4096}) mixed_group(device, columns);
     }
 }

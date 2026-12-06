@@ -242,7 +242,7 @@ $(BUILD)/test-qwen4-error-recovery: $(BUILD)/qwen4-error-recovery-test.o $(BUILD
 
 $(BUILD)/qwen4-q8-device-test.o: tests/qwen4_q8_device.cu backends/qwen4_dense_cuda.hpp
 	mkdir -p $(BUILD)
-	$(NVCC) -std=c++20 -O3 -arch=sm_120 -c $< -o $@
+	$(NVCC) $(QWEN4_PROFILE_FLAGS) -std=c++20 -O3 -arch=sm_120 -c $< -o $@
 
 $(BUILD)/test-qwen4-q8-device: $(BUILD)/qwen4-q8-device-test.o $(BUILD)/qwen4-dense-cuda.o
 	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -o $@
