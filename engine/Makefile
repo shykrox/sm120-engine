@@ -81,6 +81,10 @@ $(BUILD)/test-qwen4-graph-transaction: tests/qwen4_graph_transaction.cpp memory/
 	mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) $< -o $@
 
+$(BUILD)/test-qwen4-prefill: tests/qwen4_prefill.cpp memory/state_transaction.hpp $(wildcard runtime/qwen4_*.hpp) moe/qwen4_experts.hpp model_formats/qwen4_weights.hpp
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) $< -o $@
+
 .PHONY: qwen4-cuda
 qwen4-cuda: $(BUILD)/sm120-qwen4-cuda
 
@@ -95,6 +99,13 @@ $(BUILD)/qwen4-head-cuda.o: backends/qwen4_head_cuda.cu backends/qwen4_head_cuda
 $(BUILD)/qwen4-gdn-cuda.o: backends/qwen4_gdn_cuda.cu backends/qwen4_gdn_cuda.hpp profiling/qwen4_cuda_events.cuh
 	mkdir -p $(BUILD)
 	$(NVCC) $(QWEN4_PROFILE_FLAGS) -std=c++20 -O3 -arch=sm_120 -c $< -o $@
+
+$(BUILD)/qwen4-gdn-chunk-test.o: tests/qwen4_gdn_chunk.cpp backends/qwen4_gdn_cuda.hpp
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -ffp-contract=off -c $< -o $@
+
+$(BUILD)/test-qwen4-gdn-chunk: $(BUILD)/qwen4-gdn-chunk-test.o $(BUILD)/qwen4-gdn-cuda.o
+	$(NVCC) -arch=sm_120 $^ -o $@
 
 $(BUILD)/qwen4-experts-cuda.o: backends/qwen4_experts_cuda.cu backends/qwen4_experts_cuda.hpp moe/qwen4_experts.hpp model_formats/qwen4_weights.hpp
 	mkdir -p $(BUILD)
@@ -124,4 +135,11 @@ $(BUILD)/qwen4-gpu-checkpoint-test.o: tests/qwen4_gpu_checkpoint.cpp $(wildcard 
 	$(CXX) $(CXXFLAGS) -DSM120_QWEN4_CUDA -c $< -o $@
 
 $(BUILD)/test-qwen4-gpu-checkpoint: $(BUILD)/qwen4-gpu-checkpoint-test.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o
+	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@
+
+$(BUILD)/qwen4-gpu-prefill-test.o: tests/qwen4_prefill.cpp $(wildcard runtime/qwen4_*.hpp) $(wildcard backends/qwen4_*_cuda.hpp) model_formats/qwen4_weights.hpp
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -DSM120_QWEN4_CUDA -c $< -o $@
+
+$(BUILD)/test-qwen4-gpu-prefill: $(BUILD)/qwen4-gpu-prefill-test.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o
 	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@

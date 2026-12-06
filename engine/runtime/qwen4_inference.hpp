@@ -89,6 +89,7 @@ struct Qwen4GpuMode {
     bool router = false;
     bool fast_hc = false;
     bool ple = false;
+    size_t prefill_chunk = 1;
 };
 
 inline Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>& input,
@@ -104,6 +105,8 @@ inline Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint
         throw std::invalid_argument("Qwen4 input and generation exceed context");
     if (std::ranges::any_of(input, [&](auto id) { return id >= pack.vocab_size(); }))
         throw std::invalid_argument("token ID outside Qwen4 vocabulary");
+    if (!mode.prefill_chunk || mode.prefill_chunk > Qwen4CpuGraph::max_chunk_tokens)
+        throw std::invalid_argument("Qwen4 prefill chunk must be between 1 and 64");
 
     [[maybe_unused]] qwen4_profile::Run profiler;
     qwen4_profile::at("load");
@@ -181,10 +184,19 @@ inline Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint
     const auto loaded = Clock::now();
 
     std::vector<float> residual;
-    for (auto id : input) {
-        qwen4_profile::at("prefill", static_cast<int>(graph.position()));
-        qwen4_profile::Scope token_scope("token", true);
-        residual = graph.step(id);
+    for (size_t offset = 0; offset < input.size();) {
+        const auto chunk_size = std::min(mode.prefill_chunk, input.size() - offset);
+        if (chunk_size == 1) {
+            qwen4_profile::at("prefill", static_cast<int>(graph.position()));
+            qwen4_profile::Scope token_scope("token", true);
+            residual = graph.step(input[offset]);
+        } else {
+            qwen4_profile::at("prefill-chunk", static_cast<int>(graph.position()));
+            qwen4_profile::Scope chunk_scope("chunk", true);
+            auto chunk = graph.step_chunk(std::span(input).subspan(offset, chunk_size));
+            residual = std::move(chunk.back());
+        }
+        offset += chunk_size;
     }
 
     Qwen4Generation result;

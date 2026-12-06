@@ -152,20 +152,26 @@ class Qwen4Block {
         }
     }
 
-    void recurrent(Qwen4BlockTrace& trace) {
-        const auto conv = std::span(trace.gdn_convolution);
-        std::vector<float> q(conv.begin(), conv.begin() + key_width_);
-        std::vector<float> k(conv.begin() + key_width_, conv.begin() + 2 * key_width_);
-        for (auto* values : {&q, &k}) {
+    void normalize_qk(std::span<float> q, std::span<float> k) const {
+        for (auto values : {q, k}) {
             for (size_t head = 0; head < key_heads_; ++head) {
-                auto chunk = std::span(*values).subspan(head * dk_, dk_);
+                auto chunk = values.subspan(head * dk_, dk_);
                 const float inv = 1.0f / std::sqrt(dot(chunk, chunk) + 1e-6f);
                 for (auto& x : chunk)
                     x *= inv;
             }
         }
+    }
+
+    float recurrent_scale() const { return 1.0f / std::sqrt(static_cast<float>(dk_)); }
+
+    void recurrent(Qwen4BlockTrace& trace) {
+        const auto conv = std::span(trace.gdn_convolution);
+        std::vector<float> q(conv.begin(), conv.begin() + key_width_);
+        std::vector<float> k(conv.begin() + key_width_, conv.begin() + 2 * key_width_);
+        normalize_qk(q, k);
         const auto v = conv.last(value_width_);
-        const float scale = 1.0f / std::sqrt(static_cast<float>(dk_));
+        const float scale = recurrent_scale();
 #ifdef SM120_QWEN4_CUDA
         if (cuda_gdn_) {
             std::vector<float> alpha(value_heads_);
@@ -196,7 +202,7 @@ class Qwen4Block {
         trace.gdn_state_l2 = std::sqrt(state_squared);
     }
 
-    void gdn(Qwen4BlockTrace& trace) {
+    void gdn_prepare(Qwen4BlockTrace& trace) {
         trace.gdn_decay = a_.forward(trace.attention_input);
         trace.gdn_beta = b_.forward(trace.attention_input);
         for (size_t head = 0; head < value_heads_; ++head) {
@@ -215,7 +221,9 @@ class Qwen4Block {
         }
         trace.gdn_z = z_.forward(trace.attention_input);
         convolve(trace.gdn_qkv, trace.gdn_convolution);
-        recurrent(trace);
+    }
+
+    void gdn_finish(Qwen4BlockTrace& trace) {
         trace.gdn_gated.resize(value_width_);
         for (size_t head = 0; head < value_heads_; ++head) {
             const size_t start = head * dv_;
@@ -227,6 +235,22 @@ class Qwen4Block {
             }
         }
         trace.gdn_output = output_.forward(trace.gdn_gated);
+    }
+
+    Qwen4BlockTrace prepare_attention(std::vector<float> residual) {
+        if (residual.size() != hidden_ * streams_)
+            throw std::runtime_error("invalid Qwen4 input residual geometry");
+        Qwen4BlockTrace trace;
+        trace.attention_residual = std::move(residual);
+        qwen4_profile::Scope phase("hc");
+        mix(false, trace.attention_residual, trace.attention_input, trace.attention_inject);
+        return trace;
+    }
+
+    void prepare_ffn(Qwen4BlockTrace& trace) {
+        qwen4_profile::Scope phase("hc");
+        combine(trace.attention_residual, trace.attention_inject, trace.gdn_output);
+        mix(true, trace.attention_residual, trace.ffn_input, trace.ffn_inject);
     }
 
 public:
@@ -348,26 +372,65 @@ public:
 
     template<class Attention>
     Qwen4BlockTrace step_residual(std::vector<float> residual, Attention&& attention) {
-        if (residual.size() != hidden_ * streams_)
-            throw std::runtime_error("invalid Qwen4 input residual geometry");
-        Qwen4BlockTrace trace;
-        trace.attention_residual = std::move(residual);
-        {
-            qwen4_profile::Scope phase("hc");
-            mix(false, trace.attention_residual, trace.attention_input, trace.attention_inject);
-        }
+        auto trace = prepare_attention(std::move(residual));
         if (is_gdn_) {
             qwen4_profile::Scope phase("gdn");
-            gdn(trace);
+            gdn_prepare(trace);
+            recurrent(trace);
+            gdn_finish(trace);
         } else
             trace.gdn_output = attention(trace.attention_input);
-        {
-            qwen4_profile::Scope phase("hc");
-            combine(trace.attention_residual, trace.attention_inject, trace.gdn_output);
-            mix(true, trace.attention_residual, trace.ffn_input, trace.ffn_inject);
-        }
+        prepare_ffn(trace);
         return trace;
     }
+
+#ifdef SM120_QWEN4_CUDA
+    std::vector<Qwen4BlockTrace> step_gdn_chunk(std::span<std::vector<float>> residuals) {
+        if (!cuda_gdn_ || residuals.size() < 2)
+            throw std::invalid_argument("expected multiple residuals and CUDA GDN placement");
+        if (std::ranges::any_of(residuals, [&](const auto& residual) {
+                return residual.size() != hidden_ * streams_;
+            }))
+            throw std::invalid_argument("invalid Qwen4 input residual geometry");
+
+        const size_t tokens = residuals.size();
+        std::vector<Qwen4BlockTrace> traces;
+        traces.reserve(tokens);
+        std::vector<float> q(tokens * key_width_), k(q.size()), v(tokens * value_width_);
+        std::vector<float> alpha(tokens * value_heads_), beta(alpha.size());
+        for (size_t i = 0; i < tokens; ++i) {
+            auto& trace = traces.emplace_back(prepare_attention(std::move(residuals[i])));
+            qwen4_profile::Scope phase("gdn");
+            gdn_prepare(trace);
+            const auto convolution = std::span(trace.gdn_convolution);
+            const auto token_q = std::span(q).subspan(i * key_width_, key_width_);
+            const auto token_k = std::span(k).subspan(i * key_width_, key_width_);
+            std::ranges::copy(convolution.first(key_width_), token_q.begin());
+            std::ranges::copy(convolution.subspan(key_width_, key_width_), token_k.begin());
+            normalize_qk(token_q, token_k);
+            std::ranges::copy(convolution.last(value_width_), v.begin() + i * value_width_);
+            std::ranges::transform(trace.gdn_decay, alpha.begin() + i * value_heads_,
+                                   [](float decay) { return std::exp(decay); });
+            std::ranges::copy(trace.gdn_beta, beta.begin() + i * value_heads_);
+        }
+        std::vector<float> recurrent_output;
+        {
+            qwen4_profile::Scope phase("gdn-chunk");
+            recurrent_output = cuda_gdn_->step_chunk(tokens, q, k, v, alpha, beta, recurrent_scale());
+        }
+        for (size_t i = 0; i < tokens; ++i) {
+            auto& trace = traces[i];
+            {
+                qwen4_profile::Scope phase("gdn");
+                const auto output = std::span(recurrent_output).subspan(i * value_width_, value_width_);
+                trace.gdn_recurrent.assign(output.begin(), output.end());
+                gdn_finish(trace);
+            }
+            prepare_ffn(trace);
+        }
+        return traces;
+    }
+#endif
 
     Qwen4BlockTrace step(uint64_t token) {
         auto residual = embed(token);

@@ -90,8 +90,19 @@ static int run_graph(std::string_view operation, int argc, char** argv) {
     const auto gpu = hybrid && !dual_head ? natural(argv[3]) : 0;
     if (gpu > static_cast<uint64_t>(std::numeric_limits<int>::max()))
         throw std::invalid_argument("invalid Qwen4 GPU ordinal");
+    size_t prefill_chunk = 1;
+    int first_id = first;
+    if (generate && std::string_view(argv[first]) == "--prefill-chunk") {
+        if (argc - first < 3)
+            throw std::invalid_argument("provide a prefill chunk size and at least one Qwen4 token ID");
+        const auto requested = natural(argv[first + 1]);
+        if (!requested || requested > sm120::Qwen4CpuGraph::max_chunk_tokens)
+            throw std::invalid_argument("Qwen4 prefill chunk must be between 1 and 64");
+        prefill_chunk = requested;
+        first_id += 2;
+    }
     std::vector<uint64_t> ids;
-    for (int i = first; i < argc; ++i)
+    for (int i = first_id; i < argc; ++i)
         ids.push_back(natural(argv[i]));
     sm120::Qwen4Weights pack(argv[2], sm120::Qwen4Weights::Tensor::embedding);
     std::cout << std::setprecision(std::numeric_limits<float>::max_digits10);
@@ -155,12 +166,15 @@ static int run_graph(std::string_view operation, int argc, char** argv) {
         const int device = dual_head ? -2 : hybrid ? static_cast<int>(gpu) : -1;
         const auto result = sm120::qwen4_generate(pack, ids, parameter,
             {.head_device = device, .recurrence = recurrence, .experts = gpu_experts,
-             .resident = resident, .hc = hc, .dense = dense, .qsa = qsa, .shared = shared, .routed = routed, .greedy = greedy, .router = router, .fast_hc = fast_hc, .ple = ple});
+             .resident = resident, .hc = hc, .dense = dense, .qsa = qsa, .shared = shared, .routed = routed, .greedy = greedy, .router = router, .fast_hc = fast_hc, .ple = ple,
+             .prefill_chunk = prefill_chunk});
         std::cout << "{\"backend\":\"" << (resident ? operation.substr(9) : gpu_experts ? "cpu+cuda-gdn+w4a16+q6-head-tp2" :
                       recurrence ? "cpu+cuda-gdn+cuda-q6-head-tp2" :
                       dual_head ? "cpu+cuda-q6-head-tp2" : hybrid ? "cpu+cuda-q6-head" : "cpu") << "\",\"layers_executed\":"
                   << pack.configuration().at("num_hidden_layers").integer() << ",\"token_ids\":";
         array(ids);
+        if (prefill_chunk > 1)
+            std::cout << ",\"prefill_chunk\":" << prefill_chunk;
         std::cout << ",\"generated_ids\":";
         array(result.generated_ids);
         std::cout << ",\"load_ms\":" << result.load_ms << ",\"prefill_ms\":" << result.prefill_ms
