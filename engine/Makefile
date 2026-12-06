@@ -321,3 +321,11 @@ $(BUILD)/qwen4-f007-hc-error-recovery-test.o: tests/qwen4_f007_hc_error_recovery
 $(BUILD)/test-qwen4-f007-hc-error-recovery: $(BUILD)/qwen4-f007-hc-error-recovery-test.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-gdn-prepare-cuda.o $(BUILD)/qwen4-experts-cuda.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o
 	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp -lcublas $^ -o $@ \
 	    -Xlinker=--wrap=cudaStreamCreateWithFlags,--wrap=cudaEventRecord,--wrap=cudaStreamWaitEvent,--wrap=cudaStreamSynchronize
+
+.PHONY: test-f011-ninfer-index
+test-f011-ninfer-index: $(BUILD)/sm120-f011-ninfer-probe
+	python3 -B tests/f011_ninfer_index_test.py --probe $<
+
+$(BUILD)/sm120-f011-ninfer-probe: tools/f011_ninfer_probe.cpp $(wildcard model_formats/*.hpp)
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) $< -o $@

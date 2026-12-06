@@ -1,0 +1,49 @@
+# F011 — Index natif de vues NInfer
+
+F011 produit un index SM120 versionné sur les fichiers NInfer v3 d’origine. Le compilateur lit les fichiers en flux pour calculer leurs empreintes. L’index ne contient que les métadonnées et les adresses des données existantes. [Spécification F010](f010-model-format.md) · [Compilateur](../../engine/compiler/f011_ninfer_index.py)
+
+## Contrat et utilisation
+
+Le format v1 utilise du JSON Lines canonique. Les entiers décrivant le stockage sont des `u64` et les mots des tenseurs gardent leur ordre little-endian. Le premier enregistrement identifie la révision du checkpoint fournie en argument, l’identifiant du pack et les SHA-256 et taille du répertoire. Chaque fichier porte son ordinal, le nom relatif, sa taille physique, les bornes de son payload et le SHA-256 intégral, en-têtes et remplissage compris. L’association entre la révision et les octets de Feyd89 est documentée par les empreintes déjà consignées en M09. [Provenance M09](../mission-09/qwen4-architecture.md#identités-et-formats)
+
+Les enregistrements d’objets et de liaisons couvrent texte, MTP et vision. Ils conservent les formes, formats, dispositions, coordonnées logiques et bornes des diviseurs. Un plan se décrit par `[offset_parent, octets, alignement, segments]` et chaque segment physique par `[ordinal, offset_fichier, octets]`. L’alignement est la puissance de deux commune aux adresses physiques jusqu’à 4 096 octets. Les offsets sont absolus dans le fichier, avec des intervalles semi-ouverts. Les enregistrements des composants et des usages préservent les références vers les ressources et les auxiliaires. Les plans Q8, Q6, FP8 PLE, NVFP4, BF16 et FP32 gardent leurs mots et leur adressage d’origine.
+
+La compilation rejette les identités ou ordinals incompatibles, les chemins hors du dossier du pack, les débordements, les objets chevauchés, les plans incohérents, les références inconnues et les trous ou recouvrements des banques routées texte. `verify` recompile la suite canonique, recalcule les empreintes physiques par blocs de 8 Mio et compare chaque enregistrement. Le consommateur C++ lit une liaison simple et contrôle ses segments physiques et leur alignement. La sonde recalcule les bornes à partir du descripteur NInfer de référence F009 puis compare les octets effectivement lus avant de les émettre. Une lecture est bornée à 8 Mio et l’index est parcouru ligne par ligne. La vérification complète du SHA-256 se fait avec la commande Python. [Lecteur d’index C++](../../engine/model_formats/f011_ninfer_index.hpp) · [Sonde et oracle F009](../../engine/tools/f011_ninfer_probe.cpp)
+
+```bash
+work=$(mktemp -d "${TMPDIR:-/dev/shm}/f011-index.XXXXXXXX")
+pack=/srv/ai/models/qwen4-35b-a3b-capy-flash-9b2eaac5/qwen4_35b_a3b_nvfp4_a16_vision.ninfer
+revision=9b2eaac585a2d961fef3c9a407e5d63a91be75f4
+python3 -B engine/compiler/f011_ninfer_index.py --revision "$revision" compile "$pack" > "$work/feyd89.jsonl"
+python3 -B engine/compiler/f011_ninfer_index.py --revision "$revision" verify "$pack" "$work/feyd89.jsonl"
+TMPDIR="$work" make -C engine BUILD="$work" test-f011-ninfer-index
+set -o pipefail
+"$work/sm120-f011-ninfer-probe" "$pack" "$work/feyd89.jsonl" text/layers/0/moe/experts/0/gate projection | sha256sum
+"$work/sm120-f011-ninfer-probe" "$pack" "$work/feyd89.jsonl" text/layers/39/moe/experts/255/down projection | sha256sum
+"$work/sm120-f011-ninfer-probe" "$pack" "$work/feyd89.jsonl" text/layers/1/ple/table codes 11050628736 256 | sha256sum
+```
+
+## Profils de placement
+
+| Profil | Rang 0 | Rang 1 | Portée |
+|---|---|---|---|
+| `f009-layer-parity` | Couches paires, 9 059 758 080 octets experts, tête Q6 `[0,124160)` | Couches impaires, 9 059 758 080 octets experts, tête Q6 `[124160,248320)` | 198 656 000 octets Q6 par rang, table PLE de 20 800 465 920 octets lue côté hôte. |
+| `ep2-contiguous` | Experts `[0,128)` de toutes les couches, 9 059 758 080 octets | Experts `[128,256)` de toutes les couches, 9 059 758 080 octets | Plan des poids routés. La résidence, les transferts, les allocations temporaires et l’exécution GPU de ce placement restent à qualifier. |
+
+## Preuves locales CPU
+
+Le 6 décembre 2026, la compilation du pack Feyd89 a relu 42 810 509 056 octets entre 20 h 08 min 25,710 s et 20 h 08 min 45,910 s CET. Le pic RSS était de 86 272 Kio. Les SHA-256 des deux fichiers et du répertoire concordent avec M09 et F010. Le résultat contient 67 204 enregistrements, dont 1 863 objets et 32 932 liaisons, sur 15 700 744 octets. Son SHA-256 est `4d7b67f527f46c52627377c00913bf950342d8fbd90689b7cbffedca08095a3a`. [Provenance M09](../mission-09/qwen4-architecture.md#identités-et-formats) · [Comptes et témoins F010](f010-model-format.md#contrôles-et-limites)
+
+À 20 h 12 min 01 s CET, la sonde a comparé ces fenêtres à F009 octet par octet, y compris les codes, les échelles et les diviseurs des projections. Les trois SHA-256 concordent avec les témoins F010. Le plus grand pic RSS des trois sondes est de 80 676 Kio, répertoire NInfer de F009 compris.
+
+| Fenêtre | Octets | SHA-256 |
+|---|---:|---|
+| Gate couche 0 expert 0, codes puis échelles tuilées puis diviseur 0 | 589 828 | `22a682f4a3821c62919d729c05387ae453ef4d8eb154f03b9570ae10017a58f6` |
+| Down couche 39 expert 255, codes puis échelles tuilées puis diviseur 255 | 589 828 | `6e4dceb4d1460c38b41fae5979ff1c3314c7e701e62be1649d29fc90a40414e3` |
+| Codes PLE `weight/000354`, 128 octets de chaque côté de la frontière | 256 | `9663542803b5c0c211af0667a6db2cd15433073e5ee2a8710529a3541f48c2cd` |
+
+La coupure du plan des codes PLE tombe à 11 050 628 864 octets dans le plan. Les plages physiques commencent à 20 949 371 136 dans le premier fichier et à 4 096 dans le deuxième. Le plan BF16 des échelles se trouve entièrement dans le deuxième fichier à partir de 9 429 833 984.
+
+Les tests synthétiques couvrent trois parties, des coupures à l’intérieur des plans, les bits d’origine des projections NVFP4, la parité des couches et la répartition des experts, les index altérés et les erreurs d’identité, d’ordinal et de géométrie. Le compilateur C++ de l’image locale `711046230a9b` a servi à la construction du binaire CPU. Les tests Python ont été exécutés sur l’hôte, où Python est disponible. La génération complète à partir de l’index demeure un jalon distinct. [Tests](../../engine/tests/f011_ninfer_index_test.py)
+
+La seconde lecture intégrale par `verify` et la recompilation finale de la sonde attendent la fin de la campagne GPU 4K/8K. Les tests de la première construction et la vérification synthétique `verify` se sont terminés avant la consignation de ce jalon.
