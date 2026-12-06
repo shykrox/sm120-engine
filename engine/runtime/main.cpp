@@ -43,7 +43,8 @@ int main(int argc, char** argv) try {
         "Usage: sm120-run MODEL --ids ID[,ID...] [--generate N] [--seed N] [--temperature T] [--logits] [--json] [--nvfp4 [--packed DIR] [--modelopt [--cuda-head] | --fouroversix]]");
     std::vector<size_t> ids, generated;
     std::filesystem::path packed_directory;
-    size_t count = 1, seed = 0;
+    std::string accumulator_probe;
+    size_t count = 1, seed = 0, trace_prefill = 0;
     double temperature = 0;
     bool logits = false, cuda = false, fp4 = false, fp32_head = false, timings = false, modelopt = false;
     bool cuda_head = false, fouroversix = false;
@@ -61,6 +62,11 @@ int main(int argc, char** argv) try {
         if (++i == argc) throw std::runtime_error("Missing option value");
         if (flag == "--packed") packed_directory = argv[i];
         else if (flag == "--ids") ids = parse_ids(argv[i]);
+        else if (flag == "--p42-trace-prefill") {
+            trace_prefill = natural(argv[i]);
+            if (!trace_prefill) throw std::runtime_error("Invalid p42 trace prefill length");
+        }
+        else if (flag == "--p42-accumulator-probe") accumulator_probe = argv[i];
         else if (flag == "--generate") count = natural(argv[i]);
         else if (flag == "--seed") seed = natural(argv[i]);
         else if (flag == "--temperature") {
@@ -82,6 +88,10 @@ int main(int argc, char** argv) try {
     if (modelopt && (!fp4 || packed_directory.empty() ||
                      !std::filesystem::equivalent(argv[1], packed_directory)))
         throw std::runtime_error("--modelopt requires --nvfp4 and --packed with the same model directory");
+    if (trace_prefill && (!modelopt || trace_prefill > ids.size() || count || !logits))
+        throw std::runtime_error("--p42-trace-prefill requires p42, --generate 0, --logits and a valid prefill boundary");
+    if (!accumulator_probe.empty() && !trace_prefill)
+        throw std::runtime_error("--p42-accumulator-probe requires --p42-trace-prefill");
     sm120::Model model{std::filesystem::path(argv[1])};
     const auto config = sm120::Config::read(model);
     if (ids.size() + count > config.context) throw std::runtime_error("Context exhausted");
@@ -120,13 +130,18 @@ int main(int argc, char** argv) try {
     sm120::Qwen runtime(model, ids.size()+count, projection, head, packed);
     const auto loaded = Clock::now();
     sm120::Vector scores;
-    for (size_t i = 0; i < ids.size(); ++i)
-        scores = runtime.step(ids[i], i+1 == ids.size());
+    std::vector<sm120::Vector> trace;
+    for (size_t i = 0; i < ids.size(); ++i) {
+#ifdef SM120_ENABLE_CUDA
+        if (trace_prefill) sm120::nvfp4_trace_position(i, ids[i], accumulator_probe);
+#endif
+        scores = runtime.step(ids[i], trace_prefill ? i+1 >= trace_prefill : i+1 == ids.size());
+        if (trace_prefill && i+1 >= trace_prefill) trace.push_back(scores);
+    }
     const auto prefilled = Clock::now();
     auto first_token_time = prefilled;
     std::vector<double> intervals;
-    std::vector<sm120::Vector> trace;
-    if (logits) trace.push_back(scores);
+    if (logits && !trace_prefill) trace.push_back(scores);
     std::mt19937_64 rng(seed);
     for (size_t i = 0; i < count; ++i) {
         auto best = std::max_element(scores.begin(), scores.end());
@@ -151,6 +166,10 @@ int main(int argc, char** argv) try {
     if (modelopt)
         std::cout << ",\"weights\":\"sm120-p42\",\"kv\":\"fp32\",\"head\":\""
                   << (cuda_head ? "bf16-fp32-cuda" : "bf16-fp32-reference") << '"';
+    if (trace_prefill) {
+        std::cout << ",\"prefill_tokens\":" << trace_prefill << ",\"input_ids\":";
+        array(std::cout, ids);
+    }
     if (logits) {
         std::cout << ",\"prefill_logits\":";
         array(std::cout, trace.front());

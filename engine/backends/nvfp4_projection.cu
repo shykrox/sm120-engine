@@ -13,9 +13,11 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <iostream>
 #include <limits>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -95,6 +97,17 @@ std::size_t weight_budget() {
 
 std::size_t scale_bytes(std::size_t rows, std::size_t width) {
     return ((rows + row_tile - 1) / row_tile) * (width / column_tile) * scale_tile_bytes;
+}
+
+std::string hex_bytes(const void* data, std::size_t count) {
+    constexpr char digits[] = "0123456789abcdef";
+    const auto* bytes = static_cast<const unsigned char*>(data);
+    std::string encoded(count * 2, '0');
+    for (std::size_t i = 0; i < count; ++i) {
+        encoded[2 * i] = digits[bytes[i] >> 4];
+        encoded[2 * i + 1] = digits[bytes[i] & 15];
+    }
+    return encoded;
 }
 
 float finite_amax(const Vector& values) {
@@ -250,8 +263,50 @@ class Nvfp4Session {
     std::unordered_map<std::string, std::unique_ptr<Weight>> packed_weights;
     std::filesystem::path packed_directory;
     bool modelopt = false;
+    std::optional<std::size_t> trace_position;
+    std::size_t trace_token = 0;
+    std::string trace_accumulator;
     const bool adaptive_activations;
     std::size_t weight_bytes = 0;
+
+    void probe_accumulator(const Weight& weight, std::size_t rows) {
+        const auto& p = weight.plan;
+        Plan fp32;
+        BLAS(cublasLtMatrixLayoutCreate(&fp32.c, CUDA_R_32F, 1, rows, 1));
+        const auto check = cublasLtMatmulAlgoCheck(blas.handle, p.operation, p.a, p.b, fp32.c,
+                                                   fp32.c, &p.choice.algo, &fp32.choice);
+        const auto status = check == CUBLAS_STATUS_SUCCESS ? fp32.choice.state : check;
+        std::clog << ",\"same_algo_fp32_check\":\"" << cublasLtGetStatusName(status) << '"';
+        const cublasLtMatmulAlgo_t* algorithm = &p.choice.algo;
+        if (status != CUBLAS_STATUS_SUCCESS || fp32.choice.workspaceSize > workspace_bytes) {
+            int found = 0;
+            const auto heuristic = cublasLtMatmulAlgoGetHeuristic(blas.handle, p.operation, p.a, p.b,
+                fp32.c, fp32.c, blas.preferences, 1, &fp32.choice, &found);
+            std::clog << ",\"alternate_fp32_heuristic\":\"" << cublasLtGetStatusName(heuristic)
+                      << "\",\"alternate_fp32_found\":" << found;
+            if (heuristic != CUBLAS_STATUS_SUCCESS || !found || fp32.choice.state != CUBLAS_STATUS_SUCCESS ||
+                fp32.choice.workspaceSize > workspace_bytes) return;
+            algorithm = &fp32.choice.algo;
+        }
+        auto result = allocate(rows * sizeof(float));
+        const float one = 1.0f, zero = 0.0f;
+        const auto run = cublasLtMatmul(blas.handle, p.operation, &one, a_payload.data.get(), p.a,
+            weight.payload.get(), p.b, &zero, result.get(), fp32.c, result.get(), fp32.c,
+            algorithm, workspace.get(), fp32.choice.workspaceSize, nullptr);
+        std::clog << ",\"fp32_run\":\"" << cublasLtGetStatusName(run) << '"';
+        if (run == CUBLAS_STATUS_SUCCESS) {
+            std::vector<float> accumulators(rows);
+            CUDA(cudaMemcpy(accumulators.data(), result.get(), rows * sizeof(float), cudaMemcpyDeviceToHost));
+            std::clog << ",\"unit_alpha_output_f32\":\"" << hex_bytes(accumulators.data(), rows * sizeof(float)) << '"';
+        }
+    }
+
+    template<class T>
+    static T algorithm_setting(const Plan& plan, cublasLtMatmulAlgoConfigAttributes_t setting) {
+        T value{};
+        BLAS(cublasLtMatmulAlgoConfigGetAttribute(&plan.choice.algo, setting, &value, sizeof(value), nullptr));
+        return value;
+    }
 
     static void upload(std::istream& source, void* target, std::size_t bytes) {
         std::vector<char> staging(std::min(bytes, mib));
@@ -361,6 +416,13 @@ public:
         modelopt = calibrated;
     }
 
+    void trace_at(std::size_t position, std::size_t token, const std::string& accumulator_probe) {
+        if (!modelopt) throw std::logic_error("Projection tracing requires p42 ModelOpt weights");
+        trace_position = position;
+        trace_token = token;
+        trace_accumulator = accumulator_probe;
+    }
+
     Vector run(const Vector& x, const Vector* w, const std::string* name, std::size_t rows) {
         const auto width = x.size();
         const auto input_bytes = width * sizeof(float);
@@ -404,6 +466,31 @@ public:
                            output.data.get(), p.c, &p.choice.algo, workspace.get(), p.choice.workspaceSize, nullptr));
         std::vector<__nv_bfloat16> packed(rows);
         CUDA(cudaMemcpy(packed.data(), output.data.get(), output_bytes, cudaMemcpyDeviceToHost));
+        if (trace_position && name) {
+            std::vector<std::uint8_t> codes(width / 2), tiled(scales_bytes);
+            CUDA(cudaMemcpy(codes.data(), a_payload.data.get(), codes.size(), cudaMemcpyDeviceToHost));
+            CUDA(cudaMemcpy(tiled.data(), a_scales.data.get(), tiled.size(), cudaMemcpyDeviceToHost));
+            std::vector<std::uint8_t> local(width / group_width);
+            for (std::size_t group = 0; group < local.size(); ++group)
+                local[group] = tiled[group / 4 * scale_tile_bytes + group % 4];
+            std::clog << "{\"position\":" << *trace_position << ",\"token\":" << trace_token
+                      << ",\"name\":\"" << *name
+                      << "\",\"n\":" << rows << ",\"k\":" << width
+                      << ",\"input_f32\":\"" << hex_bytes(x.data(), input_bytes)
+                      << "\",\"input_scale_f32\":\"" << hex_bytes(&activation_scale, sizeof(float))
+                      << "\",\"weight_scale_f32\":\"" << hex_bytes(&weight.scale, sizeof(float))
+                      << "\",\"alpha_f32\":\"" << hex_bytes(&alpha, sizeof(float))
+                      << "\",\"activation_e2m1\":\"" << hex_bytes(codes.data(), codes.size())
+                      << "\",\"activation_ue4m3\":\"" << hex_bytes(local.data(), local.size())
+                      << "\",\"output_bf16\":\"" << hex_bytes(packed.data(), output_bytes) << '"'
+                      << ",\"algorithm_id\":" << algorithm_setting<std::int32_t>(p, CUBLASLT_ALGO_CONFIG_ID)
+                      << ",\"split_k\":" << algorithm_setting<std::int32_t>(p, CUBLASLT_ALGO_CONFIG_SPLITK_NUM)
+                      << ",\"reduction_scheme\":"
+                      << algorithm_setting<std::uint32_t>(p, CUBLASLT_ALGO_CONFIG_REDUCTION_SCHEME);
+            if (*name == trace_accumulator) probe_accumulator(weight, rows);
+            std::clog << "}\n";
+            if (!std::clog) throw std::runtime_error("Failed to write p42 projection trace");
+        }
         Vector y(rows);
         for (std::size_t row = 0; row < rows; ++row) y[row] = __bfloat162float(packed[row]);
         return y;
@@ -447,6 +534,12 @@ void nvfp4_use_packed(const std::filesystem::path& directory, bool modelopt) {
     const std::lock_guard lock(session_lock);
     if (!session) throw std::logic_error("NVFP4 projection session is inactive");
     session->use_packed(directory, modelopt);
+}
+
+void nvfp4_trace_position(std::size_t position, std::size_t token, const std::string& accumulator_probe) {
+    const std::lock_guard lock(session_lock);
+    if (!session) throw std::logic_error("NVFP4 projection session is inactive");
+    session->trace_at(position, token, accumulator_probe);
 }
 
 Vector nvfp4_packed_linear(const Vector& x, const std::string& name, std::size_t rows) {
