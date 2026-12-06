@@ -1,6 +1,7 @@
 #include "kernels.cuh"
 #include "dflash2.cuh"
 #include "tp2_block.cuh"
+#include "m07_attention.cuh"
 #include "tp2_slice.hpp"
 #include "../model_formats/model.hpp"
 #include "../runtime/qwen.hpp"
@@ -71,6 +72,7 @@ struct BlockBuffers {
     Device<float> residual, norm, query, key, attention, scores;
     Device<float> gate, up, attention_partial, mlp_partial, logits;
     Device<float2> coefficients;
+    bool partitioned_attention = false;
     Device<int> tokens, predictions;
     Device<BF16> gemm_input, gemm_input_low;
 };
@@ -285,7 +287,7 @@ struct Rank {
     }
 
     BlockBuffers allocate_block(const Config& c, size_t capacity, size_t count,
-                                BlockProjection projection, bool predict_all) {
+                                BlockProjection projection, bool predict_all, bool partitioned_attention = false) {
         select();
         BlockBuffers b;
         const size_t heads = c.heads / 2, kv_heads = c.kv_heads / 2;
@@ -295,7 +297,10 @@ struct Rank {
         b.query = allocate_temporary<float>(product(count, qw));
         b.key = allocate_temporary<float>(product(count, kw));
         b.attention = allocate_temporary<float>(product(count, qw));
-        b.scores = allocate_temporary<float>(product(product(count, heads), capacity));
+        b.partitioned_attention = partitioned_attention;
+        const size_t scratch_width = partitioned_attention
+            ? product(attention_parts(capacity), c.dim + 2) : capacity;
+        b.scores = allocate_temporary<float>(product(product(count, heads), scratch_width));
         b.gate = allocate_temporary<float>(product(count, c.intermediate / 2));
         b.up = allocate_temporary<float>(product(count, c.intermediate / 2));
         b.attention_partial = allocate_temporary<float>(product(count, c.hidden));
@@ -397,13 +402,23 @@ struct Rank {
         prepare_heads_block<<<dim3(heads + kv_heads, count), block, 0, stream>>>(
             b.query.get(), b.key.get(), layer.qnorm.get(), layer.knorm.get(), layer.keys.get(),
             b.coefficients.get(), c.dim, heads, kv_heads, base_position, float(c.epsilon));
-        attention_scores_block<<<dim3(grid(length, warps), heads, count), warp * warps, 0, stream>>>(
-            b.query.get(), layer.keys.get(), b.scores.get(), c.dim, kv_heads, heads / kv_heads,
-            length, base_position);
-        softmax_block<<<dim3(heads, count), block, 0, stream>>>(b.scores.get(), length, base_position);
-        attention_values_block<<<dim3(heads, count), block, 0, stream>>>(
-            b.scores.get(), layer.values.get(), b.attention.get(), c.dim, kv_heads,
-            heads / kv_heads, length, base_position);
+        if (b.partitioned_attention) {
+            const size_t parts = attention_parts(length);
+            const size_t tile = grid(length, parts);
+            partition_causal_attention<<<dim3(parts, heads, count), block, tile * sizeof(float), stream>>>(
+                b.query.get(), layer.keys.get(), layer.values.get(), b.scores.get(),
+                c.dim, kv_heads, heads / kv_heads, base_position, tile);
+            merge_causal_attention<<<dim3(heads, count), block, 0, stream>>>(
+                b.scores.get(), b.attention.get(), c.dim, parts);
+        } else {
+            attention_scores_block<<<dim3(grid(length, warps), heads, count), warp * warps, 0, stream>>>(
+                b.query.get(), layer.keys.get(), b.scores.get(), c.dim, kv_heads, heads / kv_heads,
+                length, base_position);
+            softmax_block<<<dim3(heads, count), block, 0, stream>>>(b.scores.get(), length, base_position);
+            attention_values_block<<<dim3(heads, count), block, 0, stream>>>(
+                b.scores.get(), layer.values.get(), b.attention.get(), c.dim, kv_heads,
+                heads / kv_heads, length, base_position);
+        }
         project_block(b, b.attention.get(), {layer.o.get(), b.attention_partial.get(), c.hidden}, qw, count);
         check(cudaGetLastError(), "launch TP2 block attention partial");
     }
@@ -510,6 +525,7 @@ class TP2 {
     size_t position = 0, returned_ids = 0, logit_copies = 0;
     size_t target_forward_vectors = 0, input_vectors = 0;
     size_t collective_groups = 0, prefill_chunk_size = 0, prefill_chunks = 0;
+    bool prefill_partitioned = false;
     const char* prefill_projection = "simt-fp32";
     size_t verified_blocks = 0, verified_proposals = 0;
     bool pending_verification = false;
@@ -736,7 +752,8 @@ private:
     }
 
 public:
-    int prefill(std::span<const int> inputs, size_t chunk_size, BlockProjection projection, std::span<float> output) {
+    int prefill(std::span<const int> inputs, size_t chunk_size, BlockProjection projection,
+                bool partitioned_attention, std::span<float> output) {
         if (position || pending_verification || inputs.empty() || inputs.size() > capacity ||
             !chunk_size || chunk_size > max_prefill_chunk ||
             (!output.empty() && output.size() != c.vocab) ||
@@ -750,8 +767,8 @@ public:
             second.initialize_gemm();
         }
         const size_t rows = std::min(chunk_size, inputs.size());
-        auto a = first.allocate_block(c, inputs.size(), rows, projection, false);
-        auto b = second.allocate_block(c, inputs.size(), rows, projection, false);
+        auto a = first.allocate_block(c, inputs.size(), rows, projection, false, partitioned_attention);
+        auto b = second.allocate_block(c, inputs.size(), rows, projection, false, partitioned_attention);
         size_t last_row = 0;
         for (size_t offset = 0; offset < inputs.size(); offset += rows) {
             const auto part = inputs.subspan(offset, std::min(rows, inputs.size() - offset));
@@ -764,6 +781,7 @@ public:
         synchronize_block();
         position = inputs.size();
         prefill_chunk_size = chunk_size;
+        prefill_partitioned = partitioned_attention;
         if (projection == BlockProjection::bf16) prefill_projection = "cublas-bf16-fp32";
         if (projection == BlockProjection::bf16x2) prefill_projection = "cublas-bf16x2-fp32";
         ++returned_ids;
@@ -837,6 +855,7 @@ public:
 #endif
         std::cout
                   << ",\"fused_projections\":" << (fused ? "true" : "false")
+                  << ",\"prefill_attention\":\"" << (prefill_partitioned ? "partitioned-fp32" : "dense-fp32") << '"'
                   << ",\"prefill_projection\":\"" << prefill_projection << '"'
                   << ",\"prefill_chunk_size\":" << prefill_chunk_size
                   << ",\"prefill_chunks\":" << prefill_chunks
@@ -877,7 +896,7 @@ public:
 
 constexpr std::string_view usage =
     "Usage: sm120-tp2 MODEL --ids ID[,ID...] [--generate N | --verify-ids ID[,ID...] [--verify-sequential]] [--fused-projections] "
-    "[--prefill-chunk N [--prefill-simt | --prefill-bf16x2]] [--collective p2p|nccl] [--logits] [--timings] "
+    "[--prefill-chunk N [--prefill-simt | --prefill-bf16x2] [--prefill-partitioned]] [--collective p2p|nccl] [--logits] [--timings] "
     "[--dflash2 DRAFT [--dflash2-trace] [--verify-sequential]]";
 
 size_t natural(std::string_view value) {
@@ -924,13 +943,14 @@ int run(int argc, char** argv) {
     std::optional<std::filesystem::path> draft_path;
     bool draft_trace = false;
     bool show_logits = false, timings = false, fused = false, use_nccl = false;
-    bool prefill_simt = false, prefill_bf16x2 = false;
+    bool prefill_simt = false, prefill_bf16x2 = false, prefill_partitioned = false;
     bool verify_requested = false, verify_sequential = false, generate_requested = false;
     for (int i = 2; i < argc; ++i) {
         const std::string_view flag(argv[i]);
         if (flag == "--json") continue;
         if (flag == "--logits") { show_logits = true; continue; }
         if (flag == "--fused-projections") { fused = true; continue; }
+        if (flag == "--prefill-partitioned") { prefill_partitioned = true; continue; }
         if (flag == "--prefill-simt") { prefill_simt = true; continue; }
         if (flag == "--prefill-bf16x2") { prefill_bf16x2 = true; continue; }
         if (flag == "--timings") { timings = true; continue; }
@@ -956,6 +976,7 @@ int run(int argc, char** argv) {
         }
     }
     if (ids.empty()) throw std::runtime_error("A nonempty prompt is required");
+    if (prefill_partitioned && !prefill_chunk) throw std::runtime_error("--prefill-partitioned requires --prefill-chunk");
     if (prefill_simt && !prefill_chunk) throw std::runtime_error("--prefill-simt requires --prefill-chunk");
     if (prefill_bf16x2 && !prefill_chunk) throw std::runtime_error("--prefill-bf16x2 requires --prefill-chunk");
     if (prefill_simt && prefill_bf16x2) throw std::runtime_error("--prefill-simt and --prefill-bf16x2 cannot be combined");
@@ -1003,7 +1024,7 @@ int run(int argc, char** argv) {
         const std::vector<int> input(ids.begin(), ids.end());
         const auto projection = prefill_simt ? BlockProjection::simt :
                                 prefill_bf16x2 ? BlockProjection::bf16x2 : BlockProjection::bf16;
-        token = runtime.prefill(input, prefill_chunk, projection, logits);
+        token = runtime.prefill(input, prefill_chunk, projection, prefill_partitioned, logits);
     } else {
         for (size_t i = 0; i + 1 < ids.size(); ++i) runtime.step(int(ids[i]), false);
         token = runtime.step(int(ids.back()), true, logits);

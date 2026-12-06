@@ -10,7 +10,7 @@ RUNNER = ROOT / "engine/tools/run_cuda.py"
 COMPARE = ROOT / "engine/validation/compare.py"
 
 
-def measure(path, length, chunk, transport, count, logits, projection):
+def measure(path, length, chunk, transport, count, logits, projection, partitioned, resume):
     ids = ",".join(map(str, ([155, 284, 220, 17] * ((length + 3) // 4))[:length]))
     mode = ["--tp2-nccl", "--collective", "nccl"] if transport == "nccl" else ["--tp2"]
     command = [sys.executable, "-B", str(RUNNER), *mode, "--fused-projections",
@@ -20,10 +20,16 @@ def measure(path, length, chunk, transport, count, logits, projection):
         command += ["--prefill-chunk", str(chunk)]
         if projection != "bf16":
             command.append(f"--prefill-{projection}")
+        if partitioned:
+            command.append("--prefill-partitioned")
     if logits:
         command.append("--logits")
-    with path.open("x") as output:
-        subprocess.run(command, cwd=ROOT, stdout=output, check=True)
+    if resume and path.exists() and path.stat().st_size:
+        return json.loads(path.read_text())
+    with path.open("w" if resume else "x") as output:
+        result = subprocess.run(command, cwd=ROOT, stdout=output)
+    if result.returncode:
+        raise SystemExit(f"Run failed ({result.returncode}): {path.name}")
     return json.loads(path.read_text())
 
 
@@ -36,6 +42,8 @@ def main():
     parser.add_argument("--generate", type=int, default=8)
     parser.add_argument("--trials", type=int, default=1)
     parser.add_argument("--projection", choices=("bf16", "bf16x2", "simt"), default="bf16")
+    parser.add_argument("--partitioned", action="store_true")
+    parser.add_argument("--resume", action="store_true", help="reuse nonempty records in an existing output directory")
     parser.add_argument("--check-logits", action="store_true")
     args = parser.parse_args()
     if min(*args.lengths, args.generate, args.trials) < 1 or min(args.chunks) < 0:
@@ -43,14 +51,15 @@ def main():
     if args.check_logits and 0 not in args.chunks:
         parser.error("logit comparison requires the sequential reference chunk 0")
     output = args.output.resolve()
-    output.mkdir()
+    output.mkdir(exist_ok=args.resume)
     rows = []
     for length in args.lengths:
         for trial in range(1, args.trials + 1):
             trials = {}
             for chunk in args.chunks:
                 path = output / f"length-{length}-chunk-{chunk}-trial-{trial}.json"
-                data = measure(path, length, chunk, args.transport, args.generate, args.check_logits, args.projection)
+                data = measure(path, length, chunk, args.transport, args.generate, args.check_logits, args.projection,
+                               args.partitioned, args.resume)
                 trials[chunk] = (path, data)
             for chunk, (path, data) in trials.items():
                 row = {key: value for key, value in data.items() if not key.endswith("logits")}
@@ -64,7 +73,7 @@ def main():
                         row["logit_gate"] = check.returncode == 0
                         row["logit_comparison"] = json.loads(check.stdout) if check.stdout else check.stderr.strip()
                 rows.append(row)
-    print(json.dumps({"transport": args.transport, "projection": args.projection, "runs": rows}, indent=2, allow_nan=False))
+    print(json.dumps({"transport": args.transport, "projection": args.projection, "partitioned": args.partitioned, "runs": rows}, indent=2, allow_nan=False))
 
 
 if __name__ == "__main__":

@@ -7,11 +7,11 @@ NVCCFLAGS ?= -O3 -std=c++20 -arch=sm_120 -Xcompiler=-Wall,-Wextra,-fopenmp
 all: $(BUILD)/sm120-tp2
 nccl: $(BUILD)/sm120-tp2-nccl
 
-$(BUILD)/sm120-tp2: tp2.cu dflash2.cuh ../speculative/dflash2_config.hpp tp2_block.cuh tp2_slice.hpp kernels.cuh ../runtime/qwen.hpp ../model_formats/model.hpp ../speculative/m06_greedy_block.hpp
+$(BUILD)/sm120-tp2: tp2.cu m07_attention.cuh dflash2.cuh ../speculative/dflash2_config.hpp tp2_block.cuh tp2_slice.hpp kernels.cuh ../runtime/qwen.hpp ../model_formats/model.hpp ../speculative/m06_greedy_block.hpp
 	mkdir -p $(BUILD)
 	$(NVCC) $(NVCCFLAGS) $< -lcublas -o $@
 
-$(BUILD)/sm120-tp2-nccl: tp2.cu dflash2.cuh ../speculative/dflash2_config.hpp tp2_block.cuh tp2_slice.hpp kernels.cuh ../runtime/qwen.hpp ../model_formats/model.hpp ../speculative/m06_greedy_block.hpp
+$(BUILD)/sm120-tp2-nccl: tp2.cu m07_attention.cuh dflash2.cuh ../speculative/dflash2_config.hpp tp2_block.cuh tp2_slice.hpp kernels.cuh ../runtime/qwen.hpp ../model_formats/model.hpp ../speculative/m06_greedy_block.hpp
 	mkdir -p $(BUILD)
 	$(NVCC) $(NVCCFLAGS) -DSM120_TP2_NCCL $< -lcublas -lnccl -o $@
 
