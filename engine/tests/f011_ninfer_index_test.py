@@ -19,7 +19,7 @@ ARTIFACT = bytes(range(16))
 REVISION = "0" * 40
 
 
-def fixture(folder, edit=lambda _directory: None):
+def fixture(folder, edit=lambda _directory: None, *, encoding="utf-8"):
     blobs = bytearray()
     objects = []
     bindings = {}
@@ -66,7 +66,7 @@ def fixture(folder, edit=lambda _directory: None):
                                                       "moe_intermediate_size": width, "vocab_size": 4}}},
                  "metadata": {"name": "fixture"}}
     edit(directory)
-    raw = json.dumps(directory).encode()
+    raw = json.dumps(directory).encode(encoding)
     first = HEADER.pack(b"NINFER\0\3", len(raw), ARTIFACT) + raw
     paths = [folder / p for p in parts]
     paths[0].write_bytes(first + bytes((-len(first)) % 4096) + blobs[:cut0])
@@ -132,6 +132,32 @@ class ViewIndexTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "continuation header"):
                 list(index.records(paths[0], REVISION))
             paths[1].write_bytes(original)
+
+    def test_rejects_non_utf8_directory_encodings(self):
+        for encoding in ("utf-16", "utf-16-le", "utf-32", "utf-32-be"):
+            with self.subTest(encoding=encoding):
+                paths, _ = fixture(self.folder, encoding=encoding)
+                with self.assertRaisesRegex(ValueError, "UTF-8"):
+                    list(index.records(paths[0], REVISION))
+
+    def test_rejects_escaped_surrogates_in_nested_values_and_keys(self):
+        for value in (["\ud800"], {"\udfff": "value"}):
+            with self.subTest(value=value):
+                paths, _ = fixture(self.folder, lambda d: d["metadata"].update(extra=value))
+                with self.assertRaisesRegex(ValueError, "unpaired surrogate"):
+                    list(index.records(paths[0], REVISION))
+
+    def test_preserves_unicode_scalar_from_a_valid_surrogate_pair(self):
+        artifact_name = "Feyd89 \U0001f426"
+        paths, _ = fixture(self.folder, lambda d: d["metadata"].update(name=artifact_name))
+        header = list(index.records(paths[0], REVISION))[0]
+        self.assertEqual(header["source"]["name"], artifact_name)
+
+    def test_rejects_non_utf8_entry_file_name(self):
+        paths, _ = fixture(self.folder)
+        entry = paths[0].rename(self.folder / "fixture-\udcff.ninfer")
+        with self.assertRaisesRegex(ValueError, "unpaired surrogate"):
+            list(index.records(entry, REVISION))
 
     def test_rejects_bad_ranges_geometry_and_aliased_banks(self):
         def invalid_slice(d):

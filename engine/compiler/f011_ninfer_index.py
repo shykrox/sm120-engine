@@ -24,6 +24,7 @@ HASH_CHUNK = 8 * 1024 * 1024
 PAGE = 4096
 PLANE_ALIGNMENT = 256
 TERMS = ("gate", "up", "down")
+SURROGATE = re.compile(r"[\uD800-\uDFFF]")
 
 
 def uint(value, label, minimum=0):
@@ -52,6 +53,7 @@ def product(dims):
 def name(value):
     if not isinstance(value, str) or not value or any(ord(char) < 32 for char in value):
         raise ValueError("invalid NInfer name")
+    reject_surrogates(value)
     return value
 
 
@@ -66,6 +68,19 @@ def unique_fields(pairs):
 
 def invalid_constant(value):
     raise ValueError(f"invalid NInfer JSON value {value}")
+
+
+def reject_surrogates(value):
+    if isinstance(value, str):
+        if SURROGATE.search(value):
+            raise ValueError("unpaired surrogate in NInfer metadata or file name")
+    elif isinstance(value, dict):
+        for key, child in value.items():
+            reject_surrogates(key)
+            reject_surrogates(child)
+    elif isinstance(value, list):
+        for child in value:
+            reject_surrogates(child)
 
 
 def read_header(source):
@@ -93,7 +108,12 @@ class Pack:
         raw = primary.read(length)
         if len(raw) != length:
             raise ValueError("short NInfer directory")
-        self.directory = json.loads(raw, object_pairs_hook=unique_fields, parse_constant=invalid_constant)
+        try:
+            self.directory = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_fields,
+                                        parse_constant=invalid_constant)
+        except (UnicodeDecodeError, json.JSONDecodeError) as error:
+            raise ValueError(f"NInfer directory must be UTF-8 JSON: {error}") from error
+        reject_surrogates(self.directory)
         self.directory_sha = hashlib.sha256(raw).hexdigest()
         self.directory_bytes = length
         self.artifact = artifact.hex()

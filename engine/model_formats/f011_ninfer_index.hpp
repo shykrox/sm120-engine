@@ -9,6 +9,9 @@
 
 namespace sm120 {
 
+// The caller must verify the index against the pack before using this reader.
+// The reader checks framing and geometry. SHA-256 verification and checkpoint
+// provenance are the caller's responsibility.
 class F011NinferIndex {
 public:
     using Size = uint64_t;

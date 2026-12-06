@@ -10,6 +10,10 @@ Les enregistrements d’objets et de liaisons couvrent texte, MTP et vision. Ils
 
 La compilation rejette les identités ou ordinals incompatibles, les chemins hors du dossier du pack, les débordements, les objets chevauchés, les plans incohérents, les références inconnues et les trous ou recouvrements des banques routées texte. `verify` recompile la suite canonique, recalcule les empreintes physiques par blocs de 8 Mio et compare chaque enregistrement. Le consommateur C++ lit une liaison simple et contrôle ses segments physiques et leur alignement. La sonde recalcule les bornes à partir du descripteur NInfer de référence F009 puis compare les octets effectivement lus avant de les émettre. Une lecture est bornée à 8 Mio et l’index est parcouru ligne par ligne. La vérification complète du SHA-256 se fait avec la commande Python. [Lecteur d’index C++](../../engine/model_formats/f011_ninfer_index.hpp) · [Sonde et oracle F009](../../engine/tools/f011_ninfer_probe.cpp)
 
+Le répertoire NInfer doit être du JSON UTF-8 strict. Le compilateur rejette les substituts Unicode isolés dans toute clé ou valeur ainsi que dans les noms de fichiers indexés. Les paires valides sont décodées en leur caractère Unicode. [Contrat NInfer v3](https://github.com/ValerioDolci/capy-flash/blob/2ae0c0750802bf1eb25f3a6f0ac010b323a6fe4a/docs/maintainer/artifact-container.md#L141-L148)
+
+Le lecteur C++ exige un index vérifié contre le pack avec `verify`, puis l’usage du même couple de fichiers. Ses contrôles structurels portent sur les en-têtes et la géométrie. La sonde ajoute une comparaison indépendante pour la fenêtre qu’elle émet. `--revision` est une étiquette fournie par l’appelant et comparée à celle de l’index lors de `verify`. Pour authentifier une révision, comparer les SHA-256 des fichiers à des empreintes de confiance obtenues séparément. [Contrat du lecteur](../../engine/model_formats/f011_ninfer_index.hpp) · [Vérification Python](../../engine/compiler/f011_ninfer_index.py)
+
 ```bash
 work=$(mktemp -d "${TMPDIR:-/dev/shm}/f011-index.XXXXXXXX")
 pack=/srv/ai/models/qwen4-35b-a3b-capy-flash-9b2eaac5/qwen4_35b_a3b_nvfp4_a16_vision.ninfer
