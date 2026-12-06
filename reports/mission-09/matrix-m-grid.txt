@@ -1,0 +1,2 @@
+GPU 0: ModelOpt BF16 and FP32 GEMM match M=1 at M=1,2,4,7,8,16,32,33,64,128,129,256,512
+GPU 1: ModelOpt BF16 and FP32 GEMM match M=1 at M=1,2,4,7,8,16,32,33,64,128,129,256,512

@@ -1,0 +1,7 @@
+# Proposition M10
+
+1. **Figer la sémantique du checkpoint.** Construire les oracles Qwen4 autour des premiers états connus, avec pin du pack, une séquence de tokenizer fixée et des intermédiaires identifiés. Prioriser la transformation du résidu à quatre flux HC, le GDN, puis QSA et le cache requis avant une génération complète.
+2. **Étendre le contrôle NVFP4.** Reproduire les entrées de Gate couche 6 avant et après seuil BF16/E2M1. Distinguer une borne locale à opérandes identiques de la dérive sur le modèle. Qualifier les variantes TP1 et TP2 avant les tests de qualité stratifiés et la sélection automatique.
+3. **Réutiliser la primitive matricielle avec les experts.** Mesurer une GEMM groupée réelle sur E2M1/UE4M3, compter les spécialistes actifs par bloc, puis comparer TP2, EP et hybride à configuration numérique identique. Faire de la réduction inter-GPU et du nombre de matrices distinctes des métriques explicites.
+4. **Rendre le PLE proportionnel à l'usage.** Vérifier les lignes N-gram, les frontières EOS et les états de convolution. Mesurer résidence RAM et cache GPU sans adopter le NVMe comme mécanisme à chaque token. Préserver les checksums des packs originaux.
+5. **Comparer des drafts équivalents.** Reprendre Qwen3 greedy et la vérification de rollback de M08. Utiliser le coût global par token émis, la qualité et la VRAM. Sur Qwen4, traiter MTP et DFlash2 comme deux intégrations séparées avec qualification par checkpoint.

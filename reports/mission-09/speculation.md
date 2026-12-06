@@ -1,0 +1,7 @@
+# Vérification spéculative
+
+Sur le binaire intégré M08, la reprise M09 a réutilisé les 4 096 IDs de prose gelés et émis les mêmes 48 IDs en greedy et en DFlash2 tuilé. Le greedy a pris 573,08 ms après le premier ID. Le draft a pris 254,82 ms cumulés et la vérification 418,21 ms, soit 673,03 ms, sur 20 cycles. 27 des 130 propositions effectivement vérifiées ont été acceptées. Chaque variante a été exécutée dans un processus neuf. Il s'agit d'une paire, avec 47 IDs à comptabiliser après la première émission, sans instrumentation de la latence de chaque copie et kernel. [Cycles et empreintes](dflash-replay.json) · [Profil détaillé M08](../mission-08/dflash2.md)
+
+Le coût par ID émis après le premier est de 12,19 ms pour le greedy et 14,32 ms pour la spéculation. L'acceptation observée laisse la variante derrière le greedy sur cette charge. Quantification FP8, MXFP8 et NVFP4 du draft Qwen3, graphiques CUDA et vérification W4A4 qualifiée restent ouverts.
+
+Pour Qwen4, le pack Feyd89 contient MTP et vision. Le pack Shockem sous Basalt embarque un draft RadixArk BF16 sur lequel Basalt appliquait des conversions à l'exécution lors des mesures historiques. La compatibilité de ce draft avec Feyd89 reste à établir par les couches sources, espaces résiduels et distributions de propositions. Les débits historiques ne sont pas une comparaison entre deux chemins du même checkpoint. Les variantes d'arbres et de recouvrement imposent de nouvelles contraintes de masques ou de conditionnement. [Architecture et artefacts](qwen4-architecture.md) · [Recherche](research.md)

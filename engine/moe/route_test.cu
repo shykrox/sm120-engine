@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <fstream>
 #include <iostream>
 #include <limits>
 #include <numeric>
@@ -20,7 +21,7 @@ T* upload(std::array<T, N>& host) {
     return dev;
 }
 
-int main() try {
+int main(int argc, char** argv) try {
     constexpr unsigned experts = 256, selected = 8, rows = 4;
     std::array<float, experts * rows> scores{};
     std::array<int, selected * rows> ids{};
@@ -43,6 +44,13 @@ int main() try {
         scores[2 * experts + i] = 10000.0f - float(i);
     }
     scores[3 * experts + 17] = std::numeric_limits<float>::quiet_NaN();
+    if (argc > 2) throw std::runtime_error("expected at most one FP32 router fixture");
+    if (argc == 2) {
+        std::ifstream input(argv[1], std::ios::binary);
+        if (!input.read(reinterpret_cast<char*>(scores.data()), experts * sizeof(float)) ||
+            input.peek() != std::char_traits<char>::eof())
+            throw std::runtime_error("expected exactly 256 FP32 scores");
+    }
 
     auto* a = upload(scores);
     auto* b = upload(ids);
@@ -117,7 +125,13 @@ int main() try {
     }
     if (status.back() != 1 || ids.back() != -1 || weights.back() != 0 || max_error > 2e-7)
         throw std::runtime_error("router numeric or invalid-row test failed");
-    std::cout << "{\"rows\":4,\"experts\":256,\"selected\":8,\"max_abs\":" << max_error << "}\n";
+    std::cout << "{\"rows\":4,\"experts\":256,\"selected\":8,\"max_abs\":" << max_error << ",\"fixture_first_row\":" << (argc == 2 ? "true" : "false")
+              << ",\"first_expert_ids\":[";
+    for (unsigned i = 0; i < selected; ++i) {
+        if (i) std::cout << ',';
+        std::cout << ids[i];
+    }
+    std::cout << "]}\n";
 } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';
     return 1;

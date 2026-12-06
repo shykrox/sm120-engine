@@ -49,3 +49,7 @@ Utiliser le [point de reprise](reports/mission-07/resume.md). Les worktrees exp�
 ### Reprise de la Mission 08
 
 Lire le [rapport M08](reports/mission-08/campaign.md) et la [feuille de route](reports/mission-08/roadmap.md). Le TP2 ModelOpt est un chemin explicite de recherche. Évaluer les logits à historique imposé et distinguer l'égalité d'un kernel témoin, la qualification du modèle complet et la comparaison de qualité avec BF16. Garder les profils p42 hors sélection automatique jusqu'à qualification.
+
+### Reprise de la Mission 09
+
+Reprendre la [campagne M09](reports/mission-09/campaign.md) et la [feuille de route](reports/mission-09/roadmap.md). Qwen4 est la cible principale, Qwen3 le contrôle. Conserver les preuves par rang dans engine/build/m09/agent-tp/evidence. Maintenir les chemins W4A4 matriciels explicites jusqu'à la qualification. Le lecteur Qwen4 valide des opérations locales, et la génération reste ouverte.

@@ -1,0 +1,264 @@
+{
+  "prefill": {
+    "max_abs": 0.0,
+    "rms": 0.0,
+    "logits": 151936,
+    "top10_overlap": 10
+  },
+  "decode": [
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 151936,
+      "top10_overlap": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 151936,
+      "top10_overlap": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 151936,
+      "top10_overlap": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 151936,
+      "top10_overlap": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 151936,
+      "top10_overlap": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 151936,
+      "top10_overlap": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 151936,
+      "top10_overlap": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 151936,
+      "top10_overlap": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 151936,
+      "top10_overlap": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 151936,
+      "top10_overlap": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 151936,
+      "top10_overlap": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 151936,
+      "top10_overlap": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 151936,
+      "top10_overlap": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 151936,
+      "top10_overlap": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 151936,
+      "top10_overlap": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 151936,
+      "top10_overlap": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 151936,
+      "top10_overlap": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 151936,
+      "top10_overlap": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 151936,
+      "top10_overlap": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 151936,
+      "top10_overlap": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 151936,
+      "top10_overlap": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 151936,
+      "top10_overlap": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 151936,
+      "top10_overlap": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 151936,
+      "top10_overlap": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 151936,
+      "top10_overlap": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 151936,
+      "top10_overlap": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 151936,
+      "top10_overlap": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 151936,
+      "top10_overlap": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 151936,
+      "top10_overlap": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 151936,
+      "top10_overlap": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 151936,
+      "top10_overlap": 10
+    }
+  ],
+  "generated_ids": [
+    155,
+    284,
+    220,
+    17,
+    155,
+    284,
+    220,
+    17,
+    155,
+    284,
+    220,
+    17,
+    155,
+    284,
+    220,
+    17,
+    155,
+    284,
+    220,
+    17,
+    155,
+    284,
+    220,
+    17,
+    155,
+    284,
+    220,
+    17,
+    155,
+    284,
+    220,
+    17
+  ],
+  "reference_ids": [
+    155,
+    284,
+    220,
+    17,
+    155,
+    284,
+    220,
+    17,
+    155,
+    284,
+    220,
+    17,
+    155,
+    284,
+    220,
+    17,
+    155,
+    284,
+    220,
+    17,
+    155,
+    284,
+    220,
+    17,
+    155,
+    284,
+    220,
+    17,
+    155,
+    284,
+    220,
+    17
+  ]
+}

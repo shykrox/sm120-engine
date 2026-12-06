@@ -84,3 +84,8 @@ M08-P42	nvfp4_specialist	Review	reports/mission-08/p42.md	Conserver les témoins
 M08-TP2	cuda_kernel_specialist	Review	reports/mission-08/tp2-modelopt.md	Capturer les opérandes par rang et attribuer les écarts dès la première projection
 M08-DRAFT	speculative_decoding_specialist	Review	reports/mission-08/dflash2.md	Valider l'optimum sur charge naturelle et mesurer des variantes de précision appariées
 M08-ROADMAP	coordination	Completed	reports/mission-08/roadmap.md	Reprendre l'alignement A1 avant de promouvoir un profil quantifié
+M09-TP	nvfp4_specialist	Review	reports/mission-09/tp-numerics.md	Étendre la preuve de franchissement FP4 et qualifier le modèle sur un corpus stratifié
+M09-MATRIX	cuda_kernel_specialist	Review	reports/mission-09/native-matrix.md	Comprendre la non-équivalence de forme et intégrer le dispatch d'experts NVFP4
+M09-QWEN	model_compiler_specialist	Review	reports/mission-09/qwen4-runtime.md	Assembler la première couche HC et GDN après validation des entrées
+M09-MOE	model_architecture_specialist	Review	reports/mission-09/moe.md	Réutiliser le dispatch dans la GEMM groupée et comparer EP et TP2
+M09-RESUME	coordination	Completed	reports/mission-09/roadmap.md	Reprendre le forward Qwen4 et la qualification NVFP4 sans promouvoir les variantes ouvertes

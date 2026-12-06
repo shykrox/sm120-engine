@@ -59,3 +59,7 @@ Le prefill BF16 compensé et l'attention partitionnée passent le contrôle des 
 ## Mission 08
 
 Le [rapport de campagne](reports/mission-08/campaign.md) consigne la reproduction locale p42 sur MMA SM120, le chemin ModelOpt W4A4 TP2 expérimental, les mesures BF16 et la vérification DFlash2 sur deux longueurs. La divergence du modèle complet laisse p42 hors sélection automatique. La [feuille de route](reports/mission-08/roadmap.md) fixe les tests suivants.
+
+## Mission 09
+
+Le [rapport de campagne](reports/mission-09/campaign.md) consigne les traces TP1/TP2 par rang, la divergence RMSNorm vers E2M1, le prefill natif matriciel et les premières opérations autonomes sur le pack réel Qwen4. La sélection automatique NVFP4 et la génération complète Qwen4 restent ouvertes. [Reprise M10](reports/mission-09/roadmap.md)
