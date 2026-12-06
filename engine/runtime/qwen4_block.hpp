@@ -25,9 +25,9 @@ struct Qwen4BlockTrace {
     std::vector<float> ffn_inject;
 };
 
-// Sequential reference for layer zero of the Q8 Feyd89 text pack. The object represents
-// one sequence. Construct a new object for a new sequence so both GDN histories start empty.
-class Qwen4FirstBlock {
+// Sequential reference for the Q8 Feyd89 text pack. Each block owns the
+// recurrent state of one sequence.
+class Qwen4Block {
     struct HcWeights {
         std::vector<float> norm, down, up, inject;
     };
@@ -36,6 +36,7 @@ class Qwen4FirstBlock {
     size_t hidden_, streams_, rank_, key_heads_, value_heads_, dk_, dv_, taps_;
     size_t key_width_, value_width_, conv_width_;
     float epsilon_;
+    bool is_gdn_;
     HcWeights attention_, ffn_;
     std::vector<float> query_, key_, value_, z_, a_, b_, a_log_, dt_bias_, convolution_, norm_, output_;
     std::vector<float> conv_history_, state_;
@@ -201,38 +202,38 @@ class Qwen4FirstBlock {
     }
 
 public:
-    explicit Qwen4FirstBlock(Qwen4Weights& pack)
+    explicit Qwen4Block(Qwen4Weights& pack, size_t layer = 0)
         : pack_(pack), hidden_(pack.hidden_size()) {
         const auto& config = pack.configuration();
         const auto& layers = config.at("layer_types");
-        if (layers.type != detail::Json::array || layers.list.empty() ||
-            layers.list.front().str() != "linear_attention" || config.at("output_gate_type").str() != "sigmoid")
-            throw std::runtime_error("expected a sigmoid GDN first block");
-        const auto ple = config.fields.find("ple_layer_ids");
-        if (ple != config.fields.end()) {
-            if (ple->second.type != detail::Json::array)
-                throw std::runtime_error("invalid Qwen4 PLE layer configuration");
-            for (const auto& layer : ple->second.list) {
-                if (layer.integer() <= 1)
-                    throw std::runtime_error("Qwen4 first block requires PLE");
-            }
-        }
+        if (layers.type != detail::Json::array || layer >= layers.list.size() ||
+            config.at("output_gate_type").str() != "sigmoid")
+            throw std::runtime_error("unsupported Qwen4 block configuration");
+        const auto type = layers.list[layer].str();
+        if (type != "linear_attention" && type != "full_attention")
+            throw std::runtime_error("unsupported Qwen4 mixer");
+        is_gdn_ = type == "linear_attention";
         streams_ = dimension(config, "hc_count", 4);
         rank_ = dimension(config, "hc_lowrank", 1024);
+        epsilon_ = epsilon(config);
+        if (streams_ != 4)
+            throw std::runtime_error("unsupported Qwen4 residual geometry");
+        const std::string base = "text/layers/" + std::to_string(layer) + "/";
+        attention_ = load_hc(base + "attn_hc/");
+        ffn_ = load_hc(base + "ffn_hc/");
+        if (!is_gdn_)
+            return;
         key_heads_ = dimension(config, "linear_num_key_heads", 64);
         value_heads_ = dimension(config, "linear_num_value_heads", 64);
         dk_ = dimension(config, "linear_key_head_dim", 256);
         dv_ = dimension(config, "linear_value_head_dim", 256);
         taps_ = dimension(config, "linear_conv_kernel_dim", 32);
-        if (streams_ != 4 || value_heads_ % key_heads_)
+        if (value_heads_ % key_heads_)
             throw std::runtime_error("unsupported Qwen4 first block geometry");
-        epsilon_ = epsilon(config);
         key_width_ = dk_ * key_heads_;
         value_width_ = dv_ * value_heads_;
         conv_width_ = 2 * key_width_ + value_width_;
-        attention_ = load_hc("text/layers/0/attn_hc/");
-        ffn_ = load_hc("text/layers/0/ffn_hc/");
-        const std::string gdn = "text/layers/0/gdn/";
+        const std::string gdn = base + "gdn/";
         query_ = pack.q8_rows(gdn + "query", key_width_, hidden_);
         key_ = pack.q8_rows(gdn + "key", key_width_, hidden_);
         value_ = pack.q8_rows(gdn + "value", value_width_, hidden_);
@@ -248,7 +249,7 @@ public:
         state_.resize(value_width_ * dk_);
     }
 
-    // The returned spans are valid while this first-block instance remains alive.
+    // The returned spans are valid while this block instance remains alive.
     std::vector<std::span<std::byte>> transaction_state() {
         return {std::as_writable_bytes(std::span(state_)),
                 std::as_writable_bytes(std::span(conv_history_))};
@@ -267,21 +268,46 @@ public:
         }
     }
 
-    Qwen4BlockTrace step(uint64_t token) {
-        Qwen4BlockTrace trace;
-        trace.embedding = pack_.embedding_row(token);
-        for (auto& x : trace.embedding)
+    bool is_gdn() const noexcept { return is_gdn_; }
+
+    std::vector<float> embed(uint64_t token) {
+        auto row = pack_.embedding_row(token);
+        for (auto& x : row)
             x = bf16(x);
-        trace.attention_residual.reserve(hidden_ * streams_);
+        std::vector<float> residual;
+        residual.reserve(hidden_ * streams_);
         for (size_t stream = 0; stream < streams_; ++stream)
-            trace.attention_residual.insert(trace.attention_residual.end(),
-                                            trace.embedding.begin(), trace.embedding.end());
+            residual.insert(residual.end(), row.begin(), row.end());
+        return residual;
+    }
+
+    template<class Attention>
+    Qwen4BlockTrace step_residual(std::vector<float> residual, Attention&& attention) {
+        if (residual.size() != hidden_ * streams_)
+            throw std::runtime_error("invalid Qwen4 input residual geometry");
+        Qwen4BlockTrace trace;
+        trace.attention_residual = std::move(residual);
         mix(attention_, trace.attention_residual, trace.attention_input, trace.attention_inject);
-        gdn(trace);
+        if (is_gdn_)
+            gdn(trace);
+        else
+            trace.gdn_output = attention(trace.attention_input);
         combine(trace.attention_residual, trace.attention_inject, trace.gdn_output);
         mix(ffn_, trace.attention_residual, trace.ffn_input, trace.ffn_inject);
         return trace;
     }
+
+    Qwen4BlockTrace step(uint64_t token) {
+        auto residual = embed(token);
+        std::vector<float> embedding(residual.begin(), residual.begin() + hidden_);
+        auto trace = step_residual(std::move(residual), [](auto) -> std::vector<float> {
+            throw std::logic_error("QSA mixer is required for this block");
+        });
+        trace.embedding = std::move(embedding);
+        return trace;
+    }
 };
+
+using Qwen4FirstBlock = Qwen4Block;
 
 } // namespace sm120

@@ -1,0 +1,85 @@
+#pragma once
+
+#include "qwen4_block.hpp"
+#include "../moe/qwen4_experts.hpp"
+
+#include <memory>
+
+namespace sm120 {
+
+template<class Ple, class Qsa>
+class Qwen4Graph {
+    struct Layer {
+        Qwen4Block block;
+        Qwen4Experts experts;
+        std::unique_ptr<Qsa> qsa;
+
+        Layer(Qwen4Weights& pack, size_t index)
+            : block(pack, index), experts(pack, index) {
+            if (!block.is_gdn())
+                qsa = std::make_unique<Qsa>(pack, index);
+        }
+    };
+
+    std::vector<std::unique_ptr<Layer>> layers_;
+    std::unique_ptr<Ple> ple_;
+    size_t ple_layer_ = 0;
+    size_t position_ = 0;
+    size_t max_positions_ = 0;
+    size_t total_layers_ = 0;
+
+public:
+    Qwen4Graph(Qwen4Weights& pack, size_t depth) {
+        const auto& config = pack.configuration();
+        total_layers_ = config.at("num_hidden_layers").integer();
+        max_positions_ = config.at("max_position_embeddings").integer();
+        const auto& types = config.at("layer_types");
+        if (!depth || depth > total_layers_ || types.list.size() != total_layers_ || !max_positions_)
+            throw std::invalid_argument("invalid Qwen4 graph depth or context");
+        const auto ple = config.fields.find("ple_layer_ids");
+        if (ple != config.fields.end() && !ple->second.list.empty()) {
+            if (ple->second.type != detail::Json::array || ple->second.list.size() != 1)
+                throw std::runtime_error("expected at most one Qwen4 PLE layer");
+            const auto one_based = ple->second.list.front().integer();
+            if (!one_based || one_based > total_layers_)
+                throw std::runtime_error("invalid Qwen4 PLE layer");
+            ple_layer_ = one_based - 1;
+            if (ple_layer_ < depth)
+                ple_ = std::make_unique<Ple>(pack);
+        }
+        layers_.reserve(depth);
+        for (size_t layer = 0; layer < depth; ++layer)
+            layers_.push_back(std::make_unique<Layer>(pack, layer));
+    }
+
+    bool complete() const noexcept { return layers_.size() == total_layers_; }
+    size_t position() const noexcept { return position_; }
+    size_t max_positions() const noexcept { return max_positions_; }
+
+    template<class Trace>
+    std::vector<float> step(uint64_t token, Trace&& observe) {
+        if (position_ == max_positions_)
+            throw std::out_of_range("Qwen4 context limit reached");
+        auto residual = layers_.front()->block.embed(token);
+        for (size_t index = 0; index < layers_.size(); ++index) {
+            auto& layer = *layers_[index];
+            if (ple_ && index == ple_layer_)
+                ple_->apply(token, residual);
+            auto trace = layer.block.step_residual(std::move(residual), [&layer](auto input) {
+                return layer.qsa->forward(input);
+            });
+            auto moe = layer.experts.forward(trace.ffn_input);
+            residual = std::move(trace.attention_residual);
+            layer.block.combine(residual, trace.ffn_inject, moe.output);
+            observe(index, trace, moe, residual);
+        }
+        ++position_;
+        return residual;
+    }
+
+    std::vector<float> step(uint64_t token) {
+        return step(token, [](auto, const auto&, const auto&, const auto&) {});
+    }
+};
+
+} // namespace sm120
