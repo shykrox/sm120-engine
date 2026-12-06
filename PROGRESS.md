@@ -55,3 +55,7 @@ Branche research/mission-06-native-fp4-speculation issue de 53ac69a. L'import p4
 Branche `research/mission-07-batched-prefill-dflash` issue de `e8c7269`. Le profilage M=1 et le témoin SGLang BF16 sont conservés dans le [rapport de référence](reports/mission-07/baseline.md). Le TP2 dispose d’un prefill matriciel en chunks, déclenché explicitement. Les options de projection font l’objet de vérifications distinctes. Les étapes ouvertes et les emplacements des traces GPU sont dans le [point de reprise](reports/mission-07/resume.md).
 
 Le prefill BF16 compensé et l'attention partitionnée passent le contrôle des logits à 4 096 IDs. Le decode partitionné passe de 36,58 à 12,52 ms par token dans la comparaison appariée. Le cycle DFlash2 greedy autonome est démontré, avec une mesure à 248,50 ms contre 259,80 ms pour trois paires avec le vérificateur GEMM. Le [rapport de campagne](reports/mission-07/campaign.md) détaille les limites de ces fixtures et le diagnostic p42. Le modèle NVIDIA importé reste en revue.
+
+## Mission 08
+
+Le [rapport de campagne](reports/mission-08/campaign.md) consigne la reproduction locale p42 sur MMA SM120, le chemin ModelOpt W4A4 TP2 expérimental, les mesures BF16 et la vérification DFlash2 sur deux longueurs. La divergence du modèle complet laisse p42 hors sélection automatique. La [feuille de route](reports/mission-08/roadmap.md) fixe les tests suivants.

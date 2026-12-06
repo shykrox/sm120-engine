@@ -1,0 +1,107 @@
+{
+  "requested_generation": 16,
+  "runs": [
+    {
+      "case": "modelopt-tp2",
+      "trial": 1,
+      "status": 0,
+      "raw": "modelopt-tp2-1.json",
+      "manifest": "modelopt-tp2-1.manifest.json",
+      "input_count": 8192,
+      "generated_ids": [
+        155,
+        284,
+        220,
+        17,
+        155,
+        284,
+        220,
+        17,
+        155,
+        284,
+        220,
+        17,
+        155,
+        284,
+        220,
+        17
+      ],
+      "load_ms": 2104.35626,
+      "prefill_ms": 54137.8952,
+      "first_token_ms": 56242.2515,
+      "decode_ms": 136.236932,
+      "step_p50_ms": 9.088558,
+      "step_p95_ms": 9.125659,
+      "output_tokens_per_second": 110.10230324329383,
+      "draft_ms": null,
+      "verify_ms": null,
+      "attempted": null,
+      "accepted": null,
+      "accepted_per_second": null,
+      "explicit_resident_bytes": [
+        4426851072,
+        5672126724
+      ],
+      "binary_sha256": "291631e337703d84de20d515e80b4cab301d6ee521a3a109092e72feecddcb9b",
+      "sampled_peak_vram_mib": {
+        "0": 4913,
+        "1": 6103
+      },
+      "sampled_peak_power_w": {
+        "0": 205.91,
+        "1": 187.3
+      }
+    },
+    {
+      "case": "bf16-tp2",
+      "trial": 1,
+      "status": 0,
+      "raw": "bf16-tp2-1.json",
+      "manifest": "bf16-tp2-1.manifest.json",
+      "input_count": 8192,
+      "generated_ids": [
+        155,
+        284,
+        220,
+        17,
+        155,
+        284,
+        220,
+        17,
+        155,
+        284,
+        220,
+        17,
+        155,
+        284,
+        220,
+        17
+      ],
+      "load_ms": 3122.18616,
+      "prefill_ms": 6620.7599,
+      "first_token_ms": 9742.94607,
+      "decode_ms": 203.418586,
+      "step_p50_ms": 13.550842,
+      "step_p95_ms": 13.747575,
+      "output_tokens_per_second": 73.73957461291172,
+      "draft_ms": null,
+      "verify_ms": null,
+      "attempted": null,
+      "accepted": null,
+      "accepted_per_second": null,
+      "explicit_resident_bytes": [
+        9402279680,
+        10647555332
+      ],
+      "binary_sha256": "1d8177e5a44504a009253769204b5824bce71fea34ba8153b0486c5aea52206f",
+      "sampled_peak_vram_mib": {
+        "0": 10085,
+        "1": 11273
+      },
+      "sampled_peak_power_w": {
+        "0": 364.13,
+        "1": 363.22
+      }
+    }
+  ]
+}

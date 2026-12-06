@@ -80,3 +80,7 @@ M07-P42	nvfp4_specialist	Review	reports/mission-07/p42.md	Qualifier le contrat d
 M07-DRAFT	speculative_decoding_specialist	Review	reports/mission-07/dflash2-native.md	Accélérer la vérification matricielle et tester les contextes longs et la préservation stochastique
 M07-PROFILE	benchmark_designer	Validated	reports/mission-07/profile.md	Comparer les temps chauds au même périmètre et aligner la représentation KV
 M07-RESUME	coordination	Completed	reports/mission-07/resume.md	Poursuivre les jalons ouverts à partir des binaires et rapports épinglés
+M08-P42	nvfp4_specialist	Review	reports/mission-08/p42.md	Conserver les témoins PTX exacts et isoler la divergence du modèle complet avant promotion A1
+M08-TP2	cuda_kernel_specialist	Review	reports/mission-08/tp2-modelopt.md	Capturer les opérandes par rang et attribuer les écarts dès la première projection
+M08-DRAFT	speculative_decoding_specialist	Review	reports/mission-08/dflash2.md	Valider l'optimum sur charge naturelle et mesurer des variantes de précision appariées
+M08-ROADMAP	coordination	Completed	reports/mission-08/roadmap.md	Reprendre l'alignement A1 avant de promouvoir un profil quantifié

@@ -41,11 +41,23 @@ python3 -B engine/tools/run_cuda.py \
   --ids 155,284,220,17 --generate 4 --logits --timings
 ```
 
-Les données sont dans `/srv/ai/research/sm120-engine/engine/build/m08-tp2/engine/build`. Les fichiers `m08-tp2-p2p.json`, `m08-tp2-nccl.json` et `m08-tp2-512.json` ont respectivement pour SHA-256 `e273fd20fd7caf7efcdec0944d6d56e54c00e8cfa0bc40c25cbab3fdd641ed24`, `8a55b60e0fe22648094f174760943520f032beaa53a028353dba273ce8114f78` et `cd1dd5359a0b30772154b182fc644b2dbd6bd59b68b33a2a6e711ec896721a5c`. Les manifestes portent le suffixe `-manifest.json` et les sorties d'erreur le suffixe `.stderr`.
+Les données sont dans `/srv/ai/research/sm120-engine/engine/build/m08/agent-tp2`. Les fichiers `m08-tp2-p2p.json`, `m08-tp2-nccl.json` et `m08-tp2-512.json` ont respectivement pour SHA-256 `e273fd20fd7caf7efcdec0944d6d56e54c00e8cfa0bc40c25cbab3fdd641ed24`, `8a55b60e0fe22648094f174760943520f032beaa53a028353dba273ce8114f78` et `cd1dd5359a0b30772154b182fc644b2dbd6bd59b68b33a2a6e711ec896721a5c`. Les manifestes portent le suffixe `-manifest.json` et les sorties d'erreur le suffixe `.stderr`.
 
 ## Vérification du nettoyage
 
 - Les trois manifestes indiquent `returncode=0` et `container_removed=true`. `podman container exists` confirme l'absence des trois conteneurs. Les PID CUDA observés `411817`, `412724` et `413732` n'existent plus dans `/proc`. Les contrôles `findmnt` et `ss` ne relèvent aucun montage ni port d'écoute de la tâche.
-- Le worktree isolé `engine/build/m08-tp2` est conservé avec ses sources propres et environ 27 Mo dans `engine/build/m08-tp2/engine/build`. Les binaires testés, les trois manifestes et les sorties sont conservés pour permettre la comparaison des logits et l'audit des versions. Aucun cache de tâche persistant ni checkpoint supplémentaire n'a été créé.
+- Le worktree isolé a été retiré après consolidation. Environ 27 Mo demeurent dans `engine/build/m08/agent-tp2`. Les binaires testés, les trois manifestes et les sorties sont conservés pour permettre la comparaison des logits et l'audit des versions. Aucun cache de tâche persistant ni checkpoint supplémentaire n'a été créé.
 - `/srv/ai` avait 22 530 035 712 octets libres au prévol et 22 359 400 448 à la vérification, pendant les autres expériences de la mission. Les checkpoints, sauvegardes et résultats antérieurs sont préservés.
 - `ai-lan`, `comfyui`, `gpustack` et `opencode-ai` sont actifs avec les PID 3137, 1477, 1955 et 2034. Aucun changement de service, pilote ou configuration système ne nécessite de retour arrière.
+
+## Contrôle de compilation SM120a
+
+Le même code intégré a été compilé avec -arch=sm_120 et -arch=sm_120a. Le second binaire contient la conversion E2M1 saturante F2FP pour le packing d'activation. Le premier utilise le chemin de conversion logiciel du Toolkit. Sur le même p42 court avec P2P, les 607 744 logits et les quatre IDs sont exactement égaux entre les deux builds. Ce contrôle exclut cet écart de compilation comme explication du premier vecteur divergent dans cette fixture. Il ne prouve pas l'égalité de tous les encodages possibles aux frontières E2M1. [SASS de conversion](packing-sass.txt) · [Comparaison GPU](arch-a-compare.json)
+
+## Trace du binaire intégré sur deux cartes
+
+Nsight, 32 IDs et 8 sorties, a enregistré 9 828 appels sur chaque carte vers des symboles nvjet_sm120 MMA vec16_ue4m3. Le nombre correspond à 39 positions effectivement calculées, 36 couches et 7 projections par rang. Les variantes voisines de GEMM décrites dans le CSV totalisent environ 52,3 % du temps agrégé des kernels. Le packing représente 22,0 % et 19 656 appels, car chaque projection prépare encore ses propres activations. Le head reste BF16 et compte environ 1,37 ms par appel. Ces temps additionnent les deux cartes et ne mesurent pas la durée murale d'un token. Le profil établit le dispatch W4A4, distinct de la preuve SASS OMMA obtenue dans le reproducer p42 explicite. Le SASS de chaque symbole nvjet de la bibliothèque n'a pas été isolé. [Profil GPU](tp2-modelopt-kernels.csv) · [Preuve OMMA](p42-omma.sass)
+
+## Contrôle du head
+
+Sur les mêmes poids, IDs imposés et projections p42 mono-GPU, substituer le head CUDA au head CPU de référence change au maximum 8,59 × 10⁻⁶ des logits et ne change aucun argmax des quatre positions. L'écart de 2,5241 observé au premier vecteur entre TP1 et TP2 excède de loin cet effet mesuré. Les projections sharded et l'attention restent à départager avec des traces intermédiaires. [Comparaison des deux heads](p42-head-isolation.json)

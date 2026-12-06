@@ -45,3 +45,7 @@ Utiliser [la reprise M06](reports/mission-06/resume.md). Conserver séparément 
 ### Reprise de la Mission 07
 
 Utiliser le [point de reprise](reports/mission-07/resume.md). Les worktrees expérimentaux partagent le verrou GPU avec le dépôt principal. Pour interpréter une mesure, relever la révision du binaire, le transport, le format KV et le périmètre de chronométrage. Maintenir les gardes numériques de qualification des configurations.
+
+### Reprise de la Mission 08
+
+Lire le [rapport M08](reports/mission-08/campaign.md) et la [feuille de route](reports/mission-08/roadmap.md). Le TP2 ModelOpt est un chemin explicite de recherche. Évaluer les logits à historique imposé et distinguer l'égalité d'un kernel témoin, la qualification du modèle complet et la comparaison de qualité avec BF16. Garder les profils p42 hors sélection automatique jusqu'à qualification.

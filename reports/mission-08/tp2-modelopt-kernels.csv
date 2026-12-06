@@ -1,0 +1,20 @@
+Time (%),Total Time (ns),Instances,Avg (ns),Med (ns),Min (ns),Max (ns),StdDev (ns),Name
+25.0,97299391,5616,17325.4,17345.0,16960,18976,155.8,nvjet_sm120_ootst_mma_128x32x256_4_32x32x256_tmaAB_alignCD4_bz_vec16_ue4m3_TNNN
+22.0,85520650,19656,4350.9,4352.0,3712,4928,57.9,"sm120::nvfp4_cuda::pack(unsigned char *, unsigned char *, const float *, unsigned long, unsigned long, float, bool)"
+13.0,50395956,2808,17947.3,17952.0,17216,19744,311.4,nvjet_sm120_oosss_mma_128x32x256_4_32x32x256_tmaAB_alignCD4_bz_vec16_ue4m3_TNNN
+9.6,37206996,5624,6615.8,6592.0,3360,7392,171.2,"sm120::resident::rms(const float *, const __nv_bfloat16 *, float *, unsigned long, float)"
+5.0,19538316,2808,6958.1,7008.0,6688,7904,148.2,nvjet_sm120_oosss_mma_128x32x256_4_32x16x256_tmaAB_alignCD4_bz_vec16_ue4m3_TNNN
+5.0,19433353,2808,6920.7,6944.0,6624,7488,153.3,nvjet_sm120_ootst_mma_128x32x256_4_32x32x256_tmaAB_alignCD4_splitK_vec16_ue4m3_TNNN
+4.3,16674885,5616,2969.2,2944.0,2752,3776,108.4,nvjet_sm120_ootst_mma_64x32x256_6_32x16x256_tmaAB_alignCD4_splitK_vec16_ue4m3_TNNN
+3.4,13260722,5616,2361.2,2144.0,2016,8640,936.8,"void sm120::resident::modelopt_add_residual<(bool)1>(float *, const float *, const float *, unsigned long, float)"
+3.2,12297922,2808,4379.6,4384.0,1856,7072,1396.4,"sm120::resident::partition_causal_attention(const float *, const float *, const float *, float *, unsigned long, unsigned long, unsigned long, unsigned long, unsigned long)"
+2.8,10920000,8,1365000.0,1365344.0,1364144,1365712,676.4,"sm120::resident::linear(const float *, const __nv_bfloat16 *, float *, unsigned long, unsigned long, const sm120::resident::DecodeStep *)"
+2.1,8210853,14040,584.8,576.0,544,800,17.3,"sm120::resident::modelopt_widen(const __nv_bfloat16 *, float *, unsigned long)"
+2.1,8208231,8424,974.4,928.0,832,1184,67.9,"void cublasLt::splitKreduce_kernel<(int)32, (int)16, int, float, __nv_bfloat16, float, __nv_bfloat16, (bool)1, float, __nv_bfloat16, __nv_bfloat16, (bool)1, (bool)0, (bool)0, (bool)0>(cublasLt::cublasSplitKParams<T6>, const T4 *, const T10 *, T9 *, T5 *, const T6 *, const T6 *, const T11 *, const T4 *, T11 *, void *, long, T6 *, int *, T6 *, T6 *, const T6 *, const T6 *, const T6 *, const T6 *, const T6 *)"
+1.0,3963783,2808,1411.6,1408.0,1184,1696,38.5,"sm120::resident::prepare_heads(float *, const float *, const __nv_bfloat16 *, const __nv_bfloat16 *, float *, const float2 *, unsigned long, unsigned long, float, const sm120::resident::DecodeStep *)"
+0.8,3231302,2808,1150.7,1152.0,1120,1408,16.6,"sm120::resident::merge_causal_attention(const float *, float *, unsigned long, unsigned long)"
+0.6,2196518,2808,782.2,768.0,768,992,21.4,"sm120::resident::swiglu(float *, const float *, unsigned long)"
+0.1,254849,8,31856.1,31808.0,31649,32096,184.9,"sm120::resident::greedy(const float *, int, int *)"
+0.0,79648,78,1021.1,992.0,896,1376,85.2,"sm120::resident::embed(const __nv_bfloat16 *, float *, unsigned long, int, const sm120::resident::DecodeStep *)"
+0.0,77954,78,999.4,992.0,704,1184,67.2,"sm120::resident::rope_coefficients(const float *, float2 *, unsigned long, unsigned long, const sm120::resident::DecodeStep *)"
+0.0,1824,2,912.0,912.0,896,928,22.6,"sm120::resident::rope_frequencies(float *, unsigned long, float)"

@@ -75,3 +75,9 @@ Avec le build TP2 CUDA, `--prefill-chunk 64 --prefill-bf16x2` active les chunks 
 `--prefill-partitioned` sélectionne l'attention FP32 partitionnée pour les chunks. `--decode-partitioned` teste le partitionnement sur le chemin M=1. Les chemins d'attention sont explicites, et les mesures de la Mission 07 décrivent leurs périmètres respectifs.
 
 `--dflash2 /src/checkpoints/Qwen3-8B-DFLASH2` active la génération greedy avec le draft local validé. `--verify-bf16x2` utilise le vérificateur GEMM avec scratch persistant. `--verify-sequential` active l'oracle des argmax sur les blocs. Les résultats d'un rejeu avec cet oracle ne constituent pas une mesure de vitesse. Voir les [preuves et limites](../reports/mission-07/dflash2-native.md).
+
+### Mission 08
+
+Le runner CUDA accepte --tp2-modelopt Qwen3-8B-modelopt-p42 et --collective p2p ou nccl. Ce chemin expérimental conserve les poids NVFP4 importés, s'exécute en M=1 et accepte --decode-partitioned. La qualification numérique du modèle complet est ouverte. Les comparaisons de logits à historique imposé passent par --forced-prefill N avec --generate 0 et --logits dans sm120-cuda.
+
+Le TP2 BF16 avec draft peut activer --dflash2-tiled-top-k. Le contrôle --verify-sequential restaure le KV natif après son passage, et ses compteurs de calcul incluent le rejeu. Chronométrer sans cet oracle. Le mode résident accepte --split 36 pour tenter le chargement mono-GPU de Qwen3-8B, sous la garde VRAM. [Mesures et procédures M08](../reports/mission-08/campaign.md)

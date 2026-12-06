@@ -52,3 +52,7 @@ Prioriser la qualification du calcul p42 par comparaison indépendante à poids,
 ## Mission 07 — prefill matriciel, ModelOpt et DFlash2
 
 Établir la fidélité du TP2 matriciel avant toute sélection automatique, puis comparer à SGLang avec les mêmes IDs et un cache froid. Pour p42, isoler la première divergence avec des trajectoires forcées et les mêmes opérandes quantifiés. Pour DFlash2, vérifier les captures et le backbone avant de mesurer un cycle spéculatif avec commit et rollback. Voir le [point de reprise](reports/mission-07/resume.md).
+
+## Mission 08 — NVFP4 matériel et DFlash2
+
+Le [rapport M08](reports/mission-08/campaign.md) documente la reproduction p42, la preuve de dispatch W4A4 sur deux cartes et les limites de qualification du modèle complet. La [suite M09](reports/mission-08/roadmap.md) ordonne les comparaisons d'opérandes et d'accumulation, le prefill NVFP4 matriciel et les optimisations de la spéculation.

@@ -1,0 +1,38 @@
+/m08/integrated/sm120-tp2
+        /*2d70*/                   F2FP.SATFINITE.E4M3.F32.PACK_AB_MERGE_C R27, RZ, R0, RZ ;         /* 0x00000000ff1b723e */
+        /*2da0*/                   F2FP.F16.E4M3.UNPACK_B R0, R0 ;                                   /* 0x00000000ff00723e */
+        /*05d0*/                   F2FP.SATFINITE.E4M3.F32.PACK_AB_MERGE_C R3, RZ, R2, RZ ;          /* 0x00000002ff03723e */
+        /*05f0*/                   F2FP.F16.E4M3.UNPACK_B R0, R0 ;                                   /* 0x00000000ff00723e */
+        /*1410*/                   F2FP.SATFINITE.E4M3.F32.PACK_AB_MERGE_C R3, RZ, R0, RZ ;          /* 0x00000000ff03723e */
+        /*1440*/                   F2FP.F16.E4M3.UNPACK_B R0, R0 ;                                   /* 0x00000000ff00723e */
+matched lines: 6
+/m08/arch-a/sm120-tp2
+        /*2d70*/                   F2FP.SATFINITE.E4M3.F32.PACK_AB_MERGE_C R26, RZ, R0, RZ ;         /* 0x00000000ff1a723e */
+        /*2da0*/                   F2FP.F16.E4M3.UNPACK_B R0, R0 ;                                   /* 0x00000000ff00723e */
+        /*30e0*/                   F2FP.SATFINITE.E2M1.F32.PACK_AB_MERGE_C R0, R12, R13, RZ ;        /* 0x0000000d0c00723e */
+        /*3120*/                   F2FP.SATFINITE.E2M1.F32.PACK_AB_MERGE_C R14, R14, R15, RZ ;       /* 0x0000000f0e0e723e */
+        /*3140*/                   F2FP.SATFINITE.E2M1.F32.PACK_AB_MERGE_C R10, R10, R11, RZ ;       /* 0x0000000b0a0a723e */
+        /*3150*/                   F2FP.SATFINITE.E2M1.F32.PACK_AB_MERGE_C R8, R8, R9, RZ ;          /* 0x000000090808723e */
+        /*3170*/                   F2FP.SATFINITE.E2M1.F32.PACK_AB_MERGE_C R6, R6, R7, RZ ;          /* 0x000000070606723e */
+        /*3180*/                   F2FP.SATFINITE.E2M1.F32.PACK_AB_MERGE_C R24, R24, R5, RZ ;        /* 0x000000051818723e */
+        /*3190*/                   F2FP.SATFINITE.E2M1.F32.PACK_AB_MERGE_C R4, R27, R4, RZ ;         /* 0x000000041b04723e */
+        /*31a0*/                   F2FP.SATFINITE.E2M1.F32.PACK_AB_MERGE_C R22, R23, R22, RZ ;       /* 0x000000161716723e */
+        /*05b0*/                   F2FP.SATFINITE.E4M3.F32.PACK_AB_MERGE_C R3, RZ, R2, RZ ;          /* 0x00000002ff03723e */
+        /*05d0*/                   F2FP.F16.E4M3.UNPACK_B R0, R0 ;                                   /* 0x00000000ff00723e */
+        /*0770*/                   F2FP.SATFINITE.E2M1.F32.PACK_AB_MERGE_C R2, R2, R3, RZ ;          /* 0x000000030202723e */
+        /*07e0*/                   F2FP.SATFINITE.E2M1.F32.PACK_AB_MERGE_C R2, R2, R9, RZ ;          /* 0x000000090202723e */
+        /*0850*/                   F2FP.SATFINITE.E2M1.F32.PACK_AB_MERGE_C R2, R2, R13, RZ ;         /* 0x0000000d0202723e */
+        /*08c0*/                   F2FP.SATFINITE.E2M1.F32.PACK_AB_MERGE_C R2, R2, R13, RZ ;         /* 0x0000000d0202723e */
+        /*0930*/                   F2FP.SATFINITE.E2M1.F32.PACK_AB_MERGE_C R2, R2, R13, RZ ;         /* 0x0000000d0202723e */
+        /*09a0*/                   F2FP.SATFINITE.E2M1.F32.PACK_AB_MERGE_C R2, R2, R13, RZ ;         /* 0x0000000d0202723e */
+        /*0a10*/                   F2FP.SATFINITE.E2M1.F32.PACK_AB_MERGE_C R2, R2, R13, RZ ;         /* 0x0000000d0202723e */
+        /*0a80*/                   F2FP.SATFINITE.E2M1.F32.PACK_AB_MERGE_C R0, R0, R13, RZ ;         /* 0x0000000d0000723e */
+        /*0fc0*/                   F2FP.SATFINITE.E4M3.F32.PACK_AB_MERGE_C R3, RZ, R0, RZ ;          /* 0x00000000ff03723e */
+        /*0ff0*/                   F2FP.F16.E4M3.UNPACK_B R0, R0 ;                                   /* 0x00000000ff00723e */
+        /*1160*/                   F2FP.SATFINITE.E2M1.F32.PACK_AB_MERGE_C R2, R2, R3, RZ ;          /* 0x000000030202723e */
+        /*11d0*/                   F2FP.SATFINITE.E2M1.F32.PACK_AB_MERGE_C R2, R2, R9, RZ ;          /* 0x000000090202723e */
+        /*1240*/                   F2FP.SATFINITE.E2M1.F32.PACK_AB_MERGE_C R2, R2, R11, RZ ;         /* 0x0000000b0202723e */
+        /*12b0*/                   F2FP.SATFINITE.E2M1.F32.PACK_AB_MERGE_C R2, R2, R11, RZ ;         /* 0x0000000b0202723e */
+        /*1320*/                   F2FP.SATFINITE.E2M1.F32.PACK_AB_MERGE_C R2, R2, R11, RZ ;         /* 0x0000000b0202723e */
+        /*1390*/                   F2FP.SATFINITE.E2M1.F32.PACK_AB_MERGE_C R2, R2, R11, RZ ;         /* 0x0000000b0202723e */
+matched lines: 30

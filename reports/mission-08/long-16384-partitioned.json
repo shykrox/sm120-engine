@@ -1,0 +1,56 @@
+{
+  "requested_generation": 16,
+  "runs": [
+    {
+      "case": "bf16-tp2",
+      "trial": 1,
+      "status": 0,
+      "raw": "bf16-tp2-1.json",
+      "manifest": "bf16-tp2-1.manifest.json",
+      "input_count": 16384,
+      "generated_ids": [
+        155,
+        284,
+        220,
+        17,
+        155,
+        284,
+        220,
+        17,
+        155,
+        284,
+        220,
+        17,
+        155,
+        284,
+        220,
+        17
+      ],
+      "load_ms": 2377.89698,
+      "prefill_ms": 23322.9482,
+      "first_token_ms": 25700.8451,
+      "decode_ms": 235.217341,
+      "step_p50_ms": 15.673463,
+      "step_p95_ms": 15.831493,
+      "output_tokens_per_second": 63.77080846262946,
+      "draft_ms": null,
+      "verify_ms": null,
+      "attempted": null,
+      "accepted": null,
+      "accepted_per_second": null,
+      "explicit_resident_bytes": [
+        10610763520,
+        11856039172
+      ],
+      "binary_sha256": "1d8177e5a44504a009253769204b5824bce71fea34ba8153b0486c5aea52206f",
+      "sampled_peak_vram_mib": {
+        "0": 11237,
+        "1": 12425
+      },
+      "sampled_peak_power_w": {
+        "0": 364.41,
+        "1": 363.36
+      }
+    }
+  ]
+}
