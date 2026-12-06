@@ -33,9 +33,13 @@ __global__ void linear_block(const float* x, const BF16* weight, float* y,
         project_row(x + token * width, weight, y + token * rows, row, width);
 }
 
-__global__ void pack_bf16_block(const float* source, BF16* target, size_t elements) {
+__global__ void pack_bf16_block(const float* source, BF16* target, BF16* low, size_t elements) {
     const size_t i = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
-    if (i < elements) target[i] = __float2bfloat16_rn(source[i]);
+    if (i >= elements) return;
+    const float value = source[i];
+    const BF16 high = __float2bfloat16_rn(value);
+    target[i] = high;
+    if (low) low[i] = __float2bfloat16_rn(value - __bfloat162float(high));
 }
 
 __global__ void linear_fused_block(const float* x, size_t width,

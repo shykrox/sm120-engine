@@ -64,12 +64,14 @@ struct Layer {
     Device<float> keys, values;
 };
 
+enum class BlockProjection { simt, bf16, bf16x2 };
+
 struct BlockBuffers {
     Device<float> residual, norm, query, key, attention, scores;
     Device<float> gate, up, attention_partial, mlp_partial, logits;
     Device<float2> coefficients;
     Device<int> tokens, predictions;
-    Device<BF16> gemm_input;
+    Device<BF16> gemm_input, gemm_input_low;
 };
 
 #ifdef SM120_TP2_NCCL
@@ -281,7 +283,8 @@ struct Rank {
         }
     }
 
-    BlockBuffers allocate_block(const Config& c, size_t capacity, size_t count, bool gemm = false) {
+    BlockBuffers allocate_block(const Config& c, size_t capacity, size_t count,
+                                BlockProjection projection, bool predict_all) {
         select();
         BlockBuffers b;
         const size_t heads = c.heads / 2, kv_heads = c.kv_heads / 2;
@@ -298,9 +301,12 @@ struct Rank {
         b.mlp_partial = allocate_temporary<float>(product(count, c.hidden));
         b.coefficients = allocate_temporary<float2>(product(count, c.dim / 2));
         b.tokens = allocate_temporary<int>(count);
-        if (gemm) {
-            b.gemm_input = allocate_temporary<BF16>(product(count, std::max({c.hidden, qw, c.intermediate / 2})));
-        } else if (id == 1) {
+        if (projection != BlockProjection::simt) {
+            const size_t elements = product(count, std::max({c.hidden, qw, c.intermediate / 2}));
+            b.gemm_input = allocate_temporary<BF16>(elements);
+            if (projection == BlockProjection::bf16x2) b.gemm_input_low = allocate_temporary<BF16>(elements);
+        }
+        if (predict_all && id == 1) {
             b.logits = allocate_temporary<float>(product(count, c.vocab));
             b.predictions = allocate_temporary<int>(count);
         }
@@ -319,10 +325,10 @@ struct Rank {
     void project_group_block(const BlockBuffers& b, size_t width, size_t count, bool fused,
                              ProjectionRows a, ProjectionRows second, ProjectionRows third = {}) const {
         if (b.gemm_input) {
-            const auto* input = pack_gemm_input(b, b.norm.get(), width, count);
-            project_gemm(input, a, width, count);
-            project_gemm(input, second, width, count);
-            if (third.rows) project_gemm(input, third, width, count);
+            pack_gemm_input(b, b.norm.get(), width, count);
+            project_gemm(b, a, width, count);
+            project_gemm(b, second, width, count);
+            if (third.rows) project_gemm(b, third, width, count);
         } else if (fused) {
             const size_t rows = a.rows + second.rows + third.rows;
             linear_fused_block<<<dim3(grid(rows, warps), count), warp * warps, 0, stream>>>(
@@ -345,28 +351,31 @@ struct Rank {
         check_blas(cublasSetStream(blas, stream), "bind TP2 cuBLAS handle to rank stream");
     }
 
-    const BF16* pack_gemm_input(const BlockBuffers& buffers, const float* source,
-                               size_t width, size_t count) const {
-        auto* packed = buffers.gemm_input.get();
-        pack_bf16_block<<<grid(width * count), block, 0, stream>>>(source, packed, width * count);
+    void pack_gemm_input(const BlockBuffers& buffers, const float* source, size_t width, size_t count) const {
+        pack_bf16_block<<<grid(width * count), block, 0, stream>>>(
+            source, buffers.gemm_input.get(), buffers.gemm_input_low.get(), width * count);
         check(cudaGetLastError(), "pack TP2 GEMM input as BF16");
-        return packed;
     }
 
-    void project_gemm(const BF16* input, ProjectionRows projection, size_t width, size_t count) const {
-        const float alpha = 1.0f, beta = 0.0f;
+    void project_gemm(const BlockBuffers& buffers, ProjectionRows projection, size_t width, size_t count) const {
+        const float alpha = 1.0f;
         // Row-major Y = X W^T is column-major Y^T = W X^T.
-        check_blas(cublasGemmEx(blas, CUBLAS_OP_T, CUBLAS_OP_N, int(projection.rows), int(count), int(width),
-                               &alpha, projection.weight, CUDA_R_16BF, int(width),
-                               input, CUDA_R_16BF, int(width), &beta,
-                               projection.output, CUDA_R_32F, int(projection.rows),
-                               CUBLAS_COMPUTE_32F, CUBLAS_GEMM_DEFAULT), "execute TP2 BF16 projection GEMM");
+        const auto run = [&](const BF16* input, float beta) {
+            check_blas(cublasGemmEx(blas, CUBLAS_OP_T, CUBLAS_OP_N, int(projection.rows), int(count), int(width),
+                                   &alpha, projection.weight, CUDA_R_16BF, int(width),
+                                   input, CUDA_R_16BF, int(width), &beta,
+                                   projection.output, CUDA_R_32F, int(projection.rows),
+                                   CUBLAS_COMPUTE_32F, CUBLAS_GEMM_DEFAULT), "execute TP2 BF16 projection GEMM");
+        };
+        run(buffers.gemm_input.get(), 0.0f);
+        if (buffers.gemm_input_low) run(buffers.gemm_input_low.get(), 1.0f);
     }
 
     void project_block(const BlockBuffers& b, const float* input, ProjectionRows projection,
                        size_t width, size_t count) const {
         if (b.gemm_input) {
-            project_gemm(pack_gemm_input(b, input, width, count), projection, width, count);
+            pack_gemm_input(b, input, width, count);
+            project_gemm(b, projection, width, count);
         } else {
             linear_block<<<dim3(grid(projection.rows, warps), count), warp * warps, 0, stream>>>(
                 input, projection.weight, projection.output, projection.rows, width);
@@ -500,6 +509,7 @@ class TP2 {
     size_t position = 0, returned_ids = 0, logit_copies = 0;
     size_t target_forward_vectors = 0, input_vectors = 0;
     size_t collective_groups = 0, prefill_chunk_size = 0, prefill_chunks = 0;
+    const char* prefill_projection = "simt-fp32";
     size_t verified_blocks = 0, verified_proposals = 0;
     bool pending_verification = false;
     size_t pending_position = 0, pending_count = 0;
@@ -707,7 +717,7 @@ private:
     }
 
 public:
-    int prefill(std::span<const int> inputs, size_t chunk_size, std::span<float> output) {
+    int prefill(std::span<const int> inputs, size_t chunk_size, BlockProjection projection, std::span<float> output) {
         if (position || pending_verification || inputs.empty() || inputs.size() > capacity ||
             !chunk_size || chunk_size > max_prefill_chunk ||
             (!output.empty() && output.size() != c.vocab) ||
@@ -716,11 +726,13 @@ public:
             }))
             throw std::runtime_error("Invalid TP2 chunked prefill request");
 
-        first.initialize_gemm();
-        second.initialize_gemm();
+        if (projection != BlockProjection::simt) {
+            first.initialize_gemm();
+            second.initialize_gemm();
+        }
         const size_t rows = std::min(chunk_size, inputs.size());
-        auto a = first.allocate_block(c, inputs.size(), rows, true);
-        auto b = second.allocate_block(c, inputs.size(), rows, true);
+        auto a = first.allocate_block(c, inputs.size(), rows, projection, false);
+        auto b = second.allocate_block(c, inputs.size(), rows, projection, false);
         size_t last_row = 0;
         for (size_t offset = 0; offset < inputs.size(); offset += rows) {
             const auto part = inputs.subspan(offset, std::min(rows, inputs.size() - offset));
@@ -733,6 +745,8 @@ public:
         synchronize_block();
         position = inputs.size();
         prefill_chunk_size = chunk_size;
+        if (projection == BlockProjection::bf16) prefill_projection = "cublas-bf16-fp32";
+        if (projection == BlockProjection::bf16x2) prefill_projection = "cublas-bf16x2-fp32";
         ++returned_ids;
         logit_copies += !output.empty();
         return prediction;
@@ -747,8 +761,8 @@ public:
             }))
             throw std::runtime_error("Invalid TP2 greedy block verification request");
 
-        auto a = first.allocate_block(c, position + count, count);
-        auto b = second.allocate_block(c, position + count, count);
+        auto a = first.allocate_block(c, position + count, count, BlockProjection::simt, true);
+        auto b = second.allocate_block(c, position + count, count, BlockProjection::simt, true);
         const size_t base_position = position;
         forward_block(proposals, base_position, a, b);
         second.predict_block(c, count, b);
@@ -804,7 +818,7 @@ public:
 #endif
         std::cout
                   << ",\"fused_projections\":" << (fused ? "true" : "false")
-                  << ",\"prefill_projection\":\"" << (prefill_chunk_size ? "cublas-bf16-fp32" : "simt-fp32") << '"'
+                  << ",\"prefill_projection\":\"" << prefill_projection << '"'
                   << ",\"prefill_chunk_size\":" << prefill_chunk_size
                   << ",\"prefill_chunks\":" << prefill_chunks
                   << ",\"logical_position\":" << position
@@ -844,7 +858,7 @@ public:
 
 constexpr std::string_view usage =
     "Usage: sm120-tp2 MODEL --ids ID[,ID...] [--generate N | --verify-ids ID[,ID...] [--verify-sequential]] [--fused-projections] "
-    "[--prefill-chunk N] [--collective p2p|nccl] [--logits] [--timings]";
+    "[--prefill-chunk N [--prefill-simt | --prefill-bf16x2]] [--collective p2p|nccl] [--logits] [--timings]";
 
 size_t natural(std::string_view value) {
     size_t n = 0;
@@ -888,12 +902,15 @@ int run(int argc, char** argv) {
     std::vector<size_t> ids, verify_ids;
     size_t count = 1, prefill_chunk = 0;
     bool show_logits = false, timings = false, fused = false, use_nccl = false;
+    bool prefill_simt = false, prefill_bf16x2 = false;
     bool verify_requested = false, verify_sequential = false, generate_requested = false;
     for (int i = 2; i < argc; ++i) {
         const std::string_view flag(argv[i]);
         if (flag == "--json") continue;
         if (flag == "--logits") { show_logits = true; continue; }
         if (flag == "--fused-projections") { fused = true; continue; }
+        if (flag == "--prefill-simt") { prefill_simt = true; continue; }
+        if (flag == "--prefill-bf16x2") { prefill_bf16x2 = true; continue; }
         if (flag == "--timings") { timings = true; continue; }
         if (flag == "--verify-sequential") { verify_sequential = true; continue; }
         if (flag != "--ids" && flag != "--generate" && flag != "--verify-ids" && flag != "--prefill-chunk" && flag != "--collective")
@@ -914,6 +931,9 @@ int run(int argc, char** argv) {
         }
     }
     if (ids.empty()) throw std::runtime_error("A nonempty prompt is required");
+    if (prefill_simt && !prefill_chunk) throw std::runtime_error("--prefill-simt requires --prefill-chunk");
+    if (prefill_bf16x2 && !prefill_chunk) throw std::runtime_error("--prefill-bf16x2 requires --prefill-chunk");
+    if (prefill_simt && prefill_bf16x2) throw std::runtime_error("--prefill-simt and --prefill-bf16x2 cannot be combined");
     if (verify_requested && (verify_ids.empty() || generate_requested || show_logits))
         throw std::runtime_error("--verify-ids requires a nonempty proposal list and cannot be combined with --generate or --logits");
     if (verify_sequential && !verify_requested)
@@ -946,7 +966,9 @@ int run(int argc, char** argv) {
     int token;
     if (prefill_chunk) {
         const std::vector<int> input(ids.begin(), ids.end());
-        token = runtime.prefill(input, prefill_chunk, logits);
+        const auto projection = prefill_simt ? BlockProjection::simt :
+                                prefill_bf16x2 ? BlockProjection::bf16x2 : BlockProjection::bf16;
+        token = runtime.prefill(input, prefill_chunk, projection, logits);
     } else {
         for (size_t i = 0; i + 1 < ids.size(); ++i) runtime.step(int(ids[i]), false);
         token = runtime.step(int(ids.back()), true, logits);

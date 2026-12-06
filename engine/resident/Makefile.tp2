@@ -35,6 +35,9 @@ test: all test-slice
 	! $(BUILD)/sm120-tp2 missing --ids 155 --collective nccl
 	$(BUILD)/sm120-tp2 missing --ids 155 --prefill-chunk 0 2>&1 | grep -F -- '--prefill-chunk must be between 1 and 256'
 	$(BUILD)/sm120-tp2 missing --ids 155 --prefill-chunk 257 2>&1 | grep -F -- '--prefill-chunk must be between 1 and 256'
+	$(BUILD)/sm120-tp2 missing --ids 155 --prefill-bf16x2 2>&1 | grep -F -- '--prefill-bf16x2 requires --prefill-chunk'
+	$(BUILD)/sm120-tp2 missing --ids 155 --prefill-simt 2>&1 | grep -F -- '--prefill-simt requires --prefill-chunk'
+	$(BUILD)/sm120-tp2 missing --ids 155 --prefill-chunk 4 --prefill-bf16x2 --prefill-simt 2>&1 | grep -F -- 'cannot be combined'
 
 test-nccl: nccl
 	$(BUILD)/sm120-tp2-nccl --help
