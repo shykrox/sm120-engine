@@ -38,6 +38,16 @@ int main() {
             in[rank]={p.put(std::span(q).subspan(rank*q.size()/2,q.size()/2)),p.put(std::span(k).subspan(rank*k.size()/2,k.size()/2)),p.put(std::span(v).subspan(rank*v.size()/2,v.size()/2)),p.put(std::span(alpha).subspan(rank*vh/2,vh/2)),p.put(std::span(beta).subspan(rank*vh/2,vh/2)),p.put(std::span(z).subspan(rank*z.size()/2,z.size()/2))}; check(cudaEventRecord(p.ready,p.stream)); }
         auto invalid=in; invalid[1].q.device=0; try {pair.step(invalid,scale);throw std::runtime_error("invalid device accepted");} catch(const std::invalid_argument&){}
         for(size_t rank=0;rank<2;++rank) exact(pair.checkpoint().rank[rank],before.rank[rank]);
+        for(int fail_rank=0;fail_rank<2;++fail_rank) {
+            pair.test_fail_after_rank(fail_rank);
+            bool failed=false; try {(void)pair.step(in,scale);} catch(const std::runtime_error&) {failed=true;}
+            if(!failed) throw std::runtime_error("injection did not fire");
+            failed=false; try {(void)pair.step(in,scale);} catch(const std::logic_error&) {failed=true;}
+            if(!failed) throw std::runtime_error("retry before restore accepted");
+            pair.restore(before);
+            auto restored=pair.checkpoint();
+            for(size_t rank=0;rank<2;++rank) exact(restored.rank[rank],before.rank[rank]);
+        }
         auto out=pair.step(in,scale);
         for(size_t rank=0;rank<2;++rank) exact(f[rank]->get(out.recurrent[rank]),std::span(expected).subspan(rank*expected.size()/2,expected.size()/2));
         std::vector<float> expected_gate(v.size());

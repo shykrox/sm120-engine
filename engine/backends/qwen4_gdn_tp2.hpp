@@ -25,7 +25,10 @@ struct Qwen4GdnTp2Checkpoint {
 class Qwen4CudaGdnTp2 {
     std::array<int, 2> device_;
     size_t keys_, rows_, heads_, state_size_;
-    bool prepared_ = false;
+    bool prepared_ = false, poisoned_ = false, unusable_ = false;
+#ifdef SM120_F013_GDN_INJECT
+    int fail_rank_ = -1;
+#endif
     std::array<std::unique_ptr<Qwen4CudaGdn>, 2> rank_;
 
     void validate(const Qwen4GdnRankInput& x, size_t rank) const {
@@ -50,12 +53,13 @@ public:
                                                       key_width, value_width);
     }
     void prepare_output(std::span<const float> norm, float epsilon) {
-        if (prepared_) throw std::logic_error("GDN TP2 gate is already prepared");
-        for (auto& r : rank_) r->prepare_output(norm, epsilon);
+        if (prepared_ || unusable_) throw std::logic_error("GDN TP2 gate cannot be prepared");
+        try { for (auto& r : rank_) r->prepare_output(norm, epsilon); }
+        catch (...) { unusable_ = true; synchronize(); throw; }
         prepared_ = true;
     }
     Qwen4GdnTp2Output step(const std::array<Qwen4GdnRankInput, 2>& inputs, float scale) {
-        if (!prepared_) throw std::logic_error("GDN TP2 gate is not prepared");
+        if (!prepared_ || unusable_ || poisoned_) throw std::logic_error("GDN TP2 requires a valid checkpoint restore");
         for (size_t r = 0; r < 2; ++r) validate(inputs[r], r);
         Qwen4GdnTp2Output result;
         try {
@@ -63,22 +67,37 @@ public:
                 const auto& x = inputs[r];
                 result.recurrent[r] = rank_[r]->step_device(x.q, x.k, x.v, x.alpha, x.beta, scale);
                 result.gated[r] = rank_[r]->gate_device(result.recurrent[r], x.z);
+#ifdef SM120_F013_GDN_INJECT
+                if (int(r) == fail_rank_) { fail_rank_ = -1; throw std::runtime_error("injected GDN rank failure"); }
+#endif
             }
         } catch (...) {
             // Enqueued work may have updated either state. Drain both streams;
             // the transaction owner must restore its checkpoint before retrying.
+            poisoned_ = true;
             synchronize();
             throw;
         }
         return result;
     }
-    void wait_for_consumers(const std::array<Qwen4DeviceActivation, 2>& views) {
+    // Both events are required: they may represent different consumer streams.
+    void wait_for_consumers(const std::array<Qwen4DeviceActivation, 2>& recurrent,
+                            const std::array<Qwen4DeviceActivation, 2>& gated) {
+        if (poisoned_ || unusable_) throw std::logic_error("GDN TP2 is not usable");
         for (size_t r = 0; r < 2; ++r)
-            if (views[r].device != device_[r] || !views[r].ready)
+            if (recurrent[r].device != device_[r] || !recurrent[r].ready ||
+                gated[r].device != device_[r] || !gated[r].ready)
                 throw std::invalid_argument("invalid GDN TP2 consumer");
-        for (size_t r = 0; r < 2; ++r) rank_[r]->wait_for_consumer(views[r]);
+        try { for (size_t r = 0; r < 2; ++r) {
+            rank_[r]->wait_for_consumer(recurrent[r]);
+            rank_[r]->wait_for_consumer(gated[r]);
+        }} catch (...) { poisoned_ = true; synchronize(); throw; }
     }
+#ifdef SM120_F013_GDN_INJECT
+    void test_fail_after_rank(int rank) { if (rank < 0 || rank > 1) throw std::invalid_argument("rank"); fail_rank_ = rank; }
+#endif
     Qwen4GdnTp2Checkpoint checkpoint() const {
+        if (poisoned_ || unusable_) throw std::logic_error("GDN TP2 checkpoint unavailable");
         Qwen4GdnTp2Checkpoint result;
         for (size_t r = 0; r < 2; ++r) result.rank[r] = rank_[r]->checkpoint();
         return result;
@@ -86,7 +105,10 @@ public:
     void restore(const Qwen4GdnTp2Checkpoint& snapshot) {
         for (const auto& state : snapshot.rank)
             if (state.size() != state_size_) throw std::invalid_argument("invalid GDN TP2 checkpoint");
-        for (size_t r = 0; r < 2; ++r) rank_[r]->restore(snapshot.rank[r]);
+        if (unusable_) throw std::logic_error("GDN TP2 requires reconstruction");
+        try { for (size_t r = 0; r < 2; ++r) rank_[r]->restore(snapshot.rank[r]); }
+        catch (...) { unusable_ = true; poisoned_ = true; synchronize(); throw; }
+        poisoned_ = false;
     }
     void synchronize() noexcept { for (auto& r : rank_) r->synchronize(); }
 };

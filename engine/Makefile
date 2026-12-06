@@ -123,7 +123,7 @@ $(BUILD)/test-qwen4-gdn-chunk: $(BUILD)/qwen4-gdn-chunk-test.o $(BUILD)/qwen4-gd
 
 $(BUILD)/qwen4-gdn-device-test.o: tests/qwen4_gdn_device.cu backends/qwen4_gdn_cuda.hpp backends/qwen4_hc_cuda.hpp
 	mkdir -p $(BUILD)
-	$(NVCC) -DSM120_F013_GDN_INJECT -std=c++20 -O3 -arch=sm_120 -Xcompiler=-ffp-contract=off -c $< -o $@
+	$(NVCC) -std=c++20 -O3 -arch=sm_120 -Xcompiler=-ffp-contract=off -c $< -o $@
 
 $(BUILD)/test-qwen4-gdn-device: $(BUILD)/qwen4-gdn-device-test.o $(BUILD)/qwen4-gdn-cuda.o
 	$(NVCC) -arch=sm_120 $^ -o $@
@@ -134,7 +134,7 @@ $(BUILD)/qwen4-gdn-prepare-cuda.o: backends/qwen4_gdn_prepare_cuda.cu backends/q
 
 $(BUILD)/qwen4-gdn-prepare-test.o: tests/qwen4_gdn_prepare.cu backends/qwen4_gdn_prepare_cuda.hpp backends/qwen4_hc_cuda.hpp
 	mkdir -p $(BUILD)
-	$(NVCC) -DSM120_F013_GDN_INJECT -std=c++20 -O3 -arch=sm_120 -Xcompiler=-ffp-contract=off -c $< -o $@
+	$(NVCC) -std=c++20 -O3 -arch=sm_120 -Xcompiler=-ffp-contract=off -c $< -o $@
 
 $(BUILD)/test-qwen4-gdn-prepare: $(BUILD)/qwen4-gdn-prepare-test.o $(BUILD)/qwen4-gdn-prepare-cuda.o
 	$(NVCC) -arch=sm_120 $^ -o $@
@@ -149,7 +149,7 @@ $(BUILD)/qwen4-hc-cuda.o: backends/qwen4_hc_cuda.cu backends/qwen4_hc_cuda.hpp
 
 $(BUILD)/qwen4-f009-hc-test.o: tests/qwen4_f009_hc.cu backends/qwen4_hc_cuda.hpp
 	mkdir -p $(BUILD)
-	$(NVCC) -DSM120_F013_GDN_INJECT -std=c++20 -O3 -arch=sm_120 -Xcompiler=-ffp-contract=off -c $< -o $@
+	$(NVCC) -std=c++20 -O3 -arch=sm_120 -Xcompiler=-ffp-contract=off -c $< -o $@
 
 $(BUILD)/test-qwen4-f009-hc: $(BUILD)/qwen4-f009-hc-test.o $(BUILD)/qwen4-hc-cuda.o
 	$(NVCC) -arch=sm_120 $^ -lcublas -o $@
