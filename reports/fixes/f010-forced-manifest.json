@@ -1,0 +1,26 @@
+{
+  "forced_ids_sha256": "93470fc307636975c2641d1f6eb8bd0434a0a029ba5bd78096c482713c22bfdf",
+  "forced_ids": [
+    "2229",
+    "5631",
+    "1725",
+    "56485",
+    "13",
+    "1900",
+    "5631",
+    "1725",
+    "56485",
+    "13",
+    "271",
+    "13682",
+    "59"
+  ],
+  "returncode": 0,
+  "container_removed": true,
+  "note": "TFDUMP has no independent tokens.npy; forced-history interpretation uses source contract.",
+  "replayed_dump_sha256": {
+    "10": "770069b1168a6e0d1fba7d6d1b96a20a46b8793b5d36873973d1ff7cf7159938",
+    "11": "cac082b3beec17df72aa390c98d7d42ec30ae97a5ca5c7043266faa9f33fbc36",
+    "12": "ab35a93cfe7a56f8da3aacf28b8ada3372cdfce733e320fe5cf7efa0472e7058"
+  }
+}

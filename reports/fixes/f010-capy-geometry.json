@@ -1,0 +1,811 @@
+{
+  "scope": "last 31 NVTX decode rounds; eager instrumented path",
+  "kernels": {
+    "ninfer::ops::embed_gather_q8_grouped_2048_kernel": [
+      {
+        "grid": [
+          64,
+          1,
+          1
+        ],
+        "block": [
+          32,
+          1,
+          1
+        ],
+        "registers_per_thread": 18,
+        "static_shared_bytes": 0,
+        "dynamic_shared_bytes": 0,
+        "count": 62
+      }
+    ],
+    "ninfer::ops::detail::<unnamed>::hyper_connection_expand_kernel": [
+      {
+        "grid": [
+          32,
+          1,
+          1
+        ],
+        "block": [
+          256,
+          1,
+          1
+        ],
+        "registers_per_thread": 38,
+        "static_shared_bytes": 0,
+        "dynamic_shared_bytes": 0,
+        "count": 62
+      }
+    ],
+    "void ninfer::ops::detail::<unnamed>::hc_down_h2048_kernel<": [
+      {
+        "grid": [
+          68,
+          1,
+          1
+        ],
+        "block": [
+          256,
+          1,
+          1
+        ],
+        "registers_per_thread": 95,
+        "static_shared_bytes": 39936,
+        "dynamic_shared_bytes": 0,
+        "count": 4960
+      },
+      {
+        "grid": [
+          64,
+          1,
+          1
+        ],
+        "block": [
+          256,
+          1,
+          1
+        ],
+        "registers_per_thread": 95,
+        "static_shared_bytes": 39936,
+        "dynamic_shared_bytes": 0,
+        "count": 62
+      }
+    ],
+    "void ninfer::ops::detail::<unnamed>::hc_up_mix_h2048_kernel<": [
+      {
+        "grid": [
+          128,
+          1,
+          1
+        ],
+        "block": [
+          128,
+          1,
+          1
+        ],
+        "registers_per_thread": 72,
+        "static_shared_bytes": 23936,
+        "dynamic_shared_bytes": 0,
+        "count": 5022
+      }
+    ],
+    "void ninfer::ops::detail::q8_a16_simt_kernel<ninfer::ops::detail::Q8A16SimtSchedule<": [
+      {
+        "grid": [
+          8,
+          1,
+          1
+        ],
+        "block": [
+          256,
+          1,
+          1
+        ],
+        "registers_per_thread": 92,
+        "static_shared_bytes": 8704,
+        "dynamic_shared_bytes": 0,
+        "count": 1860
+      },
+      {
+        "grid": [
+          576,
+          1,
+          1
+        ],
+        "block": [
+          256,
+          1,
+          1
+        ],
+        "registers_per_thread": 118,
+        "static_shared_bytes": 17408,
+        "dynamic_shared_bytes": 0,
+        "count": 620
+      },
+      {
+        "grid": [
+          80,
+          1,
+          1
+        ],
+        "block": [
+          256,
+          1,
+          1
+        ],
+        "registers_per_thread": 118,
+        "static_shared_bytes": 17408,
+        "dynamic_shared_bytes": 0,
+        "count": 620
+      },
+      {
+        "grid": [
+          1280,
+          1,
+          1
+        ],
+        "block": [
+          256,
+          1,
+          1
+        ],
+        "registers_per_thread": 118,
+        "static_shared_bytes": 17408,
+        "dynamic_shared_bytes": 0,
+        "count": 62
+      }
+    ],
+    "ninfer::ops::gdn_gating_kernel": [
+      {
+        "grid": [
+          1,
+          1,
+          1
+        ],
+        "block": [
+          256,
+          1,
+          1
+        ],
+        "registers_per_thread": 28,
+        "static_shared_bytes": 0,
+        "dynamic_shared_bytes": 0,
+        "count": 1860
+      }
+    ],
+    "void ninfer::ops::detail::q8_a16_warp_row_kernel<ninfer::ops::detail::Q8A16WarpRowSchedule<": [
+      {
+        "grid": [
+          512,
+          1,
+          1
+        ],
+        "block": [
+          128,
+          1,
+          1
+        ],
+        "registers_per_thread": 63,
+        "static_shared_bytes": 0,
+        "dynamic_shared_bytes": 0,
+        "count": 2480
+      },
+      {
+        "grid": [
+          1536,
+          1,
+          1
+        ],
+        "block": [
+          128,
+          1,
+          1
+        ],
+        "registers_per_thread": 63,
+        "static_shared_bytes": 0,
+        "dynamic_shared_bytes": 0,
+        "count": 1860
+      },
+      {
+        "grid": [
+          256,
+          1,
+          1
+        ],
+        "block": [
+          128,
+          1,
+          1
+        ],
+        "registers_per_thread": 63,
+        "static_shared_bytes": 0,
+        "dynamic_shared_bytes": 0,
+        "count": 1240
+      },
+      {
+        "grid": [
+          512,
+          1,
+          1
+        ],
+        "block": [
+          128,
+          1,
+          1
+        ],
+        "registers_per_thread": 38,
+        "static_shared_bytes": 0,
+        "dynamic_shared_bytes": 0,
+        "count": 1240
+      }
+    ],
+    "void ninfer::ops::detail::<unnamed>::gdn_projected_conv_kernel<": [
+      {
+        "grid": [
+          16,
+          1,
+          1
+        ],
+        "block": [
+          256,
+          1,
+          1
+        ],
+        "registers_per_thread": 44,
+        "static_shared_bytes": 0,
+        "dynamic_shared_bytes": 0,
+        "count": 1860
+      }
+    ],
+    "void ninfer::ops::detail::gated_delta_net::recurrent_batch_update_kernel<": [
+      {
+        "grid": [
+          16,
+          1,
+          8
+        ],
+        "block": [
+          32,
+          4,
+          1
+        ],
+        "registers_per_thread": 54,
+        "static_shared_bytes": 0,
+        "dynamic_shared_bytes": 0,
+        "count": 1860
+      }
+    ],
+    "void ninfer::ops::rmsnorm_warp_bf16x2_kernel<": [
+      {
+        "grid": [
+          1,
+          1,
+          1
+        ],
+        "block": [
+          512,
+          1,
+          1
+        ],
+        "registers_per_thread": 50,
+        "static_shared_bytes": 0,
+        "dynamic_shared_bytes": 0,
+        "count": 1860
+      },
+      {
+        "grid": [
+          2,
+          1,
+          1
+        ],
+        "block": [
+          128,
+          1,
+          1
+        ],
+        "registers_per_thread": 24,
+        "static_shared_bytes": 0,
+        "dynamic_shared_bytes": 0,
+        "count": 620
+      },
+      {
+        "grid": [
+          1,
+          1,
+          1
+        ],
+        "block": [
+          128,
+          1,
+          1
+        ],
+        "registers_per_thread": 24,
+        "static_shared_bytes": 0,
+        "dynamic_shared_bytes": 0,
+        "count": 620
+      }
+    ],
+    "ninfer::ops::<unnamed>::allreduce_f32_combine_kernel": [
+      {
+        "grid": [
+          8,
+          1,
+          1
+        ],
+        "block": [
+          256,
+          1,
+          1
+        ],
+        "registers_per_thread": 16,
+        "static_shared_bytes": 0,
+        "dynamic_shared_bytes": 0,
+        "count": 4960
+      }
+    ],
+    "void ninfer::ops::detail::<unnamed>::moe_route_logits_kernel<": [
+      {
+        "grid": [
+          65,
+          1,
+          1
+        ],
+        "block": [
+          128,
+          1,
+          1
+        ],
+        "registers_per_thread": 108,
+        "static_shared_bytes": 0,
+        "dynamic_shared_bytes": 0,
+        "count": 2480
+      }
+    ],
+    "void ninfer::ops::detail::<unnamed>::moe_route_topk_kernel<": [
+      {
+        "grid": [
+          1,
+          1,
+          1
+        ],
+        "block": [
+          256,
+          1,
+          1
+        ],
+        "registers_per_thread": 56,
+        "static_shared_bytes": 0,
+        "dynamic_shared_bytes": 0,
+        "count": 2480
+      }
+    ],
+    "ninfer::ops::silu_and_mul_kernel": [
+      {
+        "grid": [
+          1,
+          1,
+          1
+        ],
+        "block": [
+          128,
+          1,
+          1
+        ],
+        "registers_per_thread": 42,
+        "static_shared_bytes": 0,
+        "dynamic_shared_bytes": 0,
+        "count": 1240
+      }
+    ],
+    "ninfer::ops::detail::<unnamed>::moe_bank_gate_up_kernel": [
+      {
+        "grid": [
+          8,
+          64,
+          1
+        ],
+        "block": [
+          256,
+          1,
+          1
+        ],
+        "registers_per_thread": 60,
+        "static_shared_bytes": 0,
+        "dynamic_shared_bytes": 0,
+        "count": 2480
+      }
+    ],
+    "ninfer::ops::detail::<unnamed>::moe_bank_down_kernel": [
+      {
+        "grid": [
+          1,
+          256,
+          1
+        ],
+        "block": [
+          256,
+          1,
+          1
+        ],
+        "registers_per_thread": 69,
+        "static_shared_bytes": 0,
+        "dynamic_shared_bytes": 0,
+        "count": 2480
+      }
+    ],
+    "ninfer::ops::detail::<unnamed>::moe_accumulate_shared_kernel": [
+      {
+        "grid": [
+          8,
+          1,
+          1
+        ],
+        "block": [
+          256,
+          1,
+          1
+        ],
+        "registers_per_thread": 42,
+        "static_shared_bytes": 0,
+        "dynamic_shared_bytes": 0,
+        "count": 1240
+      }
+    ],
+    "ninfer::ops::detail::<unnamed>::hyper_connection_combine_kernel": [
+      {
+        "grid": [
+          32,
+          1,
+          1
+        ],
+        "block": [
+          256,
+          1,
+          1
+        ],
+        "registers_per_thread": 40,
+        "static_shared_bytes": 0,
+        "dynamic_shared_bytes": 0,
+        "count": 124
+      }
+    ],
+    "ninfer::ops::detail::<unnamed>::ple_gate_kernel": [
+      {
+        "grid": [
+          4,
+          1,
+          1
+        ],
+        "block": [
+          256,
+          1,
+          1
+        ],
+        "registers_per_thread": 34,
+        "static_shared_bytes": 128,
+        "dynamic_shared_bytes": 0,
+        "count": 62
+      }
+    ],
+    "ninfer::ops::detail::<unnamed>::grouped_offset_rmsnorm_vector_kernel": [
+      {
+        "grid": [
+          4,
+          1,
+          1
+        ],
+        "block": [
+          256,
+          1,
+          1
+        ],
+        "registers_per_thread": 44,
+        "static_shared_bytes": 128,
+        "dynamic_shared_bytes": 0,
+        "count": 62
+      }
+    ],
+    "ninfer::ops::detail::<unnamed>::ple_dilated_conv_kernel": [
+      {
+        "grid": [
+          32,
+          1,
+          1
+        ],
+        "block": [
+          256,
+          1,
+          1
+        ],
+        "registers_per_thread": 38,
+        "static_shared_bytes": 0,
+        "dynamic_shared_bytes": 0,
+        "count": 62
+      }
+    ],
+    "ninfer::ops::detail::<unnamed>::ple_conv_advance_kernel": [
+      {
+        "grid": [
+          32,
+          1,
+          1
+        ],
+        "block": [
+          256,
+          1,
+          1
+        ],
+        "registers_per_thread": 40,
+        "static_shared_bytes": 0,
+        "dynamic_shared_bytes": 0,
+        "count": 62
+      }
+    ],
+    "void ninfer::ops::rope_generic_kernel<": [
+      {
+        "grid": [
+          1,
+          1,
+          1
+        ],
+        "block": [
+          128,
+          1,
+          1
+        ],
+        "registers_per_thread": 29,
+        "static_shared_bytes": 1024,
+        "dynamic_shared_bytes": 0,
+        "count": 620
+      }
+    ],
+    "void ninfer::ops::detail::<unnamed>::qsa_append_kernel<": [
+      {
+        "grid": [
+          1,
+          1,
+          1
+        ],
+        "block": [
+          256,
+          1,
+          1
+        ],
+        "registers_per_thread": 22,
+        "static_shared_bytes": 0,
+        "dynamic_shared_bytes": 0,
+        "count": 620
+      }
+    ],
+    "void ninfer::ops::detail::<unnamed>::qsa_publish_block_kernel<": [
+      {
+        "grid": [
+          1,
+          1,
+          1
+        ],
+        "block": [
+          32,
+          1,
+          1
+        ],
+        "registers_per_thread": 46,
+        "static_shared_bytes": 0,
+        "dynamic_shared_bytes": 0,
+        "count": 620
+      }
+    ],
+    "void ninfer::ops::detail::<unnamed>::qsa_score_kernel<": [
+      {
+        "grid": [
+          1,
+          1,
+          1
+        ],
+        "block": [
+          128,
+          1,
+          1
+        ],
+        "registers_per_thread": 135,
+        "static_shared_bytes": 43552,
+        "dynamic_shared_bytes": 0,
+        "count": 620
+      }
+    ],
+    "ninfer::ops::detail::<unnamed>::qsa_topk_kernel": [
+      {
+        "grid": [
+          8,
+          1,
+          1
+        ],
+        "block": [
+          1024,
+          1,
+          1
+        ],
+        "registers_per_thread": 56,
+        "static_shared_bytes": 0,
+        "dynamic_shared_bytes": 12500,
+        "count": 320
+      },
+      {
+        "grid": [
+          8,
+          1,
+          1
+        ],
+        "block": [
+          1024,
+          1,
+          1
+        ],
+        "registers_per_thread": 56,
+        "static_shared_bytes": 0,
+        "dynamic_shared_bytes": 12516,
+        "count": 200
+      },
+      {
+        "grid": [
+          8,
+          1,
+          1
+        ],
+        "block": [
+          1024,
+          1,
+          1
+        ],
+        "registers_per_thread": 56,
+        "static_shared_bytes": 0,
+        "dynamic_shared_bytes": 12484,
+        "count": 100
+      }
+    ],
+    "void ninfer::ops::detail::<unnamed>::qsa_attention_mma_kernel<": [
+      {
+        "grid": [
+          1,
+          65,
+          1
+        ],
+        "block": [
+          128,
+          1,
+          1
+        ],
+        "registers_per_thread": 147,
+        "static_shared_bytes": 0,
+        "dynamic_shared_bytes": 77792,
+        "count": 620
+      }
+    ],
+    "ninfer::ops::detail::<unnamed>::qsa_attention_combine_kernel": [
+      {
+        "grid": [
+          1,
+          8,
+          1
+        ],
+        "block": [
+          256,
+          1,
+          1
+        ],
+        "registers_per_thread": 46,
+        "static_shared_bytes": 0,
+        "dynamic_shared_bytes": 0,
+        "count": 620
+      }
+    ],
+    "ninfer::ops::sigmoid_gate_mul_bf16x8_kernel": [
+      {
+        "grid": [
+          1,
+          1,
+          1
+        ],
+        "block": [
+          256,
+          1,
+          1
+        ],
+        "registers_per_thread": 38,
+        "static_shared_bytes": 0,
+        "dynamic_shared_bytes": 0,
+        "count": 620
+      }
+    ],
+    "void ninfer::ops::detail::q6_a16_simt_kernel<ninfer::ops::detail::Q6A16SimtSchedule<": [
+      {
+        "grid": [
+          31040,
+          1,
+          1
+        ],
+        "block": [
+          256,
+          1,
+          1
+        ],
+        "registers_per_thread": 64,
+        "static_shared_bytes": 12800,
+        "dynamic_shared_bytes": 0,
+        "count": 62
+      }
+    ],
+    "void ninfer::ops::detail::<unnamed>::concat_rows_kernel<uint4>": [
+      {
+        "grid": [
+          122,
+          1,
+          1
+        ],
+        "block": [
+          256,
+          1,
+          1
+        ],
+        "registers_per_thread": 46,
+        "static_shared_bytes": 0,
+        "dynamic_shared_bytes": 0,
+        "count": 31
+      }
+    ],
+    "ninfer::ops::scatter_bf16x8_kernel": [
+      {
+        "grid": [
+          1,
+          1,
+          1
+        ],
+        "block": [
+          128,
+          1,
+          1
+        ],
+        "registers_per_thread": 30,
+        "static_shared_bytes": 0,
+        "dynamic_shared_bytes": 0,
+        "count": 31
+      }
+    ],
+    "ninfer::ops::sampling_partial_topk_kernel": [
+      {
+        "grid": [
+          485,
+          1,
+          1
+        ],
+        "block": [
+          256,
+          1,
+          1
+        ],
+        "registers_per_thread": 30,
+        "static_shared_bytes": 4168,
+        "dynamic_shared_bytes": 0,
+        "count": 31
+      }
+    ],
+    "ninfer::ops::sampling_group_finalize_sample_kernel": [
+      {
+        "grid": [
+          20,
+          1,
+          1
+        ],
+        "block": [
+          256,
+          1,
+          1
+        ],
+        "registers_per_thread": 60,
+        "static_shared_bytes": 4416,
+        "dynamic_shared_bytes": 0,
+        "count": 31
+      }
+    ]
+  }
+}

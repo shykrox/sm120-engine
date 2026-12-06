@@ -1,0 +1,179 @@
+{
+  "rounds": 31,
+  "scope": "last NVTX decode.ordinary_round intervals; kernel sums may overlap; incomplete GPU events crossing NVTX bounds excluded",
+  "median_duration_ns": 5763039,
+  "median_kernel_count": 1668,
+  "median_copy_count": 166,
+  "median_copy_bytes": 1568544,
+  "median_both_gpu_overlap_ns": 2642488,
+  "families": {
+    "void ninfer::ops::detail::q8_a16_warp_row_kernel<ninfer::ops::detail::Q8A16WarpRowSchedule<": {
+      "median_count": 220,
+      "median_sum_ns": 1686615
+    },
+    "void ninfer::ops::detail::<unnamed>::hc_up_mix_h2048_kernel<": {
+      "median_count": 162,
+      "median_sum_ns": 1074802
+    },
+    "void ninfer::ops::detail::<unnamed>::hc_down_h2048_kernel<": {
+      "median_count": 162,
+      "median_sum_ns": 1017810
+    },
+    "ninfer::ops::detail::<unnamed>::moe_bank_down_kernel": {
+      "median_count": 80,
+      "median_sum_ns": 956465
+    },
+    "ninfer::ops::detail::<unnamed>::moe_bank_gate_up_kernel": {
+      "median_count": 80,
+      "median_sum_ns": 642217
+    },
+    "void ninfer::ops::detail::q8_a16_simt_kernel<ninfer::ops::detail::Q8A16SimtSchedule<": {
+      "median_count": 102,
+      "median_sum_ns": 564940
+    },
+    "void ninfer::ops::detail::q6_a16_simt_kernel<ninfer::ops::detail::Q6A16SimtSchedule<": {
+      "median_count": 2,
+      "median_sum_ns": 458759
+    },
+    "void ninfer::ops::detail::<unnamed>::moe_route_topk_kernel<": {
+      "median_count": 80,
+      "median_sum_ns": 367622
+    },
+    "void ninfer::ops::detail::<unnamed>::moe_route_logits_kernel<": {
+      "median_count": 80,
+      "median_sum_ns": 236675
+    },
+    "void ninfer::ops::rmsnorm_warp_bf16x2_kernel<": {
+      "median_count": 100,
+      "median_sum_ns": 187524
+    },
+    "void ninfer::ops::detail::gated_delta_net::recurrent_batch_update_kernel<": {
+      "median_count": 60,
+      "median_sum_ns": 155297
+    },
+    "void ninfer::ops::detail::<unnamed>::gdn_projected_conv_kernel<": {
+      "median_count": 60,
+      "median_sum_ns": 105408
+    },
+    "ninfer::ops::silu_and_mul_kernel": {
+      "median_count": 40,
+      "median_sum_ns": 96673
+    },
+    "ninfer::ops::<unnamed>::allreduce_f32_combine_kernel": {
+      "median_count": 160,
+      "median_sum_ns": 96322
+    },
+    "void ninfer::ops::rope_generic_kernel<": {
+      "median_count": 20,
+      "median_sum_ns": 96032
+    },
+    "ninfer::ops::gdn_gating_kernel": {
+      "median_count": 60,
+      "median_sum_ns": 94912
+    },
+    "ninfer::ops::detail::<unnamed>::qsa_attention_combine_kernel": {
+      "median_count": 20,
+      "median_sum_ns": 84288
+    },
+    "ninfer::ops::sigmoid_gate_mul_bf16x8_kernel": {
+      "median_count": 20,
+      "median_sum_ns": 81634
+    },
+    "void ninfer::ops::detail::<unnamed>::qsa_attention_mma_kernel<": {
+      "median_count": 20,
+      "median_sum_ns": 79873
+    },
+    "void ninfer::ops::detail::<unnamed>::qsa_append_kernel<": {
+      "median_count": 20,
+      "median_sum_ns": 73921
+    },
+    "ninfer::ops::detail::<unnamed>::moe_accumulate_shared_kernel": {
+      "median_count": 40,
+      "median_sum_ns": 57827
+    },
+    "ninfer::ops::detail::<unnamed>::qsa_topk_kernel": {
+      "median_count": 20,
+      "median_sum_ns": 44640
+    },
+    "void ninfer::ops::detail::<unnamed>::qsa_score_kernel<": {
+      "median_count": 20,
+      "median_sum_ns": 29570
+    },
+    "void ninfer::ops::detail::<unnamed>::qsa_publish_block_kernel<": {
+      "median_count": 20,
+      "median_sum_ns": 15745
+    },
+    "ninfer::ops::detail::<unnamed>::ple_gate_kernel": {
+      "median_count": 2,
+      "median_sum_ns": 12480
+    },
+    "ninfer::ops::detail::<unnamed>::hyper_connection_combine_kernel": {
+      "median_count": 4,
+      "median_sum_ns": 9568
+    },
+    "ninfer::ops::detail::<unnamed>::ple_dilated_conv_kernel": {
+      "median_count": 2,
+      "median_sum_ns": 6880
+    },
+    "ninfer::ops::detail::<unnamed>::ple_conv_advance_kernel": {
+      "median_count": 2,
+      "median_sum_ns": 5920
+    },
+    "ninfer::ops::detail::<unnamed>::hyper_connection_expand_kernel": {
+      "median_count": 2,
+      "median_sum_ns": 5344
+    },
+    "ninfer::ops::scatter_bf16x8_kernel": {
+      "median_count": 1,
+      "median_sum_ns": 4320
+    },
+    "ninfer::ops::sampling_partial_topk_kernel": {
+      "median_count": 1,
+      "median_sum_ns": 4096
+    },
+    "ninfer::ops::detail::<unnamed>::grouped_offset_rmsnorm_vector_kernel": {
+      "median_count": 2,
+      "median_sum_ns": 3616
+    },
+    "ninfer::ops::sampling_group_finalize_sample_kernel": {
+      "median_count": 1,
+      "median_sum_ns": 2656
+    },
+    "void ninfer::ops::detail::<unnamed>::concat_rows_kernel<uint4>": {
+      "median_count": 1,
+      "median_sum_ns": 2272
+    },
+    "ninfer::ops::embed_gather_q8_grouped_2048_kernel": {
+      "median_count": 2,
+      "median_sum_ns": 2080
+    }
+  },
+  "copy_types": {
+    "Peer-to-Peer": {
+      "median_count": 163,
+      "median_bytes": 1563776
+    },
+    "Device-to-Host": {
+      "median_count": 1,
+      "median_bytes": 32
+    },
+    "Host-to-Device": {
+      "median_count": 2,
+      "median_bytes": 4736
+    }
+  },
+  "api_calls": {
+    "cuKernelGetName": 1024,
+    "cudaStreamIsCapturing_v10000": 1,
+    "cudaStreamWaitEvent_v3020": 322,
+    "cudaMemcpyPeerAsync_v4000": 1,
+    "cudaMemcpyAsync_v3020": 165,
+    "cuStreamWriteValue32_v2": 2,
+    "cudaStreamSynchronize_v3020": 2,
+    "cuTensorMapEncodeTiled": 486,
+    "cudaLaunchKernel_v7000": 1024,
+    "cudaEventRecord_v3020": 322,
+    "cudaLaunchKernelExC_v11060": 644,
+    "cuStreamWaitValue32_v2": 2
+  }
+}

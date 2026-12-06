@@ -116,3 +116,6 @@ F008-EP2	multi_gpu_specialist	Review	reports/fixes/f008-multi-gpu.md	Prototype e
 F009-KERNELS	cuda_kernel_specialist	Review	reports/fixes/f009.md	Variantes expérimentales exactes sur témoins appariés ; étendre la couverture numérique et de récupération P2P
 F009-GROUPED	cuda_kernel_specialist	Review	reports/fixes/f009-grouped.md	Prototype W4A16 SIMT sur experts réels ; intégration au prefill et memcheck complet non réalisés
 F009-PROFILE	hardware_profiler	Review	reports/fixes/f009.md	Nsight Systems avant et après ; compteurs Nsight Compute refusés par permissions actuelles
+F010-CAPY	inference_engine_auditor	Review	reports/fixes/f010-capy-execution.md	Chemins code, binaires et traces observées distingués ; capture nœud par nœud échouée
+F010-PARITY	independent_validator	Review	reports/fixes/f010-kernel-comparison.md	Trois positions forcées ; comparer les résidus des 40 couches et élargir les trajectoires
+F010-FORMAT	model_compiler_specialist	Review	reports/fixes/f010-model-format.md	Index versionné proposé sans duplication ; prototype et qualification restent à réaliser

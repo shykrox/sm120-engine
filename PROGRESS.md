@@ -91,3 +91,7 @@ Le routeur parallèle et les variantes HC, Q8 et W4A16 restent activables explic
 ## Correctif F009
 
 Sur trois paires alternées, le mode expérimental combinant HC spécialisé, tête résidente et chevauchement MoE atteint 12,015 ms/token sur le témoin court, 12,851 ms à 4 096 IDs et 12,877 ms à 8 192 IDs, contre 15,287, 16,174 et 16,211 ms pour F008. Les 16 IDs et les logits finaux sont identiques sur les paires exécutées. Les tests de rollback et d'erreurs intégrés passent. Le prototype W4A16 groupé reste séparé du prefill ; la qualification numérique générale et les compteurs Nsight Compute restent ouverts. [Rapport](reports/fixes/f009.md)
+
+## Audit F010
+
+Trois paires courtes non instrumentées donnent 12,025 ms/token F009 et 5,339 ms/token CapyFlash v0.17.1 selon des frontières de chronométrage différentes. Les traces séparent graphes agrégés et chemin eager ; le traçage nœud par nœud a échoué. Trois préfixes à historique imposé conservent le top-1 et le top-5 mais présentent des écarts de logits ; la parité générale et la première divergence intermédiaire restent ouvertes. [Audit](reports/fixes/f010.md) · [Feuille de route](reports/fixes/f010-roadmap.md)

@@ -1,0 +1,17 @@
+{
+  "rounds": 31,
+  "scope": "last NVTX decode.ordinary_round intervals; kernel sums may overlap; incomplete GPU events crossing NVTX bounds excluded",
+  "median_duration_ns": 5403999,
+  "median_kernel_count": 0,
+  "median_copy_count": 0,
+  "median_copy_bytes": 0,
+  "median_both_gpu_overlap_ns": 0,
+  "families": {},
+  "copy_types": {},
+  "api_calls": {
+    "cudaGraphLaunch_v10000": 1,
+    "cudaStreamSynchronize_v3020": 2,
+    "cudaStreamWaitEvent_v3020": 2,
+    "cudaEventRecord_v3020": 2
+  }
+}

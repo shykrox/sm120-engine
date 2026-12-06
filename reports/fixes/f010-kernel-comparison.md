@@ -1,0 +1,29 @@
+# F010 — Comparaison dynamique des chemins
+
+Le pack Feyd89, le prompt brut « Le calcul est causal. Le calcul est causal. », dix tokens, deux RTX 5080, 32 émissions et le greedy sans spéculation sont communs aux [trois paires alternées](f010-paired-results.json). Les quatre options F008 et les trois options F009 sont actives dans le binaire SM120 Engine. CapyFlash utilise TP2, KV BF16, experts résidents et aucune réutilisation de préfixe. F009 utilise le placement et le cache QSA de son runtime. La médiane des médianes de latence inter-token F009 est **12,025 ms**, contre **5,339 ms** pour la médiane des moyennes serveur CapyFlash ; les frontières de chronométrage et les trajectoires ne sont pas identiques. Ce rapport n'établit donc pas à lui seul un facteur de vitesse à qualité identique.
+
+La trace F009 publiée en F009 porte sur un token de 16 émissions, avec graphes MoE et instrumentation des nœuds. La trace CapyFlash ci-dessous porte sur les 31 dernières portées NVTX `decode.ordinary_round` d'une requête de 32 émissions, avec CUDA Graphs désactivés pour exposer les kernels physiques. Leurs périmètres et options diffèrent. Les durées de kernels sont additionnées par famille, peuvent se chevaucher et ne se somment pas comme un chemin critique.
+
+| Observation instrumentée | F009 | CapyFlash eager |
+|---|---:|---:|
+| Portée token/rond médiane ou unique | 12,086 ms | 5,763 ms |
+| Kernels physiques | 1 641 sur un token | médiane 1 668 par ronde |
+| Intersection des unions de kernels GPU0/GPU1 | 0,286 ms sur un token | médiane 2,642 ms par ronde |
+| Projections Q8, somme GPU | 392 lancements, 3,681 ms | 220 warp-row, 1,687 ms, plus 102 SIMT, 0,565 ms |
+| HC | 80 normalisations 0,502 ms ; 80 injections 0,990 ms ; 160 GEMV cuBLAS 1,773 ms | 162 HC Down 1,018 ms ; 162 HC Up/mix 1,075 ms |
+| Experts routés W4A16 | 80 projections, 1,071 ms | 80 Gate/Up 0,642 ms ; 80 Down 0,956 ms |
+| Tête Q6 | 2 projections, 0,573 ms | 2 projections, 0,459 ms |
+
+Le chevauchement est l'intersection des unions d'intervalles de kernels sur chaque GPU, sans inférence sur l'occupation des SM. Les durées attribuées au MoE sont des périmètres différents et ne prouvent pas qu'un kernel isolé est la cause de l'écart global. La trace CapyFlash avec graphes agrégés donne une médiane de 5,404 ms par ronde, mais ne rend pas les nœuds physiques visibles. Une tentative de traçage nœud par nœud a déclenché `cudaErrorIllegalAddress` pendant `cudaGraphUpload` dans le processus isolé ; la trace est conservée et ce mode ne sert pas à qualifier les performances. [Avant F009](f009-final-trace.json) · [Capy eager](f010-capy-eager-trace.json) · [Capy graphes agrégés](f010-capy-graph-trace.json) · [Analyseur](../../benchmarks/fixes/f010_trace.py)
+
+Sur la trace eager, la médiane observée est de 163 copies P2P et 1 563 776 octets P2P par ronde, plus deux copies H2D et une D2H. Les appels CUDA visibles ont une médiane de 1 024 `cudaLaunchKernel`, 644 `cudaLaunchKernelExC` et deux synchronisations de stream. Dans la trace à graphes agrégés, on voit un `cudaGraphLaunch` et deux synchronisations médianes ; les copies et kernels internes ne sont pas visibles et ne valent donc pas zéro. Les dimensions de grilles, blocs, registres et mémoire partagée déclarées par la trace sont consignées [ici](f010-capy-geometry.json).
+
+Les six fonctions Capy observées ont été désassemblées à partir de l'ELF installé `82945bc7143a7d948f96dd2e890363fc0e80497a5589989963152fcb7ae7d098`. Le SASS des experts Gate/Up et Down contient des `FFMA` et aucun `OMMA` ni `HMMA` dans les fonctions extraites : il s'agit du chemin W4A16 SIMT. Les fonctions HC sélectionnées contiennent des `HMMA` dans leur code statique. La présence d'une instruction dans une fonction désassemblée ne prouve pas que toutes ses branches s'exécutent. [Comptes et noms manglés](f010-capy-sass.json) · [Extracteur](../../benchmarks/fixes/f010_sass.py) · [Dispatch source](f010-capy-execution.md#forward-kernels-et-graphes)
+
+Nsight Compute a déjà échoué en F009 avec `ERR_NVGPUCTRPERM` sur les deux cartes ; F010 ne fournit donc aucune bande passante DRAM effective, occupation SM ou taux Tensor Core. Les volumes lus par les kernels ne sont pas déduits des sommes temporelles. Les tailles de blocs et de grilles observées sont disponibles dans la trace SQLite locale ; elles n'ont pas toutes été attribuées individuellement aux 40 couches.
+
+## Historique forcé
+
+Le mécanisme de validation CapyFlash impose après le prompt le suffixe `271 13682 59`, sans graphes, et écrit les logits BF16 élargis en FP32. Le témoin a été rejoué avec [le fichier d'IDs conservé](../../benchmarks/fixes/f010-forced-ids.txt) et son [empreinte consignée](f010-forced-manifest.json). Le serveur ne fournit toutefois pas de fichier `tokens.npy` attestant indépendamment les IDs effectivement consommés ; les `input_ids` des JSON de comparaison proviennent de F009. Cette limite empêche d'authentifier directement l'historique Capy à partir des seuls dumps. Côté F009, chaque historique est présenté comme préfixe de prefill ; côté Capy les positions 10–12 proviennent du decode forcé.
+
+Sous cette hypothèse d'alignement, le top-1 et les ensembles de cinq candidats sont identiques, avec un ordre parfois différent ; les RMS sont respectivement 0,3513, 0,1885 et 0,1092, et les divergences KL F009 vers CapyFlash 0,0569, 0,0064 et 0,0048. Les différences de format KV, d'arrondi et de chemin restent présentes. Ce n'est pas une qualification générale ni une localisation de première divergence. Les résidus CapyFlash par couche ont été capturés sur le prompt, mais le mode tête F009 ne fournit pas encore d'observateur équivalent ; aucune comparaison intermédiaire F009/Capy de ces résidus n'est affirmée. [Position 10](f010-forced-10.json) · [Position 11](f010-forced-11.json) · [Position 12](f010-forced-12.json) · [Comparateur](../../benchmarks/fixes/f010_compare_logits.py)
