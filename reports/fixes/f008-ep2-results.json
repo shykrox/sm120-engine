@@ -1,0 +1,156 @@
+{
+  "base_commit": "ddaba6c7c346402a198d206280325d770d878baa",
+  "code_commit": "046e7b41642247ad1b69cee38102637fda167d48",
+  "hardware": "Godzilla, 2 RTX 5080, PCIe 5.0 x8, CUDA 13.5",
+  "pack_directory_sha256": "8898b11fc458f1da8de484d1834c1f7bed6bd83990801923f5fabdeedc022cd0",
+  "local_evidence_root": "engine/build/f008-ep/engine/build/f008-ep-smoke",
+  "moe_test_stdout": "EP2 verified: two shard placements, 38 bitwise MoE comparisons",
+  "manifests": {
+    "unit.manifest.json": {
+      "git_head": "046e7b41642247ad1b69cee38102637fda167d48",
+      "container_name": "m13-check-b80103a0",
+      "returncode": 0,
+      "container_removed": true,
+      "manifest_sha256": "341c6a50ae1f396c2538c8bd0d21cf8fe1a548d6f75092bd9dd9600ac27b159b",
+      "binary_sha256": "07d2d72b0a978e0a09e5e6f58c2be92f0bb47a1bf09f4a2019bcc41e67f9d128"
+    },
+    "paired/generate-f007-device-direct-1/manifest.json": {
+      "git_head": "046e7b41642247ad1b69cee38102637fda167d48",
+      "container_name": "m12-profile-139b8745",
+      "returncode": 0,
+      "container_removed": true,
+      "manifest_sha256": "401335aea6f317ce4912331e0dd7d93b5680e5882dc5d63a3decb0215558db54"
+    },
+    "paired/generate-f008-ep2-1/manifest.json": {
+      "git_head": "046e7b41642247ad1b69cee38102637fda167d48",
+      "container_name": "m12-profile-25904bd5",
+      "returncode": 0,
+      "container_removed": true,
+      "manifest_sha256": "e32d455f93ee447d0f997ddcb2b0b2b9ac4d43e1e44fa2052f67acc9ee1e5349"
+    }
+  },
+  "paired": {
+    "context": 10,
+    "chunk": 1,
+    "decode_median_ms": {
+      "direct": 21.526668,
+      "ep2": 21.642217
+    },
+    "pairs": [
+      {
+        "input_ids": [
+          2229,
+          5631,
+          1725,
+          56485,
+          13,
+          1900,
+          5631,
+          1725,
+          56485,
+          13
+        ],
+        "generated_ids": [
+          271,
+          13682,
+          59,
+          1272,
+          313,
+          220,
+          16,
+          13
+        ],
+        "identical_fp32_logits": 248320,
+        "binary_sha256": "145b62f2c0662fa4f80970706cc37eb29b023a539ca01ee12bbb8ff7e6db272c",
+        "runs": {
+          "direct": {
+            "prefill_ms": 231.072464,
+            "load_ms": 6659.37422,
+            "decode_ms": [
+              22.142635,
+              21.595498,
+              21.526668,
+              21.451675,
+              21.448029,
+              21.394537,
+              21.686691
+            ],
+            "expert_traffic_by_rank": [
+              {
+                "resident_bytes": 9059758080,
+                "load_weight_h2d_bytes": 9059758080,
+                "weight_h2d_bytes": 0,
+                "activation_h2d_bytes": 0,
+                "routing_h2d_bytes": 0,
+                "output_d2h_bytes": 0,
+                "projections": 8160,
+                "routed_layers": 340
+              },
+              {
+                "resident_bytes": 9059758080,
+                "load_weight_h2d_bytes": 9059758080,
+                "weight_h2d_bytes": 0,
+                "activation_h2d_bytes": 0,
+                "routing_h2d_bytes": 0,
+                "output_d2h_bytes": 0,
+                "projections": 8160,
+                "routed_layers": 340
+              }
+            ]
+          },
+          "ep2": {
+            "prefill_ms": 232.834112,
+            "load_ms": 6615.38208,
+            "decode_ms": [
+              22.359346,
+              21.838037,
+              21.642217,
+              21.545292,
+              21.550002,
+              21.626587,
+              21.837327
+            ],
+            "expert_traffic_by_rank": [
+              {
+                "resident_bytes": 9059758080,
+                "load_weight_h2d_bytes": 9059758080,
+                "weight_h2d_bytes": 0,
+                "activation_h2d_bytes": 0,
+                "routing_h2d_bytes": 0,
+                "output_d2h_bytes": 0,
+                "projections": 8160,
+                "routed_layers": 340,
+                "ep_activation_p2p_bytes": 1392640,
+                "ep_routing_p2p_bytes": 10880,
+                "ep_output_p2p_bytes": 22282240
+              },
+              {
+                "resident_bytes": 9059758080,
+                "load_weight_h2d_bytes": 9059758080,
+                "weight_h2d_bytes": 0,
+                "activation_h2d_bytes": 0,
+                "routing_h2d_bytes": 0,
+                "output_d2h_bytes": 0,
+                "projections": 8160,
+                "routed_layers": 340,
+                "ep_activation_p2p_bytes": 1392640,
+                "ep_routing_p2p_bytes": 10880,
+                "ep_output_p2p_bytes": 22282240
+              }
+            ]
+          }
+        },
+        "peak_device_memory_mib": {
+          "direct": [
+            12301,
+            12055
+          ],
+          "ep2": [
+            12301,
+            12245
+          ]
+        }
+      }
+    ]
+  }
+}
