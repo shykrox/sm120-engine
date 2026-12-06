@@ -84,7 +84,7 @@ def prepare(records, directory):
     return files
 
 
-def rank_records(path, records, position, token):
+def rank_records(path, records, position, token, *, replay=True):
     projections, residuals = {}, {}
     with path.open() as stream:
         for line in stream:
@@ -112,10 +112,10 @@ def rank_records(path, records, position, token):
                 data[field] = raw(data, field, k * size // divisor)
             for field in GLOBALS:
                 data[field] = raw(data, field, 4)
-                if data[field] != records[name][field]:
+                if replay and data[field] != records[name][field]:
                     raise ValueError(f"TP1 and TP2 {field} differ: {key}")
             output = "partial_f32" if column_shard else "output_bf16"
-            for field in (output, f"replay_{output}"):
+            for field in ((output, f"replay_{output}") if replay else (output,)):
                 data[field] = raw(data, field, n * (4 if column_shard else 2))
             if column_shard:
                 data["residual_before_f32"] = raw(data, "residual_before_f32", n * 4)

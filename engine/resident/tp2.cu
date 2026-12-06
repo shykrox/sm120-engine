@@ -197,6 +197,7 @@ struct Rank {
     Device<uint8_t> modelopt_workspace;
     const ModelOptTrace* trace = nullptr;
     int trace_token = 0;
+    size_t trace_row = 0;
     size_t resident_bytes = 0, uploaded_bytes = 0;
     std::vector<Layer> layers;
 
@@ -414,31 +415,36 @@ struct Rank {
                   << ",\"name\":\"" << projection_name(layer, projection) << '"';
     }
 
-    void trace_residual(size_t layer, std::string_view projection, size_t width) const {
+    void trace_residual(size_t layer, std::string_view projection, size_t width, const float* buffer) const {
         if (!trace) return;
-        const auto host = trace_copy(residual.get(), width);
+        const auto host = trace_copy(buffer + trace_row * width, width);
         trace_start("residual", layer, projection);
         trace_bytes("residual_after_f32", host.data(), host.size() * sizeof(float));
         std::clog << "}\n";
         if (!std::clog) throw std::runtime_error("Failed to write TP2 ModelOpt residual trace");
     }
 
-    void trace_projection(const float* input, const ModelOptWeight& weight, void* output,
-                          size_t layer, std::string_view projection) const {
-        const auto values = trace_copy(input, weight.width);
-        const auto payload = trace_copy(modelopt_scratch.payload.get(), weight.width / 2);
-        const auto tiled = trace_copy(modelopt_scratch.scales.get(), packed_v1::scale_bytes(1, weight.width));
+    void trace_projection(const float* input, const ModelOptWeight& weight, const void* output,
+                          const ModelOptScratch& scratch, const ModelOptPlan& plan, const float* residual_buffer,
+                          size_t count, size_t layer, std::string_view projection) const {
+        const auto values = trace_copy(input + trace_row * weight.width, weight.width);
+        const auto payload = trace_copy(scratch.payload.get() + trace_row * (weight.width / 2), weight.width / 2);
+        const auto tiled = trace_copy(scratch.scales.get(), packed_v1::scale_bytes(count, weight.width));
         std::vector<uint8_t> scales(weight.width / nvfp4_cuda::group_width);
-        for (size_t group = 0; group < scales.size(); ++group)
-            scales[group] = tiled[group / 4 * nvfp4_cuda::scale_tile_bytes + group % 4];
+        for (size_t group = 0; group < scales.size(); ++group) {
+            const size_t tile = (trace_row / nvfp4_cuda::row_tile) * (weight.width / nvfp4_cuda::column_tile) + group / 4;
+            const size_t within = (trace_row % 32) * 16 + (trace_row % nvfp4_cuda::row_tile / 32) * 4 + group % 4;
+            scales[group] = tiled[tile * nvfp4_cuda::scale_tile_bytes + within];
+        }
         const auto output_bytes = weight.rows * (weight.partial ? sizeof(float) : sizeof(BF16));
-        const auto native = trace_copy(static_cast<const uint8_t*>(output), output_bytes);
+        const auto native = trace_copy(static_cast<const uint8_t*>(output) + trace_row * output_bytes, output_bytes);
         trace_start("projection", layer, projection);
         std::clog << ",\"n\":" << weight.rows << ",\"k\":" << weight.width
-                  << ",\"algorithm_id\":" << weight.plan->setting(CUBLASLT_ALGO_CONFIG_ID)
-                  << ",\"tile\":" << weight.plan->setting(CUBLASLT_ALGO_CONFIG_TILE_ID)
-                  << ",\"split_k\":" << weight.plan->setting(CUBLASLT_ALGO_CONFIG_SPLITK_NUM)
-                  << ",\"reduction_scheme\":" << weight.plan->setting(CUBLASLT_ALGO_CONFIG_REDUCTION_SCHEME);
+                  << ",\"algorithm_id\":" << plan.setting(CUBLASLT_ALGO_CONFIG_ID)
+                  << ",\"tile\":" << plan.setting(CUBLASLT_ALGO_CONFIG_TILE_ID)
+                  << ",\"split_k\":" << plan.setting(CUBLASLT_ALGO_CONFIG_SPLITK_NUM)
+                  << ",\"reduction_scheme\":" << plan.setting(CUBLASLT_ALGO_CONFIG_REDUCTION_SCHEME);
+        if (count > 1) std::clog << ",\"m\":" << count << ",\"row\":" << trace_row;
         trace_bytes("input_f32", values.data(), values.size() * sizeof(float));
         trace_bytes("input_scale_f32", &weight.activation_scale, sizeof(float));
         trace_bytes("weight_scale_f32", &weight.weight_scale, sizeof(float));
@@ -447,7 +453,7 @@ struct Rank {
         trace_bytes("activation_ue4m3", scales.data(), scales.size());
         trace_bytes(weight.partial ? "partial_f32" : "output_bf16", native.data(), native.size());
         if (weight.partial) {
-            const auto prior = trace_copy(residual.get(), weight.rows);
+            const auto prior = trace_copy(residual_buffer + trace_row * weight.rows, weight.rows);
             trace_bytes("residual_before_f32", prior.data(), prior.size() * sizeof(float));
         }
         if (!trace->replay.empty()) {
@@ -477,7 +483,8 @@ struct Rank {
     }
 
     void project_modelopt(const float* input, const ModelOptWeight& weight, float* output,
-                          const ModelOptScratch& scratch, ModelOptPlan& plan, size_t count) const {
+                          const ModelOptScratch& scratch, ModelOptPlan& plan, size_t count,
+                          const float* residual_buffer, size_t layer, std::string_view projection) const {
         check(cudaMemsetAsync(scratch.scales.get(), 0, packed_v1::scale_bytes(count, weight.width), stream),
               "clear TP2 NVFP4 scale tile padding");
         constexpr unsigned threads = 128;
@@ -493,26 +500,18 @@ struct Rank {
             const size_t entries = count * weight.rows;
             modelopt_widen<<<grid(entries), block, 0, stream>>>(scratch.output.get(), output, entries);
         }
-    }
-
-    void project_modelopt(const float* input, const ModelOptWeight& weight, float* output) const {
-        project_modelopt(input, weight, output, modelopt_scratch, *weight.plan, 1);
+        if (trace) trace_projection(input, weight, target, scratch, plan, residual_buffer, count, layer, projection);
     }
 
     void project_modelopt(const float* input, const ModelOptWeight& weight, float* output,
                           size_t layer, std::string_view projection) const {
-        project_modelopt(input, weight, output);
-        if (trace) {
-            void* target = weight.partial ? static_cast<void*>(output)
-                                          : static_cast<void*>(modelopt_scratch.output.get());
-            trace_projection(input, weight, target, layer, projection);
-        }
+        project_modelopt(input, weight, output, modelopt_scratch, *weight.plan, 1, residual.get(), layer, projection);
     }
 
     void project_modelopt_block(const BlockBuffers& b, const float* input, const ModelOptWeight& weight,
-                                float* output, size_t count) const {
+                                float* output, size_t count, size_t layer, std::string_view projection) const {
         if (count == 1) {
-            project_modelopt(input, weight, output);
+            project_modelopt(input, weight, output, modelopt_scratch, *weight.plan, count, b.residual.get(), layer, projection);
             return;
         }
         auto& [scratch, plans] = *b.modelopt;
@@ -521,7 +520,7 @@ struct Rank {
             plan->second.initialize(modelopt->handle, modelopt->preferences, modelopt_workspace_bytes,
                                     weight.rows, weight.width, count, weight.partial,
                                     scratch.scales.get(), weight.scales.get());
-        project_modelopt(input, weight, output, scratch, plan->second, count);
+        project_modelopt(input, weight, output, scratch, plan->second, count, b.residual.get(), layer, projection);
     }
 
     void project_group(size_t width, bool fused, ProjectionRows a, ProjectionRows b,
@@ -650,9 +649,9 @@ struct Rank {
             b.residual.get(), layer.pre.get(), b.norm.get(), c.hidden, float(c.epsilon));
         float* const value_slot = layer.values.get() + base_position * kw;
         if (layer.modelopt) {
-            project_modelopt_block(b, b.norm.get(), layer.modelopt->q, b.query.get(), count);
-            project_modelopt_block(b, b.norm.get(), layer.modelopt->k, b.key.get(), count);
-            project_modelopt_block(b, b.norm.get(), layer.modelopt->v, value_slot, count);
+            project_modelopt_block(b, b.norm.get(), layer.modelopt->q, b.query.get(), count, layer_index, "self_attn.q_proj");
+            project_modelopt_block(b, b.norm.get(), layer.modelopt->k, b.key.get(), count, layer_index, "self_attn.k_proj");
+            project_modelopt_block(b, b.norm.get(), layer.modelopt->v, value_slot, count, layer_index, "self_attn.v_proj");
         } else {
             project_group_block(b, c.hidden, count, fused,
                 {layer.q.get(), b.query.get(), qw}, {layer.k.get(), b.key.get(), kw}, {layer.v.get(), value_slot, kw});
@@ -678,7 +677,8 @@ struct Rank {
                 heads / kv_heads, length, base_position);
         }
         if (layer.modelopt)
-            project_modelopt_block(b, b.attention.get(), layer.modelopt->o, b.attention_partial.get(), count);
+            project_modelopt_block(b, b.attention.get(), layer.modelopt->o, b.attention_partial.get(), count,
+                                   layer_index, "self_attn.o_proj");
         else
             project_block(b, b.attention.get(), {layer.o.get(), b.attention_partial.get(), c.hidden}, qw, count);
         check(cudaGetLastError(), "launch TP2 block attention partial");
@@ -691,15 +691,15 @@ struct Rank {
         rms_block<<<dim3(1, count), block, 0, stream>>>(
             b.residual.get(), layer.post.get(), b.norm.get(), c.hidden, float(c.epsilon));
         if (layer.modelopt) {
-            project_modelopt_block(b, b.norm.get(), layer.modelopt->gate, b.gate.get(), count);
-            project_modelopt_block(b, b.norm.get(), layer.modelopt->up, b.up.get(), count);
+            project_modelopt_block(b, b.norm.get(), layer.modelopt->gate, b.gate.get(), count, layer_index, "mlp.gate_proj");
+            project_modelopt_block(b, b.norm.get(), layer.modelopt->up, b.up.get(), count, layer_index, "mlp.up_proj");
         } else {
             project_group_block(b, c.hidden, count, fused,
                 {layer.gate.get(), b.gate.get(), width}, {layer.up.get(), b.up.get(), width});
         }
         swiglu_block<<<grid(width * count), block, 0, stream>>>(b.gate.get(), b.up.get(), width, count);
         if (layer.modelopt)
-            project_modelopt_block(b, b.gate.get(), layer.modelopt->down, b.mlp_partial.get(), count);
+            project_modelopt_block(b, b.gate.get(), layer.modelopt->down, b.mlp_partial.get(), count, layer_index, "mlp.down_proj");
         else
             project_block(b, b.gate.get(), {layer.down.get(), b.mlp_partial.get(), c.hidden}, width, count);
         check(cudaGetLastError(), "launch TP2 block MLP partial");
@@ -827,12 +827,21 @@ class TP2 {
     std::unique_ptr<dflash2::Runtime<Rank>> draft;
     std::optional<BlockBuffers> verify_first, verify_second;
 
-    void trace_reduction(size_t layer, std::string_view projection) {
+    void trace_reduction(size_t layer, std::string_view projection, const float* a, const float* b) {
         if (!first.trace) return;
         first.select();
-        first.trace_residual(layer, projection, c.hidden);
+        first.trace_residual(layer, projection, c.hidden, a);
         second.select();
-        second.trace_residual(layer, projection, c.hidden);
+        second.trace_residual(layer, projection, c.hidden, b);
+    }
+
+    void trace_input(size_t base, std::span<const int> inputs) {
+        const bool active = trace && trace->position >= base && trace->position - base < inputs.size();
+        first.trace = second.trace = active ? &*trace : nullptr;
+        if (active) {
+            first.trace_row = second.trace_row = trace->position - base;
+            first.trace_token = second.trace_token = inputs[first.trace_row];
+        }
     }
 
 #ifdef SM120_TP2_NCCL
@@ -859,14 +868,14 @@ class TP2 {
         second.attention_rank(c, i, position, fused);
         all_reduce(first.attention_partial.get(), second.attention_partial.get(),
                    first.residual.get(), second.residual.get(), c.hidden, attention_alpha);
-        trace_reduction(i, "self_attn.o_proj");
+        trace_reduction(i, "self_attn.o_proj", first.residual.get(), second.residual.get());
         first.select();
         first.mlp_rank(c, i, fused);
         second.select();
         second.mlp_rank(c, i, fused);
         all_reduce(first.mlp_partial.get(), second.mlp_partial.get(),
                    first.residual.get(), second.residual.get(), c.hidden, mlp_alpha);
-        trace_reduction(i, "mlp.down_proj");
+        trace_reduction(i, "mlp.down_proj", first.residual.get(), second.residual.get());
     }
 
     void layer_nccl_block(size_t i, size_t base_position, size_t count, float attention_alpha, float mlp_alpha,
@@ -878,11 +887,13 @@ class TP2 {
         second.attention_rank_block(c, i, base_position, count, fused, b);
         all_reduce(a.attention_partial.get(), b.attention_partial.get(),
                    a.residual.get(), b.residual.get(), width, attention_alpha);
+        trace_reduction(i, "self_attn.o_proj", a.residual.get(), b.residual.get());
         first.select();
         first.mlp_rank_block(c, i, count, fused, a);
         second.select();
         second.mlp_rank_block(c, i, count, fused, b);
         all_reduce(a.mlp_partial.get(), b.mlp_partial.get(), a.residual.get(), b.residual.get(), width, mlp_alpha);
+        trace_reduction(i, "mlp.down_proj", a.residual.get(), b.residual.get());
     }
 #endif
 
@@ -953,8 +964,7 @@ public:
         if (pending_verification || input < 0 || size_t(input) >= c.vocab || position >= capacity ||
             (!output.empty() && (!predict || output.size() != c.vocab)))
             throw std::runtime_error("Invalid TP2 token, context or logit span");
-        first.trace = second.trace = trace && trace->position == position ? &*trace : nullptr;
-        first.trace_token = second.trace_token = input;
+        trace_input(position, std::span(&input, 1));
         first.begin(c, position, input);
         second.begin(c, position, input);
         for (size_t i = 0; i < c.layers; ++i) {
@@ -980,13 +990,13 @@ public:
             first.select();
             first.reduce(second.attention_ready, first.residual.get(), first.attention_partial.get(),
                          second.attention_partial.get(), c.hidden, attention_alpha);
-            first.trace_residual(i, "self_attn.o_proj", c.hidden);
+            first.trace_residual(i, "self_attn.o_proj", c.hidden, first.residual.get());
             first.mlp_rank(c, i, fused);
             first.publish(first.mlp_ready);
             second.select();
             second.reduce(first.attention_ready, second.residual.get(), second.attention_partial.get(),
                           first.attention_partial.get(), c.hidden, attention_alpha);
-            second.trace_residual(i, "self_attn.o_proj", c.hidden);
+            second.trace_residual(i, "self_attn.o_proj", c.hidden, second.residual.get());
             second.mlp_rank(c, i, fused);
             second.publish(second.mlp_ready);
 
@@ -996,7 +1006,7 @@ public:
             second.select();
             second.reduce(first.mlp_ready, second.residual.get(), second.mlp_partial.get(),
                           first.mlp_partial.get(), c.hidden, mlp_alpha);
-            trace_reduction(i, "mlp.down_proj");
+            trace_reduction(i, "mlp.down_proj", first.residual.get(), second.residual.get());
             if (draft && capture_draft) draft->capture_boundary(i + 1, position, second.residual.get());
         }
         int result = -1;
@@ -1016,6 +1026,7 @@ private:
     void forward_block(std::span<const int> inputs, size_t base_position, BlockBuffers& a, BlockBuffers& b) {
         const size_t count = inputs.size();
         const size_t width = product(c.hidden, count);
+        trace_input(base_position, inputs);
         first.select();
         check(cudaMemcpyAsync(a.tokens.get(), inputs.data(), inputs.size_bytes(),
                               cudaMemcpyHostToDevice, first.stream), "upload TP2 block tokens to rank 0");
@@ -1045,11 +1056,13 @@ private:
             first.select();
             first.reduce(second.attention_ready, a.residual.get(), a.attention_partial.get(),
                          b.attention_partial.get(), width, attention_alpha);
+            first.trace_residual(i, "self_attn.o_proj", c.hidden, a.residual.get());
             first.mlp_rank_block(c, i, count, fused, a);
             first.publish(first.mlp_ready);
             second.select();
             second.reduce(first.attention_ready, b.residual.get(), b.attention_partial.get(),
                           a.attention_partial.get(), width, attention_alpha);
+            second.trace_residual(i, "self_attn.o_proj", c.hidden, b.residual.get());
             second.mlp_rank_block(c, i, count, fused, b);
             second.publish(second.mlp_ready);
 
@@ -1057,6 +1070,7 @@ private:
             first.reduce(second.mlp_ready, a.residual.get(), a.mlp_partial.get(), b.mlp_partial.get(), width, mlp_alpha);
             second.select();
             second.reduce(first.mlp_ready, b.residual.get(), b.mlp_partial.get(), a.mlp_partial.get(), width, mlp_alpha);
+            trace_reduction(i, "mlp.down_proj", a.residual.get(), b.residual.get());
             if (draft) draft->capture_boundary(i + 1, base_position, b.residual.get(), count);
         }
         target_forward_vectors += count;
@@ -1349,10 +1363,10 @@ int run(int argc, char** argv) {
         }
     }
     if (ids.empty()) throw std::runtime_error("A nonempty prompt is required");
-    if (trace_position && (!modelopt || prefill_chunk || *trace_position >= ids.size()))
-        throw std::runtime_error("--modelopt-trace requires --modelopt a prompt position, and sequential prefill");
-    if (!trace_replay.empty() && (!trace_position || !std::filesystem::is_directory(trace_replay)))
-        throw std::runtime_error("--modelopt-replay requires --modelopt-trace and a replay directory");
+    if (trace_position && (!modelopt || *trace_position >= ids.size()))
+        throw std::runtime_error("--modelopt-trace requires --modelopt and a prompt position");
+    if (!trace_replay.empty() && (prefill_chunk || !trace_position || !std::filesystem::is_directory(trace_replay)))
+        throw std::runtime_error("--modelopt-replay requires sequential prefill, --modelopt-trace and a replay directory");
     if (modelopt && (fused || prefill_simt || prefill_bf16x2 ||
                      draft_path || draft_trace || draft_tiled_top_k || verify_requested || verify_sequential || verify_gemm))
         throw std::runtime_error("--modelopt cannot be combined with fused projections, BF16 prefill overrides or speculation");
