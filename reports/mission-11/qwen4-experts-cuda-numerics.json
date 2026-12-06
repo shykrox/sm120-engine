@@ -1,0 +1,73 @@
+{
+  "feyd89_revision": "9b2eaac585a2d961fef3c9a407e5d63a91be75f4",
+  "header_sha256": "8898b11fc458f1da8de484d1834c1f7bed6bd83990801923f5fabdeedc022cd0",
+  "device": "NVIDIA GeForce RTX 5080",
+  "physical_index": 0,
+  "driver": "620.73.04",
+  "fatbinary_arch": "sm_120",
+  "compile_image": "sha256:d3fa71793540a2b76ab227ee00016e754da2758b7a51b49bc8a72543af5a8bc2",
+  "sha256": {
+    "binary": "85b895970cde299826baf8fab7eaafbd09555dedec2d3ad4beb31dbd7bcbeb00",
+    "engine/backends/qwen4_experts_cuda.cu": "ef1081fb8952b73711c1355450d462630360fa380284238082dee56b8a62f1c5",
+    "engine/backends/qwen4_experts_cuda.hpp": "f2407b6f3d38cb2fd4ad0010ee843dcda6b4f69e479553e0abfbd00435096ff5",
+    "engine/moe/qwen4_experts.hpp": "fd89454f08490df4643f612e37fc8b763c0ae0623beab1c62dfb993fbe1131bb",
+    "engine/runtime/qwen4_graph.hpp": "494e23851d1ac4ded97c91e5dbe5888c9fec7f9b78973acadd4e73640e17a676",
+    "engine/tests/qwen4_experts_cuda_probe.cpp": "68dc6749755b2081ec9aedcb790dff7cf9dd874df8843c08303b12be575d1a75"
+  },
+  "guard_checks": 6,
+  "guard_before_utc": "2026-12-06T11:15:39.572263+00:00",
+  "guard_last_utc": "2026-12-06T11:15:41.952848+00:00",
+  "guard_container_removed": true,
+  "guard_exit": 0,
+  "unchanged": [
+    "ffn_input",
+    "router_logits",
+    "top_8_ids",
+    "expert_weights",
+    "shared_output",
+    "shared_weight",
+    "packed_bytes_read"
+  ],
+  "tokens": [
+    {
+      "token": 2229,
+      "device_projections": 24,
+      "routed_nvfp4_bytes": 14155872,
+      "routed_max_abs": 0,
+      "output_max_abs": 0,
+      "residual_max_abs": 0
+    },
+    {
+      "token": 5631,
+      "device_projections": 24,
+      "routed_nvfp4_bytes": 14155872,
+      "routed_max_abs": 3.50997e-05,
+      "output_max_abs": 3.8147e-06,
+      "residual_max_abs": 0
+    },
+    {
+      "token": 1725,
+      "device_projections": 24,
+      "routed_nvfp4_bytes": 14155872,
+      "routed_max_abs": 1.30385e-07,
+      "output_max_abs": 0,
+      "residual_max_abs": 0
+    },
+    {
+      "token": 56485,
+      "device_projections": 24,
+      "routed_nvfp4_bytes": 14155872,
+      "routed_max_abs": 0.000154812,
+      "output_max_abs": 0.00012207,
+      "residual_max_abs": 0.000244141
+    },
+    {
+      "token": 13,
+      "device_projections": 24,
+      "routed_nvfp4_bytes": 14155872,
+      "routed_max_abs": 0,
+      "output_max_abs": 0,
+      "residual_max_abs": 0
+    }
+  ]
+}
