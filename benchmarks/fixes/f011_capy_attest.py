@@ -46,6 +46,20 @@ def logit_paths(dump, positions):
     return paths
 
 
+def preserve_warmup_logits(dump):
+    # A fresh CapyFlash server can emit logits during its own startup warmup.
+    # Keep them out of the request witness without destroying that evidence.
+    directory = dump / "logits"
+    if not directory.exists():
+        return
+    paths = sorted(directory.glob("*.npy"))
+    if paths:
+        warmup = dump / "warmup-logits"
+        warmup.mkdir(exist_ok=False)
+        for path in paths:
+            path.rename(warmup / path.name)
+
+
 def require_int(fields, key, expected=None):
     value = fields.get(key)
     if type(value) is not int or value < 0 or (expected is not None and value != expected):
@@ -85,6 +99,8 @@ def attest(forced_ids, prompt, prompt_tokens, dump, complete):
     validate_history_length(expected, prompt_tokens)
     if prompt == PROBE_PROMPT:
         raise ValueError("the witness must use a different text from the diagnostic probe")
+
+    preserve_warmup_logits(dump)
 
     count = len(expected) - prompt_tokens
     witness_id, actual_prompt_count, cached = check_completion(complete(prompt, count), count)

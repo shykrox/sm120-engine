@@ -53,7 +53,7 @@ class CapyAttestationTests(unittest.TestCase):
         logits = self.dump / "logits"
         if prompt == self.prompt:
             self.assertEqual(count, 3)
-            logits.mkdir()
+            logits.mkdir(exist_ok=True)
             write_npy(logits / "p000002.npy", self.logit_shape)
             if not self.missing_logit:
                 write_npy(logits / "p000003.npy")
@@ -81,6 +81,15 @@ class CapyAttestationTests(unittest.TestCase):
         self.assertNotIn("4", result["logits"])
         self.assertEqual(result["forced_ids_sha256"], hashlib.sha256(b"42 43\n99 44 45\n").hexdigest())
         self.assertEqual(result["witness_request_id"], "witness-id")
+
+    def test_preserves_startup_warmup_logits_separately(self):
+        logits = self.dump / "logits"
+        logits.mkdir()
+        write_npy(logits / "p000001.npy")
+        result = attest(self.ids, self.prompt, 2, self.dump, self.complete)
+        self.assertEqual(result["generated_ids"], [99, 44, 45])
+        self.assertTrue((self.dump / "warmup-logits" / "p000001.npy").is_file())
+        self.assertFalse((logits / "p000001.npy").exists())
 
     def test_rejects_a_prompt_token_with_the_same_count(self):
         self.history[1] = 100
