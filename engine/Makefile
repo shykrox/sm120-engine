@@ -96,7 +96,7 @@ $(BUILD)/qwen4-head-cuda.o: backends/qwen4_head_cuda.cu backends/qwen4_head_cuda
 	mkdir -p $(BUILD)
 	$(NVCC) $(QWEN4_PROFILE_FLAGS) -std=c++20 -O3 -arch=sm_120 -Xcompiler=-fopenmp -c $< -o $@
 
-$(BUILD)/qwen4-gdn-cuda.o: backends/qwen4_gdn_cuda.cu backends/qwen4_gdn_cuda.hpp profiling/qwen4_cuda_events.cuh
+$(BUILD)/qwen4-gdn-cuda.o: backends/qwen4_gdn_cuda.cu backends/qwen4_gdn_cuda.hpp backends/qwen4_hc_cuda.hpp profiling/qwen4_cuda_events.cuh
 	mkdir -p $(BUILD)
 	$(NVCC) $(QWEN4_PROFILE_FLAGS) -std=c++20 -O3 -arch=sm_120 -c $< -o $@
 
@@ -105,6 +105,13 @@ $(BUILD)/qwen4-gdn-chunk-test.o: tests/qwen4_gdn_chunk.cpp backends/qwen4_gdn_cu
 	$(CXX) $(CXXFLAGS) -ffp-contract=off -c $< -o $@
 
 $(BUILD)/test-qwen4-gdn-chunk: $(BUILD)/qwen4-gdn-chunk-test.o $(BUILD)/qwen4-gdn-cuda.o
+	$(NVCC) -arch=sm_120 $^ -o $@
+
+$(BUILD)/qwen4-gdn-device-test.o: tests/qwen4_gdn_device.cu backends/qwen4_gdn_cuda.hpp backends/qwen4_hc_cuda.hpp
+	mkdir -p $(BUILD)
+	$(NVCC) -std=c++20 -O3 -arch=sm_120 -Xcompiler=-ffp-contract=off -c $< -o $@
+
+$(BUILD)/test-qwen4-gdn-device: $(BUILD)/qwen4-gdn-device-test.o $(BUILD)/qwen4-gdn-cuda.o
 	$(NVCC) -arch=sm_120 $^ -o $@
 
 $(BUILD)/qwen4-experts-cuda.o: backends/qwen4_experts_cuda.cu backends/qwen4_experts_cuda.hpp moe/qwen4_experts.hpp model_formats/qwen4_weights.hpp backends/qwen4_router_cuda.hpp backends/qwen4_experts_w4a4.cuh

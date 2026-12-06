@@ -4,6 +4,7 @@
 #include <cuda_bf16.h>
 #include <cuda_runtime.h>
 
+#include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -96,14 +97,42 @@ __global__ void recurrence_chunk(float* state, const float* q, const float* k, c
     for (size_t i = threadIdx.x; i < active_rows * key_width; i += blockDim.x)
         global[i] = tile[(i % key_width) * tile_stride + i / key_width];
 }
+
+__global__ void rms_gate(const float* recurrent, const float* z, const float* norm, float epsilon,
+                         size_t value_width, float* output) {
+    const size_t start = blockIdx.x * value_width;
+    __shared__ float inverse_rms;
+    if (threadIdx.x == 0) {
+        // Match the host accumulation and rounding order before the BF16 boundary.
+        float squared = 0.0f;
+        for (size_t d = 0; d < value_width; ++d) {
+            const float value = recurrent[start + d];
+            squared = __fadd_rn(squared, __fmul_rn(value, value));
+        }
+        const float mean = __fdiv_rn(squared, static_cast<float>(value_width));
+        inverse_rms = __fdiv_rn(1.0f, __fsqrt_rn(__fadd_rn(mean, epsilon)));
+    }
+    __syncthreads();
+    for (size_t d = threadIdx.x; d < value_width; d += blockDim.x) {
+        const size_t row = start + d;
+        // Round the exponential to FP32 before the add and division in sigmoid.
+        const float exp_z = static_cast<float>(exp(-static_cast<double>(z[row])));
+        const float sigmoid = __fdiv_rn(1.0f, __fadd_rn(1.0f, exp_z));
+        const float weighted = __fmul_rn(__fmul_rn(recurrent[row], inverse_rms), norm[d]);
+        output[row] = __bfloat162float(__float2bfloat16_rn(__fmul_rn(weighted, sigmoid)));
+    }
+}
 } // namespace
 
 struct Qwen4CudaGdn::Storage {
     int device;
     size_t key_heads, value_heads, key_width, value_width;
     float *state = nullptr, *inputs = nullptr, *output = nullptr;
+    float* gate_buffer = nullptr;
+    float epsilon = 0;
     size_t reserved = 0;
     cudaStream_t stream = nullptr;
+    cudaEvent_t recurrent_ready = nullptr, gated_ready = nullptr;
     qwen4_profile::CudaEvents events;
 
     Storage(int device, size_t kh, size_t vh, size_t kw, size_t vw)
@@ -112,6 +141,33 @@ struct Qwen4CudaGdn::Storage {
     size_t rows() const { return value_heads * value_width; }
     size_t keys() const { return key_heads * key_width; }
     size_t input_size() const { return 2 * keys() + rows() + 2 * value_heads; }
+
+    void require(Qwen4DeviceActivation input, size_t width) const {
+        if (!input.data || !input.ready || input.device != device || input.size != width)
+            throw std::invalid_argument("invalid CUDA GDN device activation");
+    }
+
+    void wait(cudaEvent_t event) const {
+        if (event != recurrent_ready && event != gated_ready)
+            check(cudaStreamWaitEvent(stream, event, 0), "wait for CUDA GDN device dependency");
+    }
+
+    void launch(size_t tokens, const float* q, const float* k, const float* v,
+                const float* alpha, const float* beta, float scale) const {
+        const size_t heads_per_key = value_heads / key_heads;
+        if (tokens == 1) {
+            constexpr size_t threads = 128;
+            recurrence<<<(rows() + threads - 1) / threads, threads, 0, stream>>>(
+                state, q, k, v, alpha, beta, scale, output, rows(), key_width, value_width, heads_per_key);
+        } else {
+            const dim3 blocks((value_width + tile_rows - 1) / tile_rows, value_heads);
+            const size_t shared_bytes = tile_stride * key_width * sizeof(float);
+            recurrence_chunk<<<blocks, 32, shared_bytes, stream>>>(
+                state, q, k, v, alpha, beta, scale, output, tokens, keys(), rows(),
+                value_heads, key_width, value_width, heads_per_key);
+        }
+        check(cudaGetLastError(), "launch CUDA GDN recurrence");
+    }
 
     void reserve(size_t tokens) {
         if (tokens <= reserved)
@@ -135,9 +191,16 @@ struct Qwen4CudaGdn::Storage {
         int previous;
         if (cudaGetDevice(&previous) != cudaSuccess || cudaSetDevice(device) != cudaSuccess)
             return;
+        if (stream)
+            cudaStreamSynchronize(stream);
         events.release();
+        if (gated_ready)
+            cudaEventDestroy(gated_ready);
+        if (recurrent_ready)
+            cudaEventDestroy(recurrent_ready);
         if (stream)
             cudaStreamDestroy(stream);
+        cudaFree(gate_buffer);
         cudaFree(output);
         cudaFree(inputs);
         cudaFree(state);
@@ -157,12 +220,108 @@ Qwen4CudaGdn::Qwen4CudaGdn(int device, size_t key_heads, size_t value_heads,
     check(cudaMalloc(&w.state, state_bytes), "allocate GDN state");
     w.reserve(1);
     check(cudaStreamCreateWithFlags(&w.stream, cudaStreamNonBlocking), "create CUDA GDN stream");
+    check(cudaEventCreateWithFlags(&w.recurrent_ready, cudaEventDisableTiming), "create CUDA GDN result event");
     w.events.initialize();
     check(cudaMemsetAsync(w.state, 0, state_bytes, w.stream), "zero GDN state");
     check(cudaStreamSynchronize(w.stream), "finish CUDA GDN initialization");
 }
 
 Qwen4CudaGdn::~Qwen4CudaGdn() = default;
+
+void Qwen4CudaGdn::prepare_output(std::span<const float> norm, float epsilon) {
+    auto& w = *storage_;
+    if (norm.size() != w.value_width || !std::isfinite(epsilon) || epsilon <= 0)
+        throw std::invalid_argument("invalid CUDA GDN output gate geometry");
+    if (w.gate_buffer)
+        throw std::logic_error("CUDA GDN output gate is already prepared");
+    DeviceScope device_scope(w.device);
+    float* buffer = nullptr;
+    cudaEvent_t ready = nullptr;
+    check(cudaMalloc(&buffer, (w.value_width + w.rows()) * sizeof(float)), "allocate CUDA GDN gate buffers");
+    try {
+        check(cudaEventCreateWithFlags(&ready, cudaEventDisableTiming), "create CUDA GDN gate event");
+        check(cudaMemcpyAsync(buffer, norm.data(), norm.size_bytes(), cudaMemcpyHostToDevice, w.stream),
+              "upload CUDA GDN gate weights");
+        check(cudaStreamSynchronize(w.stream), "complete CUDA GDN gate setup");
+    } catch (...) {
+        if (ready)
+            cudaEventDestroy(ready);
+        cudaFree(buffer);
+        throw;
+    }
+    w.gate_buffer = buffer;
+    w.gated_ready = ready;
+    w.epsilon = epsilon;
+}
+
+Qwen4DeviceActivation Qwen4CudaGdn::step_device(Qwen4DeviceActivation q, Qwen4DeviceActivation k,
+                                               Qwen4DeviceActivation v, Qwen4DeviceActivation alpha,
+                                               Qwen4DeviceActivation beta, float scale) {
+    auto& w = *storage_;
+    w.require(q, w.keys());
+    w.require(k, w.keys());
+    w.require(v, w.rows());
+    w.require(alpha, w.value_heads);
+    w.require(beta, w.value_heads);
+    DeviceScope device_scope(w.device);
+    try {
+        cudaEvent_t previous = nullptr;
+        for (const auto& input : {q, k, v, alpha, beta}) {
+            const auto ready = static_cast<cudaEvent_t>(input.ready);
+            if (ready != previous)
+                w.wait(ready);
+            previous = ready;
+        }
+        w.launch(1, q.data, k.data, v.data, alpha.data, beta.data, scale);
+        check(cudaEventRecord(w.recurrent_ready, w.stream), "publish CUDA GDN recurrence");
+    } catch (...) {
+        cudaStreamSynchronize(w.stream);
+        throw;
+    }
+    return {w.output, w.rows(), w.device, w.recurrent_ready};
+}
+
+Qwen4DeviceActivation Qwen4CudaGdn::gate_device(Qwen4DeviceActivation recurrent, Qwen4DeviceActivation z) {
+    auto& w = *storage_;
+    if (!w.gate_buffer)
+        throw std::logic_error("CUDA GDN output gate requires preparation");
+    w.require(recurrent, w.rows());
+    w.require(z, w.rows());
+    DeviceScope device_scope(w.device);
+    float* result = w.gate_buffer + w.value_width;
+    try {
+        w.wait(static_cast<cudaEvent_t>(recurrent.ready));
+        if (z.ready != recurrent.ready)
+            w.wait(static_cast<cudaEvent_t>(z.ready));
+        constexpr unsigned threads = 128;
+        rms_gate<<<w.value_heads, threads, 0, w.stream>>>(
+            recurrent.data, z.data, w.gate_buffer, w.epsilon, w.value_width, result);
+        check(cudaGetLastError(), "launch CUDA GDN output gate");
+        check(cudaEventRecord(w.gated_ready, w.stream), "publish CUDA GDN gated output");
+    } catch (...) {
+        cudaStreamSynchronize(w.stream);
+        throw;
+    }
+    return {result, w.rows(), w.device, w.gated_ready};
+}
+
+void Qwen4CudaGdn::wait_for_consumer(Qwen4DeviceActivation consumer) {
+    auto& w = *storage_;
+    if (consumer.device != w.device || !consumer.ready)
+        throw std::invalid_argument("invalid CUDA GDN consumer event");
+    DeviceScope device_scope(w.device);
+    w.wait(static_cast<cudaEvent_t>(consumer.ready));
+}
+
+void Qwen4CudaGdn::synchronize() noexcept {
+    auto& w = *storage_;
+    int previous;
+    if (cudaGetDevice(&previous) != cudaSuccess || cudaSetDevice(w.device) != cudaSuccess)
+        return;
+    cudaStreamSynchronize(w.stream);
+    if (previous != w.device)
+        cudaSetDevice(previous);
+}
 
 std::vector<float> Qwen4CudaGdn::checkpoint() const {
     const auto& w = *storage_;
@@ -214,20 +373,7 @@ std::vector<float> Qwen4CudaGdn::step_chunk(size_t tokens, std::span<const float
         const float* v_device = k_device + k.size();
         const float* alpha_device = v_device + v.size();
         const float* beta_device = alpha_device + alpha.size();
-        const size_t heads_per_key = w.value_heads / w.key_heads;
-        if (tokens == 1) {
-            constexpr size_t threads = 128;
-            recurrence<<<(w.rows() + threads - 1) / threads, threads, 0, w.stream>>>(
-                w.state, q_device, k_device, v_device, alpha_device, beta_device, scale, w.output,
-                w.rows(), w.key_width, w.value_width, heads_per_key);
-        } else {
-            const dim3 blocks((w.value_width + tile_rows - 1) / tile_rows, w.value_heads);
-            const size_t shared_bytes = tile_stride * w.key_width * sizeof(float);
-            recurrence_chunk<<<blocks, 32, shared_bytes, w.stream>>>(
-                w.state, q_device, k_device, v_device, alpha_device, beta_device, scale, w.output,
-                tokens, w.keys(), w.rows(), w.value_heads, w.key_width, w.value_width, heads_per_key);
-        }
-        check(cudaGetLastError(), "launch CUDA GDN recurrence");
+        w.launch(tokens, q_device, k_device, v_device, alpha_device, beta_device, scale);
         check(cudaMemcpyAsync(output.data(), w.output, output.size() * sizeof(float),
                               cudaMemcpyDeviceToHost, w.stream), "read CUDA GDN output");
         w.events.finish(w.stream);

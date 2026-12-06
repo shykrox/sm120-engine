@@ -1,5 +1,6 @@
 #pragma once
 
+#include "qwen4_hc_cuda.hpp"
 #include <cstddef>
 #include <memory>
 #include <span>
@@ -23,5 +24,16 @@ public:
     std::vector<float> step_chunk(size_t tokens, std::span<const float> q, std::span<const float> k,
                                   std::span<const float> v, std::span<const float> alpha,
                                   std::span<const float> beta, float scale);
+
+    void prepare_output(std::span<const float> norm, float epsilon);
+    // Inputs and outputs are borrowed. Keep inputs valid until the returned
+    // event and finish reading outputs before the corresponding buffer is reused.
+    Qwen4DeviceActivation step_device(Qwen4DeviceActivation q, Qwen4DeviceActivation k,
+                                      Qwen4DeviceActivation v, Qwen4DeviceActivation alpha,
+                                      Qwen4DeviceActivation beta, float scale);
+    Qwen4DeviceActivation gate_device(Qwen4DeviceActivation recurrent, Qwen4DeviceActivation z);
+    // Order future recurrence/gate work after an asynchronous downstream reader.
+    void wait_for_consumer(Qwen4DeviceActivation consumer);
+    void synchronize() noexcept;
 };
 } // namespace sm120
