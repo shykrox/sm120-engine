@@ -268,6 +268,13 @@ $(BUILD)/qwen4-f009-moe-overlap-test.o: tests/qwen4_f009_moe_overlap.cpp $(wildc
 
 $(BUILD)/test-qwen4-f009-moe-overlap: $(BUILD)/qwen4-f009-moe-overlap-test.o $(BUILD)/qwen4-experts-cuda.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-router-cuda.o
 	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -o $@ -Xlinker=--wrap=cudaEventRecord,--wrap=cudaStreamSynchronize
+
+$(BUILD)/qwen4-f009-grouped-test.o: tests/qwen4_f009_grouped.cu moe/qwen4_grouped_w4a16.cuh backends/qwen4_experts_cuda.cu
+	mkdir -p $(BUILD)
+	$(NVCC) -DSM120_F008_W4A16 -std=c++20 -O3 -arch=sm_120 -Xcompiler=-fopenmp -c $< -o $@
+
+$(BUILD)/test-qwen4-f009-grouped: $(BUILD)/qwen4-f009-grouped-test.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-router-cuda.o
+	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -o $@
 $(BUILD)/qwen4-qsa-device-test.o: tests/qwen4_qsa_device.cu runtime/qwen4_qsa.hpp runtime/qwen4_dense.hpp backends/qwen4_qsa_cuda.hpp
 	mkdir -p $(BUILD)
 	$(NVCC) -DSM120_QWEN4_CUDA -std=c++20 -O3 -arch=sm_120 -Xcompiler=-fopenmp -c $< -o $@
