@@ -1,0 +1,57 @@
+{
+  "scope": "Component probes only; no complete GDN TP2 layer or throughput qualification",
+  "fp64_real_gate": {
+    "relative_l2": 1.36963e-07,
+    "max_abs": 3.90698e-07,
+    "max_abs_limit": 0.00235415,
+    "mono_bf16_changed": 0,
+    "positions": 1
+  },
+  "manifests": {
+    "rows.manifest.json": {
+      "sha256": "8989030ad7f278af05fd392b8f1bbb4718fd1a6309df2484e076bec2ff3121e0",
+      "returncode": 0,
+      "container_removed": true
+    },
+    "rows-real.manifest.json": {
+      "sha256": "5876cd12c13f9c90fbb9398f5a809dbda067a02d1988d8c90cf3db0a1c7bbcad",
+      "returncode": 0,
+      "container_removed": true
+    },
+    "rows-real-memcheck.manifest.json": {
+      "sha256": "5af6b5ae61fac6c335351abb3977f1ad81f775bb130ed5f0c26c2d08a1d74af5",
+      "returncode": 0,
+      "container_removed": true
+    },
+    "gdn.manifest.json": {
+      "sha256": "148e9a9f5bfd882539a9165a92c050cfd8eb6001b0662acd16cb0e35445f8c7e",
+      "returncode": 0,
+      "container_removed": true
+    },
+    "gdn-memcheck.manifest.json": {
+      "sha256": "5a4bfbd9b57910c71be775d3a4932a129f41c20ea5e2524e63337b1e0b9826d1",
+      "returncode": 0,
+      "container_removed": true
+    },
+    "prepare-memcheck.manifest.json": {
+      "sha256": "c17d7091257a170b4088207d39f43bf7fef6b9ec7c1faa14bff57c25a57524fd",
+      "returncode": 0,
+      "container_removed": true
+    },
+    "combined-memcheck.manifest.json": {
+      "sha256": "dbc95a45eb46c91010617607f62edbf438f0260ecd851350ce22f755f4839ce2",
+      "returncode": 0,
+      "container_removed": true
+    },
+    "q8-tp2-mono.manifest.json": {
+      "sha256": "d9432e67b4f4caf854d10ab58da8456716a045fcf3425cfcd3f7230379378901",
+      "returncode": 0,
+      "container_removed": true
+    },
+    "q8-tp2-mono-memcheck.manifest.json": {
+      "sha256": "a482d33de8a5efccc0e23e34ba4abf9ea12c577d002646ec2622c0a6ea6c4817",
+      "returncode": 0,
+      "container_removed": true
+    }
+  }
+}

@@ -103,3 +103,7 @@ La fusion des projections Q8 partageant une entrée réduit la médiane de 11,97
 ## Correctif F012
 
 Une primitive expérimentale répartit récurrence et gating GDN sur deux rangs synthétiques ; le forward Qwen4 ne l’utilise pas encore. Le runtime peut consommer le profil de placement F009 d’un index vérifié ; les codes et échelles Q8 de sortie QSA ont été shardés et reconstruits sans perte. TP2 complet, EP2 et localisation intra-bloc de la divergence Capy restent ouverts. [Rapport](reports/fixes/f012.md)
+
+## Correctif F013
+
+Les six projections Q8 GDN du bloc 0 ont été vérifiées par rang sur activation archivée. Des sondes couvrent la préparation et récurrence par rang, ainsi que la projection de sortie à partiels FP32 et réduction P2P. Ces composants ne sont pas encore assemblés dans le forward ; le TP2 complet reste ouvert. [Rapport](reports/fixes/f013.md)
