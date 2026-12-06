@@ -196,9 +196,27 @@ class Qwen4Block {
         trace.gdn_state_l2 = std::sqrt(state_squared);
     }
 
+    bool grouped_q8_ = false;
+
     void gdn(Qwen4BlockTrace& trace) {
-        trace.gdn_decay = a_.forward(trace.attention_input);
-        trace.gdn_beta = b_.forward(trace.attention_input);
+        trace.gdn_qkv.reserve(conv_width_);
+        if (grouped_q8_) {
+            const std::array weights{&a_, &b_, &query_, &key_, &value_, &z_};
+            auto projections = Qwen4DenseMatrix::forward_group(weights, trace.attention_input);
+            trace.gdn_decay = std::move(projections[0]);
+            trace.gdn_beta = std::move(projections[1]);
+            for (size_t i = 2; i < 5; ++i)
+                trace.gdn_qkv.insert(trace.gdn_qkv.end(), projections[i].begin(), projections[i].end());
+            trace.gdn_z = std::move(projections[5]);
+        } else {
+            trace.gdn_decay = a_.forward(trace.attention_input);
+            trace.gdn_beta = b_.forward(trace.attention_input);
+            for (const auto* weights : {&query_, &key_, &value_}) {
+                const auto part = weights->forward(trace.attention_input);
+                trace.gdn_qkv.insert(trace.gdn_qkv.end(), part.begin(), part.end());
+            }
+            trace.gdn_z = z_.forward(trace.attention_input);
+        }
         for (size_t head = 0; head < value_heads_; ++head) {
             const float control = trace.gdn_decay[head] + dt_bias_[head];
             // Keep the FP32 exp and BF16 boundaries. Double log1p avoids the
@@ -208,12 +226,6 @@ class Qwen4Block {
             trace.gdn_decay[head] = -std::exp(a_log_[head]) * softplus;
             trace.gdn_beta[head] = sigmoid(trace.gdn_beta[head]);
         }
-        trace.gdn_qkv.reserve(conv_width_);
-        for (const auto* weights : {&query_, &key_, &value_}) {
-            const auto part = weights->forward(trace.attention_input);
-            trace.gdn_qkv.insert(trace.gdn_qkv.end(), part.begin(), part.end());
-        }
-        trace.gdn_z = z_.forward(trace.attention_input);
         convolve(trace.gdn_qkv, trace.gdn_convolution);
         recurrent(trace);
         trace.gdn_gated.resize(value_width_);
@@ -230,6 +242,8 @@ class Qwen4Block {
     }
 
 public:
+    void use_grouped_q8() noexcept { grouped_q8_ = true; }
+
     explicit Qwen4Block(Qwen4Weights& pack, size_t layer = 0, int dense_device = -1)
         : pack_(pack), hidden_(pack.hidden_size()) {
         const auto& config = pack.configuration();

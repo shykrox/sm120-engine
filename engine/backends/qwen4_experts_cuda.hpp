@@ -32,6 +32,9 @@ public:
 
     const Qwen4CudaExpertTraffic& traffic() const noexcept;
     bool uses_resident_weights() const noexcept override;
+    std::vector<float> project_device_route(
+        size_t layer, const Qwen4CudaRouter& router, const Qwen4CudaShared& shared,
+        std::span<const float> input, bool capture) override;
     bool runs_routed_on_device() const noexcept override;
     std::vector<float> project_routed(size_t layer, std::span<const size_t> experts,
                                      std::span<const float> weights, std::span<const float> input) override;

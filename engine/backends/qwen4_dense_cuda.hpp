@@ -19,6 +19,8 @@ public:
                    std::span<const unsigned char> codes, std::span<const unsigned char> scales);
     ~Qwen4CudaDense();
     std::vector<float> forward(std::span<const float> activation) const;
+    static std::vector<std::vector<float>> forward_group(
+        std::span<const Qwen4CudaDense* const> matrices, std::span<const float> activation);
 };
 
 class Qwen4SharedFfn {
@@ -35,6 +37,8 @@ class Qwen4CudaShared final : public Qwen4SharedFfn {
 public:
     Qwen4CudaShared(Qwen4Weights& pack, size_t layer, int device);
     ~Qwen4CudaShared() override;
+    bool matches(int device, size_t hidden) const noexcept;
+    const float* enqueue(const float* device_input, void* stream) const;
     std::vector<float> forward(std::span<const float> activation) const override;
 };
 

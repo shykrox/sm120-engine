@@ -36,6 +36,24 @@ public:
         cpu_ = pack.q8_rows(name, rows, columns);
     }
 
+    static std::vector<std::vector<float>> forward_group(
+        std::span<const Qwen4DenseMatrix* const> matrices, std::span<const float> input) {
+#ifdef SM120_QWEN4_CUDA
+        if (!matrices.empty() && std::ranges::all_of(matrices, [](auto* matrix) { return bool(matrix->cuda_); })) {
+            std::vector<const Qwen4CudaDense*> cuda;
+            cuda.reserve(matrices.size());
+            for (const auto* matrix : matrices)
+                cuda.push_back(matrix->cuda_.get());
+            return Qwen4CudaDense::forward_group(cuda, input);
+        }
+#endif
+        std::vector<std::vector<float>> result;
+        result.reserve(matrices.size());
+        for (const auto* matrix : matrices)
+            result.push_back(matrix->forward(input));
+        return result;
+    }
+
     std::vector<float> forward(std::span<const float> activation) const {
         if (!columns_ || activation.size() != columns_)
             throw std::invalid_argument("invalid Qwen4 dense activation width");

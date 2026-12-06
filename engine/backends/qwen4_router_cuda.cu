@@ -15,8 +15,7 @@ struct RoutingPacket {
     float logits[max_experts + 1];
     unsigned ids[max_top_k];
     float weights[max_top_k];
-    float shared_weight;
-    int bad;
+    Qwen4DeviceRouteStatus status;
 };
 
 void check(cudaError_t code, const char* message) {
@@ -57,10 +56,14 @@ __global__ void score_router(const __nv_bfloat16* weights, const float* input, R
 }
 
 __global__ void select_router(RoutingPacket* packet, unsigned experts, unsigned count) {
-    packet->bad = 0;
+    packet->status.bad = 0;
     for (unsigned id = 0; id <= experts; ++id) {
         if (!isfinite(packet->logits[id])) {
-            packet->bad = 1;
+            packet->status.bad = 1;
+            for (unsigned i = 0; i < count; ++i) {
+                packet->ids[i] = 0;
+                packet->weights[i] = 0;
+            }
             return;
         }
     }
@@ -83,7 +86,7 @@ __global__ void select_router(RoutingPacket* packet, unsigned experts, unsigned 
     }
     for (unsigned i = 0; i < count; ++i)
         packet->weights[i] /= total;
-    packet->shared_weight = 1.0f / (1.0f + expf(-packet->logits[experts]));
+    packet->status.shared_weight = 1.0f / (1.0f + expf(-packet->logits[experts]));
 }
 } // namespace
 
@@ -132,6 +135,22 @@ Qwen4CudaRouter::Qwen4CudaRouter(int device, size_t experts, size_t hidden, size
 }
 Qwen4CudaRouter::~Qwen4CudaRouter() = default;
 
+bool Qwen4CudaRouter::matches(int device, size_t experts, size_t hidden, size_t count) const noexcept {
+    const auto& w = *weights_;
+    return w.device == device && w.experts == experts && w.hidden == hidden && w.count == count;
+}
+
+Qwen4DeviceRoute Qwen4CudaRouter::enqueue(const float* device_input, void* stream_handle) const {
+    const auto& w = *weights_;
+    auto stream = static_cast<cudaStream_t>(stream_handle);
+    score_router<<<(w.experts + 4) / 4, 128, 0, stream>>>(
+        w.weights, device_input, w.output, w.experts + 1, w.hidden);
+    check(cudaGetLastError(), "launch CUDA router scores");
+    select_router<<<1, 1, 0, stream>>>(w.output, w.experts, w.count);
+    check(cudaGetLastError(), "launch CUDA router selection");
+    return {w.output->ids, w.output->weights, &w.output->status};
+}
+
 Qwen4RouteResult Qwen4CudaRouter::forward(std::span<const float> input) const {
     const auto& w = *weights_;
     if (input.size() != w.hidden)
@@ -141,11 +160,7 @@ Qwen4RouteResult Qwen4CudaRouter::forward(std::span<const float> input) const {
     try {
         check(cudaMemcpyAsync(w.input, input.data(), input.size_bytes(), cudaMemcpyHostToDevice, w.stream),
               "upload CUDA router activation");
-        score_router<<<(w.experts + 4) / 4, 128, 0, w.stream>>>(
-            w.weights, w.input, w.output, w.experts + 1, w.hidden);
-        check(cudaGetLastError(), "launch CUDA router scores");
-        select_router<<<1, 1, 0, w.stream>>>(w.output, w.experts, w.count);
-        check(cudaGetLastError(), "launch CUDA router selection");
+        enqueue(w.input, w.stream);
         check(cudaMemcpyAsync(&packet, w.output, sizeof(packet), cudaMemcpyDeviceToHost, w.stream),
               "read CUDA routing result");
         check(cudaStreamSynchronize(w.stream), "complete CUDA routing");
@@ -153,11 +168,11 @@ Qwen4RouteResult Qwen4CudaRouter::forward(std::span<const float> input) const {
         cudaStreamSynchronize(w.stream);
         throw;
     }
-    if (packet.bad)
+    if (packet.status.bad)
         throw std::runtime_error("non-finite CUDA router score");
     return {{packet.logits, packet.logits + w.experts},
             {packet.ids, packet.ids + w.count},
             {packet.weights, packet.weights + w.count},
-            packet.logits[w.experts], packet.shared_weight};
+            packet.logits[w.experts], packet.status.shared_weight};
 }
 } // namespace sm120

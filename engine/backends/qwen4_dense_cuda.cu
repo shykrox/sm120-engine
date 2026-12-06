@@ -139,6 +139,43 @@ std::vector<float> Qwen4CudaDense::forward(std::span<const float> activation) co
     }
     return output;
 }
+std::vector<std::vector<float>> Qwen4CudaDense::forward_group(
+    std::span<const Qwen4CudaDense* const> matrices, std::span<const float> activation) {
+    if (matrices.empty())
+        return {};
+    const auto& first = *matrices.front()->weights_;
+    std::vector<std::vector<float>> result;
+    result.reserve(matrices.size());
+    for (const auto* matrix : matrices) {
+        const auto& w = *matrix->weights_;
+        if (w.device != first.device || w.columns != activation.size())
+            throw std::invalid_argument("incompatible Qwen4 Q8 projection group");
+        result.emplace_back(w.rows);
+    }
+    const DeviceScope current(first.device);
+    try {
+        check(cudaMemcpyAsync(first.input, activation.data(), activation.size_bytes(), cudaMemcpyHostToDevice,
+                              first.stream), "upload grouped CUDA Q8 input");
+        for (const auto* matrix : matrices) {
+            const auto& w = *matrix->weights_;
+            q8_rows<<<(w.rows + warps - 1) / warps, warp_size * warps, 0, first.stream>>>(
+                w.codes, w.scales, first.input, w.output, w.rows, w.columns,
+                w.code_stride, w.scale_stride / sizeof(__half));
+            check(cudaGetLastError(), "launch grouped CUDA Q8 projection");
+        }
+        for (size_t i = 0; i < matrices.size(); ++i) {
+            const auto& w = *matrices[i]->weights_;
+            check(cudaMemcpyAsync(result[i].data(), w.output, w.rows * sizeof(float), cudaMemcpyDeviceToHost,
+                                  first.stream), "read grouped CUDA Q8 output");
+        }
+        check(cudaStreamSynchronize(first.stream), "complete grouped CUDA Q8 projection");
+    } catch (...) {
+        cudaStreamSynchronize(first.stream);
+        throw;
+    }
+    return result;
+}
+
 struct Qwen4CudaShared::Storage {
     std::unique_ptr<Qwen4CudaDense> gate, up, down;
 
@@ -162,29 +199,42 @@ Qwen4CudaShared::Qwen4CudaShared(Qwen4Weights& pack, size_t layer, int device)
 
 Qwen4CudaShared::~Qwen4CudaShared() = default;
 
-std::vector<float> Qwen4CudaShared::forward(std::span<const float> activation) const {
+bool Qwen4CudaShared::matches(int device, size_t hidden) const noexcept {
+    const auto& g = *weights_->gate->weights_;
+    return g.device == device && g.columns == hidden;
+}
+
+const float* Qwen4CudaShared::enqueue(const float* device_input, void* stream_handle) const {
     const auto& g = *weights_->gate->weights_;
     const auto& u = *weights_->up->weights_;
     const auto& d = *weights_->down->weights_;
-    if (activation.size() != g.columns)
-        throw std::invalid_argument("invalid Qwen4 CUDA shared expert input");
-    DeviceScope current(g.device);
-    std::vector<float> result(d.rows);
-    const auto stream = g.stream;
+    const auto stream = static_cast<cudaStream_t>(stream_handle);
     const auto launch = [&](const auto& weight, const float* input) {
         q8_rows<<<(weight.rows + warps - 1) / warps, warp_size * warps, 0, stream>>>(
             weight.codes, weight.scales, input, weight.output, weight.rows, weight.columns,
             weight.code_stride, weight.scale_stride / sizeof(__half));
         check(cudaGetLastError(), "launch CUDA Q8 shared projection");
     };
+    launch(g, device_input);
+    launch(u, device_input);
+    shared_swiglu<<<(g.rows + 255) / 256, 256, 0, stream>>>(g.output, u.output, g.rows);
+    check(cudaGetLastError(), "launch CUDA shared expert activation");
+    launch(d, g.output);
+    return d.output;
+}
+
+std::vector<float> Qwen4CudaShared::forward(std::span<const float> activation) const {
+    const auto& g = *weights_->gate->weights_;
+    const auto& d = *weights_->down->weights_;
+    if (activation.size() != g.columns)
+        throw std::invalid_argument("invalid Qwen4 CUDA shared expert input");
+    DeviceScope current(g.device);
+    std::vector<float> result(d.rows);
+    const auto stream = g.stream;
     try {
         check(cudaMemcpyAsync(g.input, activation.data(), activation.size_bytes(), cudaMemcpyHostToDevice, stream),
               "upload CUDA shared expert input");
-        launch(g, g.input);
-        launch(u, g.input);
-        shared_swiglu<<<(g.rows + 255) / 256, 256, 0, stream>>>(g.output, u.output, g.rows);
-        check(cudaGetLastError(), "launch CUDA shared expert activation");
-        launch(d, g.output);
+        enqueue(g.input, stream);
         check(cudaMemcpyAsync(result.data(), d.output, result.size() * sizeof(float), cudaMemcpyDeviceToHost, stream),
               "read CUDA shared expert output");
         check(cudaStreamSynchronize(stream), "complete CUDA shared expert");

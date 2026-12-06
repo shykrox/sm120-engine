@@ -67,6 +67,10 @@ public:
     virtual std::vector<float> project(const Qwen4Nvfp4Matrix& matrix,
                                        std::span<const float> input) = 0;
     virtual bool uses_resident_weights() const noexcept { return false; }
+    virtual std::vector<float> project_device_route(
+        size_t, const Qwen4CudaRouter&, const Qwen4CudaShared&, std::span<const float>, bool) {
+        throw std::runtime_error("Qwen4 backend has no device dispatch");
+    }
     virtual bool runs_routed_on_device() const noexcept { return false; }
     virtual std::vector<float> project_routed(size_t, std::span<const size_t>,
                                              std::span<const float>, std::span<const float>) {
@@ -332,6 +336,19 @@ public:
         return {experts_, hidden_, top_k_,
                 read_router(matrix("router", experts_, hidden_, Format::bf16)),
                 read_router(matrix("shared_score", 1, hidden_, Format::bf16))};
+    }
+
+    Qwen4MoeResult forward_device_route(std::span<const float> input, Qwen4Nvfp4Projection& device,
+                                         const Qwen4CudaShared& shared, const Qwen4CudaRouter& routing,
+                                         bool capture) const {
+        if (input.size() != hidden_)
+            throw std::invalid_argument("invalid Qwen4 MoE input size");
+        std::vector<float> x(hidden_);
+        std::transform(input.begin(), input.end(), x.begin(), bf16);
+        qwen4_profile::Scope phase("moe_device_route");
+        Qwen4MoeResult result;
+        result.output = device.project_device_route(layer_, routing, shared, x, capture);
+        return result;
     }
 
     Qwen4MoeResult forward(std::span<const float> input, Qwen4Nvfp4Projection* device = nullptr,

@@ -77,6 +77,19 @@ __global__ void w4a16_projection(const unsigned char* codes, const unsigned char
     }
 }
 
+__global__ void round_routed_input(const float* input, __nv_bfloat16* output, size_t width) {
+    const size_t column = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
+    if (column < width)
+        output[column] = __float2bfloat16_rn(input[column]);
+}
+
+__global__ void combine_experts(float* routed, const float* shared,
+                                const Qwen4DeviceRouteStatus* route, size_t width) {
+    const size_t row = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
+    if (row < width && !route->bad)
+        routed[row] = __bfloat162float(__float2bfloat16_rn(fmaf(route->shared_weight, shared[row], routed[row])));
+}
+
 struct RoutedMatrix {
     size_t code_offset, scale_offset, divisor_offset;
 };
@@ -149,11 +162,21 @@ struct Qwen4CudaExperts::Storage {
     float* sigmoid = nullptr;
     float* projected = nullptr;
     __nv_bfloat16* gated = nullptr;
+    float* route_input = nullptr;
+    struct CapturedRoute {
+        cudaGraphExec_t executable = nullptr;
+        const Qwen4CudaRouter* router = nullptr;
+        const Qwen4CudaShared* shared = nullptr;
+        const Qwen4DeviceRouteStatus* status = nullptr;
+    };
+    std::vector<CapturedRoute> captured_routes;
 
     explicit Storage(int gpu) : device(gpu) {}
 
     std::vector<float> project(size_t rows, size_t columns, std::span<const float> activation,
                                const Qwen4Nvfp4Matrix* staged, const Matrix* matrix);
+    void enqueue_routed(size_t layer, const uint32_t* ids, const float* probabilities,
+                        const __nv_bfloat16* activation);
     void initialize_routed(std::span<const size_t> resident_layers, size_t selection_size);
 
     ~Storage() {
@@ -163,6 +186,10 @@ struct Qwen4CudaExperts::Storage {
             return;
         if (stream)
             cudaStreamDestroy(stream);
+        for (const auto& route : captured_routes)
+            if (route.executable)
+                cudaGraphExecDestroy(route.executable);
+        cudaFree(route_input);
         cudaFree(gated);
         cudaFree(projected);
         cudaFree(sigmoid);
@@ -293,6 +320,8 @@ void Qwen4CudaExperts::Storage::initialize_routed(std::span<const size_t> reside
     const size_t matrix_bytes = matrices.size() * sizeof(RoutedMatrix);
     const size_t sigmoid_bytes = probabilities.size() * sizeof(float);
     packet_staging.resize((packet_bytes + sizeof(uint32_t) - 1) / sizeof(uint32_t));
+    captured_routes.resize(layers.size());
+    check(cudaMalloc(&route_input, hidden * sizeof(float)), "allocate Qwen4 shared route activation");
     check(cudaMalloc(&packet, packet_bytes), "allocate Qwen4 routed request");
     check(cudaMalloc(&device_matrices, matrix_bytes), "allocate Qwen4 routed matrix offsets");
     check(cudaMalloc(&sigmoid, sigmoid_bytes), "allocate Qwen4 routed sigmoid table");
@@ -325,6 +354,104 @@ bool Qwen4CudaExperts::runs_routed_on_device() const noexcept {
     return storage_->packet != nullptr;
 }
 
+void Qwen4CudaExperts::Storage::enqueue_routed(size_t layer, const uint32_t* ids,
+                                                const float* probabilities, const __nv_bfloat16* activation) {
+    const auto* matrices = device_matrices + layer_offsets[layer];
+    const auto gate_count = top_k * intermediate;
+    constexpr unsigned threads = warp_size * warps;
+    const dim3 gate_grid((intermediate + warps - 1) / warps, 2 * top_k);
+    const dim3 down_grid((hidden + warps - 1) / warps, top_k);
+    routed_projection<true><<<gate_grid, threads, 0, stream>>>(
+        resident, matrices, ids, activation, projected, intermediate, hidden);
+    check(cudaGetLastError(), "launch Qwen4 routed Gate/Up");
+    routed_swiglu<<<(gate_count + threads - 1) / threads, threads, 0, stream>>>(
+        projected, sigmoid, gated, intermediate, gate_count);
+    check(cudaGetLastError(), "launch Qwen4 routed SwiGLU");
+    routed_projection<false><<<down_grid, threads, 0, stream>>>(
+        resident, matrices, ids, gated, projected, hidden, intermediate);
+    check(cudaGetLastError(), "launch Qwen4 routed Down");
+    routed_aggregate<<<(hidden + threads - 1) / threads, threads, 0, stream>>>(
+        projected, probabilities, output, hidden, top_k);
+    check(cudaGetLastError(), "launch Qwen4 routed aggregation");
+}
+
+std::vector<float> Qwen4CudaExperts::project_device_route(
+    size_t layer, const Qwen4CudaRouter& router, const Qwen4CudaShared& shared,
+    std::span<const float> input, bool capture) {
+    auto& w = *storage_;
+    if (!runs_routed_on_device() || layer >= w.layers.size() || w.layers[layer].empty() ||
+        input.size() != w.hidden || !router.matches(w.device, w.layers[layer].size() / 3, w.hidden, w.top_k) ||
+        !shared.matches(w.device, w.hidden))
+        throw std::invalid_argument("invalid Qwen4 device routing request");
+
+    const DeviceScope current(w.device);
+    const auto enqueue = [&] {
+        constexpr unsigned threads = 128;
+        round_routed_input<<<(w.hidden + threads - 1) / threads, threads, 0, w.stream>>>(
+            w.route_input, w.input, w.hidden);
+        check(cudaGetLastError(), "round Qwen4 expert input");
+        const auto route = router.enqueue(w.route_input, w.stream);
+        w.enqueue_routed(layer, route.ids, route.weights, w.input);
+        const auto* shared_output = shared.enqueue(w.route_input, w.stream);
+        combine_experts<<<(w.hidden + threads - 1) / threads, threads, 0, w.stream>>>(
+            w.output, shared_output, route.status, w.hidden);
+        check(cudaGetLastError(), "combine Qwen4 experts");
+        return route.status;
+    };
+
+    auto& cached = w.captured_routes[layer];
+    if (capture && !cached.executable) {
+        cudaGraph_t graph = nullptr;
+        check(cudaStreamBeginCapture(w.stream, cudaStreamCaptureModeThreadLocal), "capture Qwen4 route");
+        try {
+            cached.status = enqueue();
+        } catch (...) {
+            cudaStreamEndCapture(w.stream, &graph);
+            if (graph)
+                cudaGraphDestroy(graph);
+            throw;
+        }
+        check(cudaStreamEndCapture(w.stream, &graph), "finish Qwen4 route capture");
+        const auto status = cudaGraphInstantiate(&cached.executable, graph, 0);
+        cudaGraphDestroy(graph);
+        check(status, "instantiate Qwen4 route graph");
+        cached.router = &router;
+        cached.shared = &shared;
+    }
+    if (capture && (cached.router != &router || cached.shared != &shared))
+        throw std::invalid_argument("Qwen4 route graph refers to a different router");
+
+    std::vector<float> output(w.hidden);
+    int bad = 0;
+    try {
+        check(cudaMemcpyAsync(w.route_input, input.data(), input.size_bytes(), cudaMemcpyHostToDevice, w.stream),
+              "upload Qwen4 shared route activation");
+        const Qwen4DeviceRouteStatus* device_status;
+        if (capture) {
+            check(cudaGraphLaunch(cached.executable, w.stream), "replay Qwen4 route graph");
+            device_status = cached.status;
+        } else {
+            device_status = enqueue();
+        }
+        check(cudaMemcpyAsync(output.data(), w.output, output.size() * sizeof(float), cudaMemcpyDeviceToHost, w.stream),
+              "read Qwen4 routed output");
+        check(cudaMemcpyAsync(&bad, &device_status->bad, sizeof(bad), cudaMemcpyDeviceToHost, w.stream),
+              "read Qwen4 route status");
+        check(cudaStreamSynchronize(w.stream), "finish Qwen4 device routing");
+    } catch (...) {
+        cudaStreamSynchronize(w.stream);
+        throw;
+    }
+    if (bad ||
+        std::ranges::any_of(output, [](float value) { return !std::isfinite(value); }))
+        throw std::runtime_error("non-finite Qwen4 device routing result");
+    w.traffic.activation_h2d_bytes += input.size_bytes();
+    w.traffic.output_d2h_bytes += output.size() * sizeof(float) + sizeof(bad);
+    w.traffic.projections += 3 * w.top_k;
+    w.traffic.routed_layers++;
+    return output;
+}
+
 std::vector<float> Qwen4CudaExperts::project_routed(size_t layer, std::span<const size_t> experts,
                                                    std::span<const float> weights,
                                                    std::span<const float> input) {
@@ -346,27 +473,11 @@ std::vector<float> Qwen4CudaExperts::project_routed(size_t layer, std::span<cons
     const auto* ids = reinterpret_cast<const uint32_t*>(w.packet);
     const auto* probabilities = reinterpret_cast<const float*>(w.packet + weights_offset);
     const auto* activation = reinterpret_cast<const __nv_bfloat16*>(w.packet + input_offset);
-    const auto* matrices = w.device_matrices + w.layer_offsets[layer];
-    const auto gate_count = w.top_k * w.intermediate;
-    constexpr unsigned threads = warp_size * warps;
-    const dim3 gate_grid((w.intermediate + warps - 1) / warps, 2 * w.top_k);
-    const dim3 down_grid((w.hidden + warps - 1) / warps, w.top_k);
     std::vector<float> output(w.hidden);
     try {
         check(cudaMemcpyAsync(w.packet, staging, input_offset + input_bytes, cudaMemcpyHostToDevice, w.stream),
               "upload Qwen4 routed request");
-        routed_projection<true><<<gate_grid, threads, 0, w.stream>>>(
-            w.resident, matrices, ids, activation, w.projected, w.intermediate, w.hidden);
-        check(cudaGetLastError(), "launch Qwen4 routed Gate/Up");
-        routed_swiglu<<<(gate_count + threads - 1) / threads, threads, 0, w.stream>>>(
-            w.projected, w.sigmoid, w.gated, w.intermediate, gate_count);
-        check(cudaGetLastError(), "launch Qwen4 routed SwiGLU");
-        routed_projection<false><<<down_grid, threads, 0, w.stream>>>(
-            w.resident, matrices, ids, w.gated, w.projected, w.hidden, w.intermediate);
-        check(cudaGetLastError(), "launch Qwen4 routed Down");
-        routed_aggregate<<<(w.hidden + threads - 1) / threads, threads, 0, w.stream>>>(
-            w.projected, probabilities, w.output, w.hidden, w.top_k);
-        check(cudaGetLastError(), "launch Qwen4 routed aggregation");
+        w.enqueue_routed(layer, ids, probabilities, activation);
         check(cudaMemcpyAsync(output.data(), w.output, output.size() * sizeof(float), cudaMemcpyDeviceToHost, w.stream),
               "read Qwen4 routed output");
         check(cudaStreamSynchronize(w.stream), "finish Qwen4 routed FFN");

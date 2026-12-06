@@ -28,6 +28,7 @@ class Qwen4Qsa {
     size_t block_size_, block_budget_;
     float epsilon_;
     std::vector<float> inverse_frequency_;
+    bool grouped_q8_ = false;
     Qwen4DenseMatrix query_, key_, gate_, value_, output_, index_query_, index_key_;
     std::vector<float> query_norm_, key_norm_, index_query_norm_, index_key_norm_;
     std::vector<KvEntry> cache_;
@@ -248,19 +249,36 @@ class Qwen4Qsa {
             throw std::runtime_error("invalid Qwen4 QSA input width or context length");
         if (!std::all_of(mixed_input.begin(), mixed_input.end(), [](float v) { return std::isfinite(v); }))
             throw std::runtime_error("non-finite Qwen4 QSA input");
-        auto query = query_.forward(mixed_input);
-        KvEntry current{key_.forward(mixed_input), value_.forward(mixed_input)};
-        const auto gate = gate_.forward(mixed_input);
+        const size_t visible = position + 1;
+        const bool need_index_query = trace || visible / block_size_ > block_budget_;
+        std::vector<float> query, gate, index_key, index_query;
+        KvEntry current;
+        if (grouped_q8_) {
+            const std::array weights{&query_, &key_, &value_, &gate_, &index_key_, &index_query_};
+            auto projections = Qwen4DenseMatrix::forward_group(
+                std::span(weights).first(need_index_query ? weights.size() : weights.size() - 1), mixed_input);
+            query = std::move(projections[0]);
+            current = {std::move(projections[1]), std::move(projections[2])};
+            gate = std::move(projections[3]);
+            index_key = std::move(projections[4]);
+            if (need_index_query)
+                index_query = std::move(projections.back());
+        } else {
+            query = query_.forward(mixed_input);
+            current = {key_.forward(mixed_input), value_.forward(mixed_input)};
+            gate = gate_.forward(mixed_input);
+            index_key = index_key_.forward(mixed_input);
+            if (need_index_query)
+                index_query = index_query_.forward(mixed_input);
+        }
         prepare_attention(query, query_norm_, position);
         prepare_attention(current.key, key_norm_, position);
         for (float& v : current.value) v = fp16(v);
 
-        const auto index_key = index_key_.forward(mixed_input);
         auto index_sum = pending_index_sum_;
         for (size_t i = 0; i < index_dim_; ++i)
             index_sum[i] += index_key[i];
         std::vector<float> pooled;
-        const size_t visible = position + 1;
         if (visible % block_size_ == 0) {
             pooled = index_sum;
             for (float& v : pooled) v = bf16(v / block_size_);
@@ -270,9 +288,7 @@ class Qwen4Qsa {
             std::fill(index_sum.begin(), index_sum.end(), 0);
         }
 
-        std::vector<float> index_query;
-        if (trace || visible / block_size_ > block_budget_) {
-            index_query = index_query_.forward(mixed_input);
+        if (need_index_query) {
             for (size_t head = 0; head < index_heads_; ++head) {
                 auto row = std::span(index_query).subspan(head * index_dim_, index_dim_);
                 normalize(row, index_query_norm_);
@@ -402,6 +418,8 @@ public:
     std::span<std::byte> transaction_state() {
         return std::as_writable_bytes(std::span(pending_index_sum_));
     }
+
+    void use_grouped_q8() noexcept { grouped_q8_ = true; }
 
     std::vector<float> forward(std::span<const float> mixed_input) {
         return advance(mixed_input, nullptr);

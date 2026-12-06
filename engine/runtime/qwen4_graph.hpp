@@ -45,6 +45,7 @@ class Qwen4Graph {
     bool failed_ = false;
 #ifdef SM120_QWEN4_CUDA
     size_t transaction_revision_ = 0;
+    bool device_route_ = false, route_graph_ = false;
 #endif
     size_t max_positions_ = 0;
     size_t total_layers_ = 0;
@@ -151,6 +152,24 @@ public:
         truncate(saved.position_);
     }
 
+    void use_cuda_device_route(bool capture, bool grouped_q8 = false) {
+        if (position_ || failed_)
+            throw std::logic_error("CUDA routing placement must precede inference");
+        for (size_t i = 0; i < layers_.size(); ++i) {
+            const auto* device = expert_projection_[i % expert_projection_.size()];
+            if (!device || !device->runs_routed_on_device() || !layers_[i]->shared || !layers_[i]->router)
+                throw std::invalid_argument("CUDA device routing requires resident experts, a CUDA router and a shared expert");
+        }
+        if (grouped_q8)
+            for (auto& layer : layers_) {
+                layer->block.use_grouped_q8();
+                if (layer->qsa)
+                    layer->qsa->use_grouped_q8();
+            }
+        device_route_ = true;
+        route_graph_ = capture;
+    }
+
     void use_cuda_hc_tp2(bool fast = false) {
         if (position_ || failed_)
             throw std::logic_error("CUDA HC placement must precede inference");
@@ -250,6 +269,13 @@ public:
             });
             auto moe = [&] {
                 qwen4_profile::Scope phase("moe");
+#ifdef SM120_QWEN4_CUDA
+                if (device_route_)
+                    return layer.experts.forward_device_route(trace.ffn_input,
+                        *expert_projection_[index % expert_projection_.size()],
+                        static_cast<const Qwen4CudaShared&>(*layer.shared),
+                        static_cast<const Qwen4CudaRouter&>(*layer.router), route_graph_);
+#endif
                 return layer.experts.forward(trace.ffn_input, expert_projection_[index % expert_projection_.size()],
                                              layer.shared.get(), layer.router.get());
             }();
