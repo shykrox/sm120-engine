@@ -1,6 +1,8 @@
 #include "qwen4_experts_cuda.hpp"
 #include "nvfp4_pack.cuh"
 
+#include <cstring>
+
 namespace sm120 {
 namespace {
 
@@ -33,14 +35,9 @@ using nvfp4_cuda::group_width;
 using nvfp4_cuda::row_tile;
 using nvfp4_cuda::scale_tile_bytes;
 
-__global__ void w4a16_projection(const unsigned char* codes, const unsigned char* scales,
-                                 const __nv_bfloat16* input, float* output,
-                                 size_t rows, size_t columns, float divisor,
-                                 const float* resident_divisor) {
-    const unsigned lane = threadIdx.x % warp_size;
-    const size_t row = size_t(blockIdx.x) * warps + threadIdx.x / warp_size;
-    if (row >= rows)
-        return;
+__device__ __forceinline__ float w4a16_dot(const unsigned char* codes, const unsigned char* scales,
+                                           const __nv_bfloat16* input, size_t row, size_t columns,
+                                           unsigned lane) {
     const size_t groups = columns / group_width;
     const size_t scale_row = (row / row_tile) * (columns / column_tile) * scale_tile_bytes +
                              (row % 32) * 16 + (row % row_tile / 32) * 4;
@@ -62,10 +59,68 @@ __global__ void w4a16_projection(const unsigned char* codes, const unsigned char
     }
     for (int offset = warp_size / 2; offset; offset /= 2)
         sum += __shfl_down_sync(0xffffffffu, sum, offset);
+    return sum;
+}
+
+__global__ void w4a16_projection(const unsigned char* codes, const unsigned char* scales,
+                                 const __nv_bfloat16* input, float* output,
+                                 size_t rows, size_t columns, float divisor,
+                                 const float* resident_divisor) {
+    const unsigned lane = threadIdx.x % warp_size;
+    const size_t row = size_t(blockIdx.x) * warps + threadIdx.x / warp_size;
+    if (row >= rows)
+        return;
+    const float sum = w4a16_dot(codes, scales, input, row, columns, lane);
     if (lane == 0) {
         const float matrix_divisor = resident_divisor ? *resident_divisor : divisor;
         output[row] = __bfloat162float(__float2bfloat16_rn(sum / matrix_divisor));
     }
+}
+
+struct RoutedMatrix {
+    size_t code_offset, scale_offset, divisor_offset;
+};
+
+template<bool GateUp>
+__global__ void routed_projection(const unsigned char* banks, const RoutedMatrix* matrices,
+                                  const uint32_t* experts, const __nv_bfloat16* input,
+                                  float* output, size_t rows, size_t columns) {
+    const unsigned lane = threadIdx.x % warp_size;
+    const size_t row = size_t(blockIdx.x) * warps + threadIdx.x / warp_size;
+    if (row >= rows)
+        return;
+    const size_t selection = GateUp ? blockIdx.y / 2 : blockIdx.y;
+    const size_t term = GateUp ? blockIdx.y % 2 : 2;
+    const auto& matrix = matrices[experts[selection] * 3 + term];
+    const auto* activation = GateUp ? input : input + selection * columns;
+    const float sum = w4a16_dot(banks + matrix.code_offset, banks + matrix.scale_offset,
+                                activation, row, columns, lane);
+    if (lane == 0) {
+        const auto divisor = *reinterpret_cast<const float*>(banks + matrix.divisor_offset);
+        output[blockIdx.y * rows + row] = __bfloat162float(__float2bfloat16_rn(sum / divisor));
+    }
+}
+
+__global__ void routed_swiglu(const float* gate_up, const float* sigmoid, __nv_bfloat16* output,
+                               size_t intermediate, size_t elements) {
+    const size_t index = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
+    if (index >= elements)
+        return;
+    const size_t gate_offset = index + index / intermediate * intermediate;
+    const float gate = gate_up[gate_offset];
+    const float up = gate_up[gate_offset + intermediate];
+    output[index] = __float2bfloat16_rn(gate * sigmoid[__float_as_uint(gate) >> 16] * up);
+}
+
+__global__ void routed_aggregate(const float* projected, const float* weights, float* output,
+                                  size_t rows, size_t top_k) {
+    const size_t row = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
+    if (row >= rows)
+        return;
+    float sum = 0;
+    for (size_t expert = 0; expert < top_k; ++expert)
+        sum = fmaf(weights[expert], projected[expert * rows + row], sum);
+    output[row] = sum;
 }
 
 } // namespace
@@ -86,11 +141,20 @@ struct Qwen4CudaExperts::Storage {
     std::vector<__nv_bfloat16> input_staging;
     std::vector<std::vector<Matrix>> layers;
     Qwen4CudaExpertTraffic traffic;
+    size_t hidden = 0, intermediate = 0, top_k = 0;
+    std::vector<size_t> layer_offsets;
+    std::vector<uint32_t> packet_staging;
+    unsigned char* packet = nullptr;
+    RoutedMatrix* device_matrices = nullptr;
+    float* sigmoid = nullptr;
+    float* projected = nullptr;
+    __nv_bfloat16* gated = nullptr;
 
     explicit Storage(int gpu) : device(gpu) {}
 
     std::vector<float> project(size_t rows, size_t columns, std::span<const float> activation,
                                const Qwen4Nvfp4Matrix* staged, const Matrix* matrix);
+    void initialize_routed(std::span<const size_t> resident_layers, size_t selection_size);
 
     ~Storage() {
         int previous = 0;
@@ -99,6 +163,11 @@ struct Qwen4CudaExperts::Storage {
             return;
         if (stream)
             cudaStreamDestroy(stream);
+        cudaFree(gated);
+        cudaFree(projected);
+        cudaFree(sigmoid);
+        cudaFree(device_matrices);
+        cudaFree(packet);
         cudaFree(output);
         cudaFree(input);
         cudaFree(resident);
@@ -122,6 +191,8 @@ Qwen4CudaExperts::Qwen4CudaExperts(const Qwen4Weights& pack, int device, bool st
     auto& w = *storage_;
     w.width = std::max(hidden, intermediate);
     w.elements = hidden * intermediate;
+    w.hidden = hidden;
+    w.intermediate = intermediate;
     w.input_staging.resize(w.width);
     if (staging) {
         check(cudaMalloc(&w.codes, w.elements / 2), "allocate Qwen4 CUDA expert codes");
@@ -133,7 +204,7 @@ Qwen4CudaExperts::Qwen4CudaExperts(const Qwen4Weights& pack, int device, bool st
 }
 
 Qwen4CudaExperts::Qwen4CudaExperts(Qwen4Weights& pack, int device,
-                                   std::span<const size_t> resident_layers)
+                                   std::span<const size_t> resident_layers, bool device_routed)
     : Qwen4CudaExperts(pack, device, false) {
     if (resident_layers.empty())
         throw std::invalid_argument("Qwen4 expert residency requires at least one layer");
@@ -197,6 +268,47 @@ Qwen4CudaExperts::Qwen4CudaExperts(Qwen4Weights& pack, int device,
         }
     }
     w.traffic.resident_bytes = resident_bytes;
+    if (device_routed)
+        w.initialize_routed(resident_layers, config.at("num_experts_per_tok").integer());
+}
+
+void Qwen4CudaExperts::Storage::initialize_routed(std::span<const size_t> resident_layers,
+                                                  size_t selection_size) {
+    top_k = selection_size;
+    layer_offsets.resize(layers.size());
+    std::vector<RoutedMatrix> matrices;
+    for (const auto layer : resident_layers) {
+        layer_offsets[layer] = matrices.size();
+        for (const auto& matrix : layers[layer])
+            matrices.push_back({matrix.code_offset, matrix.scale_offset, matrix.divisor_offset});
+    }
+    // Every Gate value is BF16. Evaluate the CPU sigmoid once for its entire finite domain.
+    std::vector<float> probabilities(65536);
+    for (uint32_t index = 0; index < probabilities.size(); ++index) {
+        const float input = std::bit_cast<float>(index << 16);
+        probabilities[index] = std::isfinite(input) ? qwen4_moe_sigmoid(input)
+                                                     : std::numeric_limits<float>::quiet_NaN();
+    }
+    const size_t packet_bytes = top_k * (sizeof(uint32_t) + sizeof(float)) + hidden * sizeof(__nv_bfloat16);
+    const size_t matrix_bytes = matrices.size() * sizeof(RoutedMatrix);
+    const size_t sigmoid_bytes = probabilities.size() * sizeof(float);
+    packet_staging.resize((packet_bytes + sizeof(uint32_t) - 1) / sizeof(uint32_t));
+    check(cudaMalloc(&packet, packet_bytes), "allocate Qwen4 routed request");
+    check(cudaMalloc(&device_matrices, matrix_bytes), "allocate Qwen4 routed matrix offsets");
+    check(cudaMalloc(&sigmoid, sigmoid_bytes), "allocate Qwen4 routed sigmoid table");
+    check(cudaMalloc(&projected, top_k * std::max(2 * intermediate, hidden) * sizeof(float)),
+          "allocate Qwen4 routed projection scratch");
+    check(cudaMalloc(&gated, top_k * intermediate * sizeof(__nv_bfloat16)), "allocate Qwen4 routed SwiGLU");
+    try {
+        check(cudaMemcpyAsync(device_matrices, matrices.data(), matrix_bytes, cudaMemcpyHostToDevice, stream),
+              "upload Qwen4 routed matrix offsets");
+        check(cudaMemcpyAsync(sigmoid, probabilities.data(), sigmoid_bytes, cudaMemcpyHostToDevice, stream),
+              "upload Qwen4 routed sigmoid table");
+        check(cudaStreamSynchronize(stream), "finish Qwen4 routed initialization");
+    } catch (...) {
+        cudaStreamSynchronize(stream);
+        throw;
+    }
 }
 
 Qwen4CudaExperts::~Qwen4CudaExperts() = default;
@@ -207,6 +319,69 @@ const Qwen4CudaExpertTraffic& Qwen4CudaExperts::traffic() const noexcept {
 
 bool Qwen4CudaExperts::uses_resident_weights() const noexcept {
     return storage_->resident != nullptr;
+}
+
+bool Qwen4CudaExperts::runs_routed_on_device() const noexcept {
+    return storage_->packet != nullptr;
+}
+
+std::vector<float> Qwen4CudaExperts::project_routed(size_t layer, std::span<const size_t> experts,
+                                                   std::span<const float> weights,
+                                                   std::span<const float> input) {
+    auto& w = *storage_;
+    if (!runs_routed_on_device() || layer >= w.layers.size() || w.layers[layer].empty() ||
+        experts.size() != w.top_k || weights.size() != w.top_k || input.size() != w.hidden ||
+        std::ranges::any_of(experts, [&](size_t id) { return id >= w.layers[layer].size() / 3; }))
+        throw std::runtime_error("invalid Qwen4 resident routed request");
+    const DeviceScope current(w.device);
+    std::copy(experts.begin(), experts.end(), w.packet_staging.begin());
+    std::transform(input.begin(), input.end(), w.input_staging.begin(),
+                   [](float value) { return __float2bfloat16_rn(value); });
+    const size_t weights_offset = w.top_k * sizeof(uint32_t);
+    const size_t input_offset = weights_offset + weights.size_bytes();
+    const size_t input_bytes = w.hidden * sizeof(__nv_bfloat16);
+    auto* staging = reinterpret_cast<unsigned char*>(w.packet_staging.data());
+    std::memcpy(staging + weights_offset, weights.data(), weights.size_bytes());
+    std::memcpy(staging + input_offset, w.input_staging.data(), input_bytes);
+    const auto* ids = reinterpret_cast<const uint32_t*>(w.packet);
+    const auto* probabilities = reinterpret_cast<const float*>(w.packet + weights_offset);
+    const auto* activation = reinterpret_cast<const __nv_bfloat16*>(w.packet + input_offset);
+    const auto* matrices = w.device_matrices + w.layer_offsets[layer];
+    const auto gate_count = w.top_k * w.intermediate;
+    constexpr unsigned threads = warp_size * warps;
+    const dim3 gate_grid((w.intermediate + warps - 1) / warps, 2 * w.top_k);
+    const dim3 down_grid((w.hidden + warps - 1) / warps, w.top_k);
+    std::vector<float> output(w.hidden);
+    try {
+        check(cudaMemcpyAsync(w.packet, staging, input_offset + input_bytes, cudaMemcpyHostToDevice, w.stream),
+              "upload Qwen4 routed request");
+        routed_projection<true><<<gate_grid, threads, 0, w.stream>>>(
+            w.resident, matrices, ids, activation, w.projected, w.intermediate, w.hidden);
+        check(cudaGetLastError(), "launch Qwen4 routed Gate/Up");
+        routed_swiglu<<<(gate_count + threads - 1) / threads, threads, 0, w.stream>>>(
+            w.projected, w.sigmoid, w.gated, w.intermediate, gate_count);
+        check(cudaGetLastError(), "launch Qwen4 routed SwiGLU");
+        routed_projection<false><<<down_grid, threads, 0, w.stream>>>(
+            w.resident, matrices, ids, w.gated, w.projected, w.hidden, w.intermediate);
+        check(cudaGetLastError(), "launch Qwen4 routed Down");
+        routed_aggregate<<<(w.hidden + threads - 1) / threads, threads, 0, w.stream>>>(
+            w.projected, probabilities, w.output, w.hidden, w.top_k);
+        check(cudaGetLastError(), "launch Qwen4 routed aggregation");
+        check(cudaMemcpyAsync(output.data(), w.output, output.size() * sizeof(float), cudaMemcpyDeviceToHost, w.stream),
+              "read Qwen4 routed output");
+        check(cudaStreamSynchronize(w.stream), "finish Qwen4 routed FFN");
+    } catch (...) {
+        cudaStreamSynchronize(w.stream);
+        throw;
+    }
+    if (std::ranges::any_of(output, [](float value) { return !std::isfinite(value); }))
+        throw std::runtime_error("non-finite Qwen4 CUDA routed output");
+    w.traffic.activation_h2d_bytes += input_bytes;
+    w.traffic.routing_h2d_bytes += input_offset;
+    w.traffic.output_d2h_bytes += output.size() * sizeof(float);
+    w.traffic.projections += 3 * w.top_k;
+    w.traffic.routed_layers++;
+    return output;
 }
 
 std::vector<float> Qwen4CudaExperts::project(const Qwen4Nvfp4Matrix& matrix,

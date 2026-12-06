@@ -32,13 +32,100 @@ float max_error(std::span<const float> expected, std::span<const float> actual) 
     return error;
 }
 
+bool same_bits(std::span<const float> expected, std::span<const float> actual) {
+    return std::ranges::equal(expected, actual, [](float left, float right) {
+        return std::bit_cast<uint32_t>(left) == std::bit_cast<uint32_t>(right);
+    });
+}
+
+int resident_ranks(sm120::Qwen4Weights& pack, size_t depth, bool aggregate, bool load_only) {
+    std::array<std::vector<size_t>, 2> layers;
+    for (size_t layer = 0; layer < depth; ++layer)
+        layers[layer % 2].push_back(layer);
+    sm120::Qwen4CudaExperts resident0(pack, 0, layers[0], aggregate);
+    sm120::Qwen4CudaExperts resident1(pack, 1, layers[1], aggregate);
+    const std::array residents{&resident0, &resident1};
+    constexpr size_t feyd89_bank_bytes_per_layer = 452987904;
+    for (size_t rank = 0; rank < residents.size(); ++rank) {
+        const auto& traffic = residents[rank]->traffic();
+        const auto expected = layers[rank].size() * feyd89_bank_bytes_per_layer;
+        if (traffic.resident_bytes != expected || traffic.load_packed_bytes_read != expected ||
+            traffic.load_weight_h2d_bytes != expected)
+            throw std::runtime_error("Qwen4 resident bank load disagrees with the Feyd89 inventory");
+    }
+
+    size_t positions = 0;
+    if (!load_only) {
+        sm120::Qwen4CudaExperts stage0(pack, 0), stage1(pack, 1);
+        sm120::Qwen4CpuGraph staged(pack, depth, &stage0, &stage1);
+        sm120::Qwen4CpuGraph resident(pack, depth, &resident0, &resident1);
+        struct Layer {
+            std::vector<float> ffn_input;
+            sm120::Qwen4MoeResult moe;
+            std::vector<float> residual;
+        };
+        std::vector<Layer> expected(depth);
+        for (const auto token : {2229, 5631, 1725, 56485, 13}) {
+            staged.step(token, [&](size_t layer, const auto& trace, const auto& moe, const auto& residual) {
+                expected[layer] = {trace.ffn_input, moe, residual};
+            });
+            resident.step(token, [&](size_t layer, const auto& trace, const auto& moe, const auto& residual) {
+                const auto& reference = expected[layer];
+                if (!same_bits(trace.ffn_input, reference.ffn_input) || moe.expert_ids != reference.moe.expert_ids ||
+                    !same_bits(moe.logits, reference.moe.logits) ||
+                    !same_bits(moe.expert_weights, reference.moe.expert_weights) ||
+                    !same_bits(moe.routed, reference.moe.routed) || !same_bits(moe.shared, reference.moe.shared) ||
+                    !same_bits(moe.output, reference.moe.output) || !same_bits(residual, reference.residual) ||
+                    moe.routed_nvfp4_bytes_read != 0 ||
+                    moe.packed_bytes_read != reference.moe.packed_bytes_read - reference.moe.routed_nvfp4_bytes_read)
+                    throw std::runtime_error("Qwen4 resident parity failed at position " +
+                                             std::to_string(positions) + " layer " + std::to_string(layer));
+            });
+            ++positions;
+        }
+    }
+    const auto& config = pack.configuration();
+    const auto top_k = config.at("num_experts_per_tok").integer();
+    const auto hidden = config.at("hidden_size").integer();
+    const auto intermediate = config.at("moe_intermediate_size").integer();
+    std::cout << "{\"layers\":" << depth << ",\"positions\":" << positions << ",\"ranks\":[";
+    for (size_t rank = 0; rank < residents.size(); ++rank) {
+        const auto& traffic = residents[rank]->traffic();
+        const auto layer_calls = layers[rank].size() * positions;
+        const auto activation = aggregate ? layer_calls * hidden * 2
+                                          : layer_calls * top_k * (2 * hidden + intermediate) * 2;
+        const auto output = aggregate ? layer_calls * hidden * 4
+                                      : layer_calls * top_k * (2 * intermediate + hidden) * 4;
+        if (traffic.weight_h2d_bytes != 0 || traffic.projections != layer_calls * top_k * 3 ||
+            traffic.activation_h2d_bytes != activation || traffic.output_d2h_bytes != output ||
+            traffic.routed_layers != (aggregate ? layer_calls : 0) ||
+            traffic.routing_h2d_bytes != (aggregate ? layer_calls * top_k * 8 : 0))
+            throw std::runtime_error("Qwen4 resident transfer count disagrees with the selected path");
+        std::cout << (rank ? "," : "") << "{\"rank\":" << rank
+                  << ",\"resident_bytes\":" << traffic.resident_bytes
+                  << ",\"weight_h2d_bytes\":" << traffic.weight_h2d_bytes
+                  << ",\"activation_h2d_bytes\":" << traffic.activation_h2d_bytes
+                  << ",\"routing_h2d_bytes\":" << traffic.routing_h2d_bytes
+                  << ",\"output_d2h_bytes\":" << traffic.output_d2h_bytes
+                  << ",\"projections\":" << traffic.projections << '}';
+    }
+    std::cout << "]}\n";
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char** argv) try {
-    const bool check_resident = argc == 3 && std::string_view(argv[2]) == "--resident";
-    if (argc != 2 && !check_resident)
-        throw std::runtime_error("usage: test-qwen4-experts-cuda FEYD89_PACK [--resident]");
+    const std::string_view mode = argc == 3 ? argv[2] : "";
+    const bool check_resident = mode == "--resident";
+    const bool check_ranks = mode == "--resident-4" || mode == "--resident-routed" || mode == "--resident-load";
+    if (argc != 2 && !check_resident && !check_ranks)
+        throw std::runtime_error(
+            "usage: test-qwen4-experts-cuda FEYD89_PACK [--resident|--resident-4|--resident-routed|--resident-load]");
     sm120::Qwen4Weights pack(argv[1], sm120::Qwen4Weights::Tensor::embedding);
+    if (check_ranks)
+        return resident_ranks(pack, mode == "--resident-load" ? 40 : 4,
+                              mode == "--resident-routed", mode == "--resident-load");
     CountedProjection projection(pack);
     sm120::Qwen4CpuGraph cpu(pack, 1), cuda(pack, 1, &projection);
     std::unique_ptr<sm120::Qwen4CudaExperts> resident;
@@ -83,11 +170,6 @@ int main(int argc, char** argv) try {
             const auto prior_projections = resident->traffic().projections;
             const auto resident_residual = resident_graph->step(tokens[i],
                 [&](size_t, const auto&, const auto& moe, const auto&) { resident_moe = moe; });
-            const auto same_bits = [](const auto& a, const auto& b) {
-                return std::ranges::equal(a, b, [](float left, float right) {
-                    return std::bit_cast<uint32_t>(left) == std::bit_cast<uint32_t>(right);
-                });
-            };
             const auto& traffic = resident->traffic();
             if (resident_moe.expert_ids != actual.expert_ids ||
                 !same_bits(resident_moe.expert_weights, actual.expert_weights) ||
