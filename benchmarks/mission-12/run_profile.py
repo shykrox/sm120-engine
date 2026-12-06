@@ -21,6 +21,7 @@ if __name__ == "__main__":
     parser.add_argument("--tokens", type=int, default=8)
     parser.add_argument("--mode", default="generate-dual-ops")
     parser.add_argument("--prefill-chunk", type=int, default=1, metavar="N")
+    parser.add_argument("--placement-index", type=Path, help="verified F011 JSONL placement index")
     parser.add_argument("--events", action="store_true")
     parser.add_argument("--nsys", action="store_true")
     parser.add_argument("--graph-nodes", action="store_true", help="trace each CUDA Graph node with Nsight")
@@ -47,6 +48,7 @@ if __name__ == "__main__":
         "--export=sqlite", "--stats=false", "--output=/results/critical",
         "/binary/" + binary.name,
     ] if args.nsys else []
+    index = args.placement_index.resolve(strict=True) if args.placement_index else None
     manifest = output / "manifest.json"
     binary_sha256 = hashlib.sha256(binary.read_bytes()).hexdigest()
     status = run_guarded([
@@ -54,6 +56,7 @@ if __name__ == "__main__":
         "--read-only", "--cap-drop=ALL", "--device", "nvidia.com/gpu=all",
         "-v", f"{binary.parent}:/binary:ro,z", "-v", f"{pack.parent}:/models:ro,z",
         "-v", f"{output}:/results:rw,z",
+        *(["-v", f"{index}:/placement-index:ro,z", "-e", "SM120_F012_INDEX=/placement-index"] if index else []),
         *(["-e", "SM120_QWEN4_EVENTS=1"] if args.events else []),
         "--entrypoint", entrypoint, guard.IMAGE, *options,
         args.mode, f"/models/{pack.name}", str(args.tokens),
