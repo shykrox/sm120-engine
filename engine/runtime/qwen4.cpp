@@ -62,12 +62,23 @@ static void block_trace(const sm120::Qwen4BlockTrace& trace,
 }
 
 static int run_graph(std::string_view operation, int argc, char** argv) {
-    const bool probe = operation == "graph-probe";
-    const bool generate = operation == "generate";
-    const int first = probe || generate ? 4 : 3;
+    const bool detailed = operation == "graph-trace";
+    const bool probe = operation == "graph-probe" || detailed;
+    const bool recurrence = operation == "generate-dual-gdn";
+    const bool dual_head = operation == "generate-dual-head" || recurrence;
+    const bool hybrid = operation == "generate-gpu-head" || dual_head;
+    const bool generate = operation == "generate" || hybrid;
+#ifndef SM120_QWEN4_CUDA_HEAD
+    if (hybrid)
+        throw std::invalid_argument("use sm120-qwen4-cuda for generate-gpu-head");
+#endif
+    const int first = hybrid && !dual_head ? 5 : probe || generate ? 4 : 3;
     if (argc <= first)
         throw std::invalid_argument("provide at least one Qwen4 input token ID");
-    const auto parameter = first == 4 ? natural(argv[3]) : 0;
+    const auto parameter = probe || generate ? natural(argv[first - 1]) : 0;
+    const auto gpu = hybrid && !dual_head ? natural(argv[3]) : 0;
+    if (gpu > static_cast<uint64_t>(std::numeric_limits<int>::max()))
+        throw std::invalid_argument("invalid Qwen4 GPU ordinal");
     std::vector<uint64_t> ids;
     for (int i = first; i < argc; ++i)
         ids.push_back(natural(argv[i]));
@@ -84,6 +95,7 @@ static int run_graph(std::string_view operation, int argc, char** argv) {
             float router_margin;
         };
         std::vector<LayerEvidence> evidence;
+        std::vector<std::vector<float>> outputs;
         std::vector<float> final;
         for (auto id : ids) {
             final = graph.step(id, [&](size_t layer, const auto& trace, const auto& moe, const auto& residual) {
@@ -97,6 +109,8 @@ static int run_graph(std::string_view operation, int argc, char** argv) {
                 for (size_t expert = 0; expert < moe.logits.size(); ++expert)
                     if (std::ranges::find(moe.expert_ids, expert) == moe.expert_ids.end())
                         rejected = std::max(rejected, moe.logits[expert]);
+                if (detailed && graph.position() + 1 == ids.size())
+                    outputs.push_back(residual);
                 evidence.push_back({graph.position(), layer, moe.expert_ids, std::sqrt(square_sum),
                                     trace.gdn_state_l2,
                                     std::isfinite(rejected) ? moe.logits[moe.expert_ids.back()] - rejected : 0});
@@ -117,9 +131,20 @@ static int run_graph(std::string_view operation, int argc, char** argv) {
         }
         std::cout << "],\"final_residual\":";
         array(final);
+        if (detailed) {
+            std::cout << ",\"last_position_layers\":[";
+            for (size_t i = 0; i < outputs.size(); ++i) {
+                if (i)
+                    std::cout << ',';
+                array(outputs[i]);
+            }
+            std::cout << ']';
+        }
     } else {
-        const auto result = sm120::qwen4_generate(pack, ids, parameter);
-        std::cout << "{\"backend\":\"cpu\",\"layers_executed\":"
+        const int device = dual_head ? -2 : hybrid ? static_cast<int>(gpu) : -1;
+        const auto result = sm120::qwen4_generate(pack, ids, parameter, device, recurrence);
+        std::cout << "{\"backend\":\"" << (recurrence ? "cpu+cuda-gdn+cuda-q6-head-tp2" :
+                      dual_head ? "cpu+cuda-q6-head-tp2" : hybrid ? "cpu+cuda-q6-head" : "cpu") << "\",\"layers_executed\":"
                   << pack.configuration().at("num_hidden_layers").integer() << ",\"token_ids\":";
         array(ids);
         std::cout << ",\"generated_ids\":";
@@ -137,7 +162,9 @@ static int run_graph(std::string_view operation, int argc, char** argv) {
 int main(int argc, char** argv) try {
     using Weights = sm120::Qwen4Weights;
     const std::string_view operation = argc > 1 ? argv[1] : "";
-    if (operation == "generate" || operation == "forward" || operation == "graph-probe")
+    if (operation == "generate" || operation == "generate-gpu-head" || operation == "generate-dual-head" ||
+        operation == "generate-dual-gdn" ||
+        operation == "forward" || operation == "graph-probe" || operation == "graph-trace")
         return run_graph(operation, argc, argv);
     if (operation == "tokenizer-json" && argc == 3) {
         Weights pack(argv[2], Weights::Tensor::embedding);

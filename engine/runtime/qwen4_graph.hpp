@@ -53,6 +53,20 @@ public:
             layers_.push_back(std::make_unique<Layer>(pack, layer));
     }
 
+#ifdef SM120_QWEN4_CUDA_HEAD
+    void use_cuda_recurrence_tp2() {
+        if (position_ || failed_)
+            throw std::logic_error("CUDA GDN placement must precede inference");
+        int device = 0;
+        for (auto& layer : layers_) {
+            if (layer->block.is_gdn()) {
+                layer->block.use_cuda_recurrence(device);
+                device ^= 1;
+            }
+        }
+    }
+#endif
+
     bool complete() const noexcept { return layers_.size() == total_layers_; }
     size_t position() const noexcept { return position_; }
     size_t max_positions() const noexcept { return max_positions_; }

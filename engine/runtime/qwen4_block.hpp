@@ -5,6 +5,10 @@
 #include <charconv>
 #include <numeric>
 
+#ifdef SM120_QWEN4_CUDA_HEAD
+#include "../backends/qwen4_gdn_cuda.hpp"
+#endif
+
 namespace sm120 {
 
 struct Qwen4BlockTrace {
@@ -40,6 +44,9 @@ class Qwen4Block {
     HcWeights attention_, ffn_;
     std::vector<float> query_, key_, value_, z_, a_, b_, a_log_, dt_bias_, convolution_, norm_, output_;
     std::vector<float> conv_history_, state_;
+#ifdef SM120_QWEN4_CUDA_HEAD
+    std::unique_ptr<Qwen4CudaGdn> cuda_gdn_;
+#endif
 
     static size_t dimension(const detail::Json& config, const char* name, size_t limit) {
         const size_t value = config.at(name).integer();
@@ -149,6 +156,14 @@ class Qwen4Block {
         }
         const auto v = conv.last(value_width_);
         const float scale = 1.0f / std::sqrt(static_cast<float>(dk_));
+#ifdef SM120_QWEN4_CUDA_HEAD
+        if (cuda_gdn_) {
+            std::vector<float> alpha(value_heads_);
+            std::ranges::transform(trace.gdn_decay, alpha.begin(), [](float decay) { return std::exp(decay); });
+            trace.gdn_recurrent = cuda_gdn_->step(q, k, v, alpha, trace.gdn_beta, scale);
+            return;
+        }
+#endif
         trace.gdn_recurrent.resize(value_width_);
         double state_squared = 0;
         for (size_t head = 0; head < value_heads_; ++head) {
@@ -249,8 +264,21 @@ public:
         state_.resize(value_width_ * dk_);
     }
 
+#ifdef SM120_QWEN4_CUDA_HEAD
+    void use_cuda_recurrence(int device) {
+        if (!is_gdn_ || cuda_gdn_)
+            throw std::logic_error("expected a fresh GDN block");
+        cuda_gdn_ = std::make_unique<Qwen4CudaGdn>(device, key_heads_, value_heads_, dk_, dv_);
+        std::vector<float>().swap(state_);
+    }
+#endif
+
     // The returned spans are valid while this block instance remains alive.
     std::vector<std::span<std::byte>> transaction_state() {
+#ifdef SM120_QWEN4_CUDA_HEAD
+        if (cuda_gdn_)
+            throw std::logic_error("CUDA GDN transactions are not implemented");
+#endif
         return {std::as_writable_bytes(std::span(state_)),
                 std::as_writable_bytes(std::span(conv_history_))};
     }

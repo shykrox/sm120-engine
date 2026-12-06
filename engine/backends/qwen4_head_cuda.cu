@@ -93,25 +93,30 @@ struct Qwen4CudaHead::Storage {
 };
 
 Qwen4CudaHead::Qwen4CudaHead(const Qwen4Head& head, int device)
+    : Qwen4CudaHead(head, device, 0, head.projection().rows) {}
+
+Qwen4CudaHead::Qwen4CudaHead(const Qwen4Head& head, int device, size_t first_row, size_t rows)
     : head_(head), weights_(std::make_unique<Storage>(device)) {
+    const auto source = head.projection();
+    if (!rows || first_row > source.rows || rows > source.rows - first_row)
+        throw std::invalid_argument("invalid Q6 vocabulary shard");
     const DeviceScope current(device);
     auto& w = *weights_;
-    const auto source = head.projection();
-    w.rows = source.rows;
+    w.rows = rows;
     w.columns = source.columns;
-    const size_t packed_bytes = source.low_codes.size_bytes() + source.high_codes.size_bytes() +
-                                source.scales.size() * sizeof(__half);
+    const auto low = source.low_codes.subspan(first_row * w.columns / 2, rows * w.columns / 2);
+    const auto high = source.high_codes.subspan(first_row * w.columns / 4, rows * w.columns / 4);
+    const auto scales_fp32 = source.scales.subspan(first_row * w.columns / group_width,
+                                                  rows * w.columns / group_width);
+    const size_t packed_bytes = low.size_bytes() + high.size_bytes() + scales_fp32.size() * sizeof(__half);
     check(cudaMalloc(&w.packed, packed_bytes), "allocate Q6 vocabulary on CUDA device");
     w.low = reinterpret_cast<uint32_t*>(w.packed);
-    w.high = reinterpret_cast<uint16_t*>(w.packed + source.low_codes.size_bytes());
-    w.scales = reinterpret_cast<__half*>(w.packed + source.low_codes.size_bytes() +
-                                        source.high_codes.size_bytes());
-    check(cudaMemcpy(w.low, source.low_codes.data(), source.low_codes.size_bytes(),
-                     cudaMemcpyHostToDevice), "upload Q6 low codes");
-    check(cudaMemcpy(w.high, source.high_codes.data(), source.high_codes.size_bytes(),
-                     cudaMemcpyHostToDevice), "upload Q6 high codes");
-    std::vector<__half> scales(source.scales.size());
-    std::transform(source.scales.begin(), source.scales.end(), scales.begin(),
+    w.high = reinterpret_cast<uint16_t*>(w.packed + low.size_bytes());
+    w.scales = reinterpret_cast<__half*>(w.packed + low.size_bytes() + high.size_bytes());
+    check(cudaMemcpy(w.low, low.data(), low.size_bytes(), cudaMemcpyHostToDevice), "upload Q6 low codes");
+    check(cudaMemcpy(w.high, high.data(), high.size_bytes(), cudaMemcpyHostToDevice), "upload Q6 high codes");
+    std::vector<__half> scales(scales_fp32.size());
+    std::transform(scales_fp32.begin(), scales_fp32.end(), scales.begin(),
                    [](float value) { return __float2half_rn(value); });
     check(cudaMemcpy(w.scales, scales.data(), scales.size() * sizeof(__half), cudaMemcpyHostToDevice),
           "upload Q6 scales");

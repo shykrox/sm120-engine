@@ -7,6 +7,11 @@
 
 #include <chrono>
 
+#ifdef SM120_QWEN4_CUDA_HEAD
+#include "../backends/qwen4_head_cuda.hpp"
+#include <future>
+#endif
+
 namespace sm120 {
 
 using Qwen4CpuGraph = Qwen4Graph<Qwen4Ple, Qwen4Qsa>;
@@ -65,7 +70,7 @@ struct Qwen4TokenPolicy {
 };
 
 inline Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>& input,
-                                      size_t count) {
+                                      size_t count, int head_device = -1, bool gpu_recurrence = false) {
     using Clock = std::chrono::steady_clock;
     const auto elapsed = [](auto a, auto b) {
         return std::chrono::duration<double, std::milli>(b - a).count();
@@ -82,6 +87,36 @@ inline Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint
     const Qwen4TokenPolicy tokens(pack);
     Qwen4CpuGraph graph(pack, depth);
     Qwen4Head head(pack);
+#ifdef SM120_QWEN4_CUDA_HEAD
+    if (gpu_recurrence)
+        graph.use_cuda_recurrence_tp2();
+    std::unique_ptr<Qwen4CudaHead> cuda_head;
+    std::unique_ptr<Qwen4CudaHead> peer_head;
+    if (head_device == -2) {
+        const auto rows = head.projection().rows;
+        cuda_head = std::make_unique<Qwen4CudaHead>(head, 0, 0, rows / 2);
+        peer_head = std::make_unique<Qwen4CudaHead>(head, 1, rows / 2, rows - rows / 2);
+    } else if (head_device >= 0) {
+        cuda_head = std::make_unique<Qwen4CudaHead>(head, head_device);
+    }
+    const auto project = [&](std::span<const float> residual) {
+        if (!cuda_head)
+            return head.forward(residual);
+        if (!peer_head)
+            return cuda_head->forward(residual);
+
+        const auto activation = head.collapse(residual);
+        auto peer = std::async(std::launch::async, [&] { return peer_head->project(activation); });
+        auto logits = cuda_head->project(activation);
+        const auto tail = peer.get();
+        logits.insert(logits.end(), tail.begin(), tail.end());
+        return logits;
+    };
+#else
+    if (head_device != -1 || gpu_recurrence)
+        throw std::invalid_argument("this executable has no CUDA vocabulary backend");
+    const auto project = [&](std::span<const float> residual) { return head.forward(residual); };
+#endif
     const auto loaded = Clock::now();
 
     std::vector<float> residual;
@@ -89,7 +124,7 @@ inline Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint
         residual = graph.step(id);
 
     Qwen4Generation result;
-    result.logits = head.forward(residual);
+    result.logits = project(residual);
     const auto prefilled = Clock::now();
     result.load_ms = elapsed(started, loaded);
     result.prefill_ms = elapsed(loaded, prefilled);
@@ -100,7 +135,7 @@ inline Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint
         if (std::ranges::find(tokens.stop_ids, token) != tokens.stop_ids.end() || i + 1 == count)
             break;
         const auto before = Clock::now();
-        result.logits = head.forward(graph.step(token));
+        result.logits = project(graph.step(token));
         result.decode_ms.push_back(elapsed(before, Clock::now()));
     }
     return result;

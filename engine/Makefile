@@ -79,3 +79,21 @@ $(BUILD)/test-qwen4-qsa: tests/qwen4_qsa_probe.cpp runtime/qwen4_qsa.hpp model_f
 $(BUILD)/test-qwen4-graph-transaction: tests/qwen4_graph_transaction.cpp memory/state_transaction.hpp $(wildcard runtime/qwen4_*.hpp) moe/qwen4_experts.hpp model_formats/qwen4_weights.hpp
 	mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) $< -o $@
+
+.PHONY: qwen4-cuda
+qwen4-cuda: $(BUILD)/sm120-qwen4-cuda
+
+$(BUILD)/qwen4-main-cuda.o: runtime/qwen4.cpp $(wildcard runtime/qwen4_*.hpp) moe/qwen4_experts.hpp model_formats/qwen4_weights.hpp backends/qwen4_head_cuda.hpp backends/qwen4_gdn_cuda.hpp
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -DSM120_QWEN4_CUDA_HEAD -c $< -o $@
+
+$(BUILD)/qwen4-head-cuda.o: backends/qwen4_head_cuda.cu backends/qwen4_head_cuda.hpp runtime/qwen4_head.hpp model_formats/qwen4_weights.hpp
+	mkdir -p $(BUILD)
+	$(NVCC) -std=c++20 -O3 -arch=sm_120 -Xcompiler=-fopenmp -c $< -o $@
+
+$(BUILD)/qwen4-gdn-cuda.o: backends/qwen4_gdn_cuda.cu backends/qwen4_gdn_cuda.hpp
+	mkdir -p $(BUILD)
+	$(NVCC) -std=c++20 -O3 -arch=sm_120 -c $< -o $@
+
+$(BUILD)/sm120-qwen4-cuda: $(BUILD)/qwen4-main-cuda.o $(BUILD)/qwen4-head-cuda.o $(BUILD)/qwen4-gdn-cuda.o
+	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -o $@

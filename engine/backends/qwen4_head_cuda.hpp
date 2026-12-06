@@ -16,6 +16,7 @@ class Qwen4CudaHead {
 
 public:
     Qwen4CudaHead(const Qwen4Head& head, int device);
+    Qwen4CudaHead(const Qwen4Head& head, int device, size_t first_row, size_t rows);
     ~Qwen4CudaHead();
 
     std::vector<float> project(std::span<const float> collapsed);
