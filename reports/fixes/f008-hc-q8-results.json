@@ -1,0 +1,403 @@
+{
+  "input_ids": [
+    2229,
+    5631,
+    1725,
+    56485,
+    13,
+    1900,
+    5631,
+    1725,
+    56485,
+    13
+  ],
+  "prefill_chunk": 1,
+  "nsys": false,
+  "all_match": true,
+  "modes": {
+    "reference": {
+      "median_decode_ms": 21.27435,
+      "median_prefill_ms": 229.551271,
+      "runs": [
+        {
+          "round": 1,
+          "order": 1,
+          "binary_sha256": "ae2394233a41b5aa0b492152f87dcd379cdecaa3af5e56062e6d8baa63cf1de0",
+          "generated_ids": [
+            271,
+            13682,
+            59,
+            1272,
+            313,
+            220,
+            16,
+            13
+          ],
+          "logits_count": 248320,
+          "logits_sha256_f32le": "68263c511b7a340aa07eb260c9913875e8239ef7d7c9aaa2c9d51b249cd8794c",
+          "identical_to_reference": true,
+          "prefill_ms": 229.099255,
+          "load_ms": 6241.27311,
+          "decode_ms": [
+            22.081649,
+            21.393455,
+            21.302102,
+            21.218153,
+            21.180612,
+            21.219746,
+            21.513934
+          ],
+          "median_decode_ms": 21.302102
+        },
+        {
+          "round": 2,
+          "order": 3,
+          "binary_sha256": "ae2394233a41b5aa0b492152f87dcd379cdecaa3af5e56062e6d8baa63cf1de0",
+          "generated_ids": [
+            271,
+            13682,
+            59,
+            1272,
+            313,
+            220,
+            16,
+            13
+          ],
+          "logits_count": 248320,
+          "logits_sha256_f32le": "68263c511b7a340aa07eb260c9913875e8239ef7d7c9aaa2c9d51b249cd8794c",
+          "identical_to_reference": true,
+          "prefill_ms": 229.551271,
+          "load_ms": 6529.68316,
+          "decode_ms": [
+            22.087671,
+            21.3589,
+            21.249793,
+            21.247669,
+            21.27435,
+            21.230366,
+            21.609384
+          ],
+          "median_decode_ms": 21.27435
+        },
+        {
+          "round": 3,
+          "order": 4,
+          "binary_sha256": "ae2394233a41b5aa0b492152f87dcd379cdecaa3af5e56062e6d8baa63cf1de0",
+          "generated_ids": [
+            271,
+            13682,
+            59,
+            1272,
+            313,
+            220,
+            16,
+            13
+          ],
+          "logits_count": 248320,
+          "logits_sha256_f32le": "68263c511b7a340aa07eb260c9913875e8239ef7d7c9aaa2c9d51b249cd8794c",
+          "identical_to_reference": true,
+          "prefill_ms": 229.958032,
+          "load_ms": 6505.69228,
+          "decode_ms": [
+            22.13509,
+            21.411058,
+            21.22197,
+            21.218644,
+            21.219305,
+            21.225026,
+            21.461054
+          ],
+          "median_decode_ms": 21.225026
+        }
+      ]
+    },
+    "hc-only": {
+      "median_decode_ms": 20.128228,
+      "median_prefill_ms": 217.645874,
+      "runs": [
+        {
+          "round": 1,
+          "order": 2,
+          "binary_sha256": "e463c9a30da52553b838d9918044a3274080cb44e72f73b3aa9ca2361dbb8fb8",
+          "generated_ids": [
+            271,
+            13682,
+            59,
+            1272,
+            313,
+            220,
+            16,
+            13
+          ],
+          "logits_count": 248320,
+          "logits_sha256_f32le": "68263c511b7a340aa07eb260c9913875e8239ef7d7c9aaa2c9d51b249cd8794c",
+          "identical_to_reference": true,
+          "prefill_ms": 217.361635,
+          "load_ms": 6485.97807,
+          "decode_ms": [
+            20.900752,
+            20.244387,
+            20.087951,
+            19.999535,
+            20.0397,
+            20.027337,
+            20.318969
+          ],
+          "median_decode_ms": 20.087951
+        },
+        {
+          "round": 2,
+          "order": 1,
+          "binary_sha256": "e463c9a30da52553b838d9918044a3274080cb44e72f73b3aa9ca2361dbb8fb8",
+          "generated_ids": [
+            271,
+            13682,
+            59,
+            1272,
+            313,
+            220,
+            16,
+            13
+          ],
+          "logits_count": 248320,
+          "logits_sha256_f32le": "68263c511b7a340aa07eb260c9913875e8239ef7d7c9aaa2c9d51b249cd8794c",
+          "identical_to_reference": true,
+          "prefill_ms": 217.645874,
+          "load_ms": 6349.40599,
+          "decode_ms": [
+            20.910179,
+            20.194734,
+            20.152033,
+            20.122087,
+            20.080548,
+            20.099773,
+            20.406525
+          ],
+          "median_decode_ms": 20.152033
+        },
+        {
+          "round": 3,
+          "order": 3,
+          "binary_sha256": "e463c9a30da52553b838d9918044a3274080cb44e72f73b3aa9ca2361dbb8fb8",
+          "generated_ids": [
+            271,
+            13682,
+            59,
+            1272,
+            313,
+            220,
+            16,
+            13
+          ],
+          "logits_count": 248320,
+          "logits_sha256_f32le": "68263c511b7a340aa07eb260c9913875e8239ef7d7c9aaa2c9d51b249cd8794c",
+          "identical_to_reference": true,
+          "prefill_ms": 217.774687,
+          "load_ms": 6495.59413,
+          "decode_ms": [
+            20.901202,
+            20.188823,
+            20.116015,
+            20.128228,
+            20.076279,
+            20.049929,
+            20.362592
+          ],
+          "median_decode_ms": 20.128228
+        }
+      ]
+    },
+    "q8-only": {
+      "median_decode_ms": 20.4245,
+      "median_prefill_ms": 220.790351,
+      "runs": [
+        {
+          "round": 1,
+          "order": 3,
+          "binary_sha256": "882f2897e6c79d131067f2a004a7400119b4aa53de343bd734f7c9493678a76b",
+          "generated_ids": [
+            271,
+            13682,
+            59,
+            1272,
+            313,
+            220,
+            16,
+            13
+          ],
+          "logits_count": 248320,
+          "logits_sha256_f32le": "68263c511b7a340aa07eb260c9913875e8239ef7d7c9aaa2c9d51b249cd8794c",
+          "identical_to_reference": true,
+          "prefill_ms": 220.80495,
+          "load_ms": 6601.22169,
+          "decode_ms": [
+            21.228993,
+            20.553393,
+            20.477099,
+            20.434769,
+            20.413128,
+            20.404382,
+            20.64138
+          ],
+          "median_decode_ms": 20.477099
+        },
+        {
+          "round": 2,
+          "order": 4,
+          "binary_sha256": "882f2897e6c79d131067f2a004a7400119b4aa53de343bd734f7c9493678a76b",
+          "generated_ids": [
+            271,
+            13682,
+            59,
+            1272,
+            313,
+            220,
+            16,
+            13
+          ],
+          "logits_count": 248320,
+          "logits_sha256_f32le": "68263c511b7a340aa07eb260c9913875e8239ef7d7c9aaa2c9d51b249cd8794c",
+          "identical_to_reference": true,
+          "prefill_ms": 220.629397,
+          "load_ms": 6541.29901,
+          "decode_ms": [
+            21.247568,
+            20.465778,
+            20.317276,
+            20.291037,
+            20.257954,
+            20.301125,
+            20.574524
+          ],
+          "median_decode_ms": 20.317276
+        },
+        {
+          "round": 3,
+          "order": 2,
+          "binary_sha256": "882f2897e6c79d131067f2a004a7400119b4aa53de343bd734f7c9493678a76b",
+          "generated_ids": [
+            271,
+            13682,
+            59,
+            1272,
+            313,
+            220,
+            16,
+            13
+          ],
+          "logits_count": 248320,
+          "logits_sha256_f32le": "68263c511b7a340aa07eb260c9913875e8239ef7d7c9aaa2c9d51b249cd8794c",
+          "identical_to_reference": true,
+          "prefill_ms": 220.790351,
+          "load_ms": 6483.80608,
+          "decode_ms": [
+            21.204226,
+            20.516153,
+            20.4245,
+            20.422476,
+            20.360067,
+            20.359435,
+            20.63081
+          ],
+          "median_decode_ms": 20.4245
+        }
+      ]
+    },
+    "hc-q8": {
+      "median_decode_ms": 19.239424,
+      "median_prefill_ms": 209.504798,
+      "runs": [
+        {
+          "round": 1,
+          "order": 4,
+          "binary_sha256": "9f62d0dcc80d98a2a53ff254af49ca20b3b56cf4fe4f30657385ffc49ca49a7c",
+          "generated_ids": [
+            271,
+            13682,
+            59,
+            1272,
+            313,
+            220,
+            16,
+            13
+          ],
+          "logits_count": 248320,
+          "logits_sha256_f32le": "68263c511b7a340aa07eb260c9913875e8239ef7d7c9aaa2c9d51b249cd8794c",
+          "identical_to_reference": true,
+          "prefill_ms": 208.712848,
+          "load_ms": 6487.58496,
+          "decode_ms": [
+            19.946364,
+            19.258329,
+            19.185532,
+            19.108356,
+            19.108205,
+            19.163871,
+            19.337811
+          ],
+          "median_decode_ms": 19.185532
+        },
+        {
+          "round": 2,
+          "order": 2,
+          "binary_sha256": "9f62d0dcc80d98a2a53ff254af49ca20b3b56cf4fe4f30657385ffc49ca49a7c",
+          "generated_ids": [
+            271,
+            13682,
+            59,
+            1272,
+            313,
+            220,
+            16,
+            13
+          ],
+          "logits_count": 248320,
+          "logits_sha256_f32le": "68263c511b7a340aa07eb260c9913875e8239ef7d7c9aaa2c9d51b249cd8794c",
+          "identical_to_reference": true,
+          "prefill_ms": 211.050407,
+          "load_ms": 6751.99555,
+          "decode_ms": [
+            20.188883,
+            19.506721,
+            19.374009,
+            19.293126,
+            19.267888,
+            19.482535,
+            19.595449
+          ],
+          "median_decode_ms": 19.482535
+        },
+        {
+          "round": 3,
+          "order": 1,
+          "binary_sha256": "9f62d0dcc80d98a2a53ff254af49ca20b3b56cf4fe4f30657385ffc49ca49a7c",
+          "generated_ids": [
+            271,
+            13682,
+            59,
+            1272,
+            313,
+            220,
+            16,
+            13
+          ],
+          "logits_count": 248320,
+          "logits_sha256_f32le": "68263c511b7a340aa07eb260c9913875e8239ef7d7c9aaa2c9d51b249cd8794c",
+          "identical_to_reference": true,
+          "prefill_ms": 209.504798,
+          "load_ms": 6214.03445,
+          "decode_ms": [
+            20.040632,
+            19.363459,
+            19.239424,
+            19.207904,
+            19.130939,
+            19.137921,
+            19.41711
+          ],
+          "median_decode_ms": 19.239424
+        }
+      ]
+    }
+  }
+}
