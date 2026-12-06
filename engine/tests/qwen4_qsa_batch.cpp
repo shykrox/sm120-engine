@@ -40,7 +40,8 @@ int main(int argc, char** argv) {
     const auto actual = batch.trace_forward(input);
     const auto expected = single.trace_forward(input);
     if (actual.output != expected.output || actual.selected != expected.selected ||
-        actual.block_scores != expected.block_scores || actual.selected.empty())
+        actual.block_scores != expected.block_scores || actual.block_scores.empty() ||
+        actual.selected.empty() || actual.selected.size() >= positions + 1)
         throw std::runtime_error("Qwen4 batched QSA did not preserve sparse selection");
     std::cout << positions << " batched QSA outputs exact, next sparse selection and scores exact PASS\n";
 }

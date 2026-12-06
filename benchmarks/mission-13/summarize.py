@@ -35,6 +35,10 @@ def main():
         row["prefill_tokens_per_second"] = len(tokens) * 1000 / row["prefill_ms"]
         row["sampled_peak_gpu_mib"] = [max(int(s["gpu"][i]["memory.used [MiB]"]) for s in manifest["samples"])
                                       for i in (0, 1)]
+        row["sampled_peak_gpu_watts"] = [
+            max(float(s["gpu"][i]["power.draw [W]"]) for s in manifest["samples"]) for i in (0, 1)
+        ]
+        row["top5"] = sorted(enumerate(vectors), key=lambda x: (-x[1], x[0]))[:5]
         row["manifest_head"] = manifest["git_head"]
         row["binary_sha256"] = manifest.get("binary_sha256")
         results[name] = row
@@ -44,11 +48,14 @@ def main():
             "final-grouped": "initial-m12-ple", "final-residual": "final-grouped",
             "final-w4a4": "final-grouped", "final-residual-w4a4": "final-w4a4",
             "late-residual": "final-residual", "late-w4a4": "late-residual",
+            "forced-residual-w4a4": "forced-residual",
         }.get(name)
         if name.startswith(("short-chunk-", "ctx512-chunk-", "batch128-", "batch512-")) and not name.endswith("-1"):
             ref = name.rsplit("-", 1)[0] + "-1"
         if name.startswith(("batch2048-", "batch4096-")):
             ref = "ctx" + name[5:-3] + "-chunk-32"
+        if name.startswith("late-residual-r"):
+            ref = "final-residual"
         if ref not in results:
             continue
         other = results[ref]
@@ -60,6 +67,7 @@ def main():
             differences = [abs(a - b) for a, b in zip(logits[ref], logits[name], strict=True)]
             comparison["max_abs"] = max(differences)
             comparison["different_logits"] = sum(delta != 0 for delta in differences)
+            comparison["rms"] = (sum(delta * delta for delta in differences) / len(differences)) ** 0.5
         pairs.append(comparison)
     print(json.dumps({"runs": results, "comparisons": pairs}, indent=2))
 
