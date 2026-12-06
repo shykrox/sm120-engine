@@ -448,8 +448,8 @@ struct Rank {
         select();
         rms_block<<<dim3(1, count), block, 0, stream>>>(
             b.residual.get(), final_norm.get(), b.norm.get(), c.hidden, float(c.epsilon));
-        linear_block<<<dim3(grid(c.vocab, warps), count), warp * warps, 0, stream>>>(
-            b.norm.get(), head ? head.get() : embedding.get(), b.logits.get(), c.vocab, c.hidden);
+        project_block(b, b.norm.get(), {head ? head.get() : embedding.get(), b.logits.get(), c.vocab},
+                      c.hidden, count);
         greedy_block<<<count, block, 0, stream>>>(b.logits.get(), int(c.vocab), b.predictions.get(), count);
         check(cudaGetLastError(), "launch TP2 block logits and argmax");
     }
@@ -532,6 +532,7 @@ class TP2 {
     size_t pending_position = 0, pending_count = 0;
     Rank first{0}, second{1};
     std::unique_ptr<dflash2::Runtime<Rank>> draft;
+    std::optional<BlockBuffers> verify_first, verify_second;
 #ifdef SM120_TP2_NCCL
     NcclPair nccl;
 
@@ -789,6 +790,14 @@ public:
         return prediction;
     }
 
+    void enable_gemm_verification() {
+        first.initialize_gemm();
+        second.initialize_gemm();
+        const size_t rows = std::min(capacity, size_t(16));
+        verify_first.emplace(first.allocate_block(c, capacity, rows, BlockProjection::bf16x2, false, true));
+        verify_second.emplace(second.allocate_block(c, capacity, rows, BlockProjection::bf16x2, true, true));
+    }
+
     std::vector<int> verify_block(std::span<const int> proposals) {
         const size_t count = proposals.size();
         if (pending_verification || !count || count > 16 || position > capacity ||
@@ -798,8 +807,13 @@ public:
             }))
             throw std::runtime_error("Invalid TP2 greedy block verification request");
 
-        auto a = first.allocate_block(c, position + count, count, BlockProjection::simt, true);
-        auto b = second.allocate_block(c, position + count, count, BlockProjection::simt, true);
+        std::optional<BlockBuffers> temporary_first, temporary_second;
+        if (!verify_first) {
+            temporary_first.emplace(first.allocate_block(c, position + count, count, BlockProjection::simt, false));
+            temporary_second.emplace(second.allocate_block(c, position + count, count, BlockProjection::simt, true));
+        }
+        auto& a = verify_first ? *verify_first : *temporary_first;
+        auto& b = verify_second ? *verify_second : *temporary_second;
         const size_t base_position = position;
         forward_block(proposals, base_position, a, b);
         second.predict_block(c, count, b);
@@ -860,6 +874,7 @@ public:
                   << ",\"prefill_chunk_size\":" << prefill_chunk_size
                   << ",\"prefill_chunks\":" << prefill_chunks
                   << ",\"logical_position\":" << position
+                  << ",\"verification_projection\":\"" << (verify_first ? "cublas-bf16x2-fp32" : "simt-fp32") << '"'
                   << ",\"speculative_verify_blocks\":" << verified_blocks
                   << ",\"speculative_verified_proposals\":" << verified_proposals
                   << ",\"resident_bytes\":[" << first.resident_bytes << ',' << second.resident_bytes << ']'
@@ -897,7 +912,7 @@ public:
 constexpr std::string_view usage =
     "Usage: sm120-tp2 MODEL --ids ID[,ID...] [--generate N | --verify-ids ID[,ID...] [--verify-sequential]] [--fused-projections] "
     "[--prefill-chunk N [--prefill-simt | --prefill-bf16x2] [--prefill-partitioned]] [--collective p2p|nccl] [--logits] [--timings] "
-    "[--dflash2 DRAFT [--dflash2-trace] [--verify-sequential]]";
+    "[--dflash2 DRAFT [--dflash2-trace] [--verify-sequential]] [--verify-bf16x2]";
 
 size_t natural(std::string_view value) {
     size_t n = 0;
@@ -941,7 +956,7 @@ int run(int argc, char** argv) {
     std::vector<size_t> ids, verify_ids;
     size_t count = 1, prefill_chunk = 0;
     std::optional<std::filesystem::path> draft_path;
-    bool draft_trace = false;
+    bool draft_trace = false, verify_gemm = false;
     bool show_logits = false, timings = false, fused = false, use_nccl = false;
     bool prefill_simt = false, prefill_bf16x2 = false, prefill_partitioned = false;
     bool verify_requested = false, verify_sequential = false, generate_requested = false;
@@ -954,6 +969,7 @@ int run(int argc, char** argv) {
         if (flag == "--prefill-simt") { prefill_simt = true; continue; }
         if (flag == "--prefill-bf16x2") { prefill_bf16x2 = true; continue; }
         if (flag == "--timings") { timings = true; continue; }
+        if (flag == "--verify-bf16x2") { verify_gemm = true; continue; }
         if (flag == "--verify-sequential") { verify_sequential = true; continue; }
         if (flag == "--dflash2-trace") { draft_trace = true; continue; }
         if (flag != "--ids" && flag != "--generate" && flag != "--verify-ids" && flag != "--collective" &&
@@ -986,6 +1002,8 @@ int run(int argc, char** argv) {
         throw std::runtime_error("--verify-sequential requires --verify-ids or --dflash2");
     if (draft_path && (verify_requested || show_logits))
         throw std::runtime_error("--dflash2 cannot be combined with --verify-ids or --logits");
+    if (verify_gemm && !draft_path && !verify_requested)
+        throw std::runtime_error("--verify-bf16x2 requires --verify-ids or --dflash2");
     if (draft_trace && !draft_path) throw std::runtime_error("--dflash2-trace requires --dflash2");
 #ifndef SM120_TP2_NCCL
     if (use_nccl) throw std::runtime_error("NCCL is available in the optional sm120-tp2-nccl binary");
@@ -1017,6 +1035,7 @@ int run(int argc, char** argv) {
     }
     TP2 runtime(model, c, runtime_capacity, fused, use_nccl);
     if (draft_model) runtime.enable_dflash2(*draft_model, *draft_config);
+    if (verify_gemm) runtime.enable_gemm_verification();
     const auto loaded = Clock::now();
     std::vector<float> logits(show_logits ? c.vocab : 0);
     int token;
