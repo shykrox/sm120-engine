@@ -210,7 +210,7 @@ $(BUILD)/test-qwen4-f008-w4a16: $(BUILD)/qwen4-f008-w4a16-test.o $(BUILD)/qwen4-
 
 $(BUILD)/qwen4-experts-f004.o: backends/qwen4_experts_cuda.cu backends/qwen4_experts_cuda.hpp
 	mkdir -p $(BUILD)
-	$(NVCC) -DSM120_F004_INJECT -std=c++20 -O3 -arch=sm_120 -c $< -o $@
+	$(NVCC) $(QWEN4_PROFILE_FLAGS) -DSM120_F004_INJECT -std=c++20 -O3 -arch=sm_120 -c $< -o $@
 
 $(BUILD)/qwen4-error-recovery-test.o: tests/qwen4_graph_error_recovery.cpp $(wildcard runtime/qwen4_*.hpp)
 	mkdir -p $(BUILD)
