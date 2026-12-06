@@ -55,6 +55,19 @@ __global__ void score_router(const __nv_bfloat16* weights, const float* input, R
         packet->logits[row] = static_cast<float>(score);
 }
 
+__device__ __forceinline__ void router_probabilities(RoutingPacket* packet, unsigned experts, unsigned count) {
+    const float top = packet->logits[packet->ids[0]];
+    float total = 0;
+    for (unsigned i = 0; i < count; ++i) {
+        packet->weights[i] = expf(packet->logits[packet->ids[i]] - top);
+        total += packet->weights[i];
+    }
+    for (unsigned i = 0; i < count; ++i)
+        packet->weights[i] /= total;
+    packet->status.shared_weight = 1.0f / (1.0f + expf(-packet->logits[experts]));
+}
+
+#if !defined(SM120_F008_ROUTER) || defined(SM120_F008_ROUTER_TEST)
 __global__ void select_router(RoutingPacket* packet, unsigned experts, unsigned count) {
     packet->status.bad = 0;
     for (unsigned id = 0; id <= experts; ++id) {
@@ -78,16 +91,66 @@ __global__ void select_router(RoutingPacket* packet, unsigned experts, unsigned 
         packet->ids[i] = best;
     }
 
-    const float top = packet->logits[packet->ids[0]];
-    float total = 0;
-    for (unsigned i = 0; i < count; ++i) {
-        packet->weights[i] = expf(packet->logits[packet->ids[i]] - top);
-        total += packet->weights[i];
-    }
-    for (unsigned i = 0; i < count; ++i)
-        packet->weights[i] /= total;
-    packet->status.shared_weight = 1.0f / (1.0f + expf(-packet->logits[experts]));
+    router_probabilities(packet, experts, count);
 }
+#endif
+
+#if defined(SM120_F008_ROUTER) || defined(SM120_F008_ROUTER_TEST)
+__global__ void select_router_parallel(RoutingPacket* packet, unsigned experts, unsigned count) {
+    constexpr unsigned warp_size = 32;
+    constexpr unsigned warps = max_experts / warp_size;
+    constexpr unsigned active = 0xffffffffu;
+    constexpr unsigned sign = 0x80000000u;
+    __shared__ unsigned warp_scores[warps], warp_ids[warps], winner;
+    const unsigned id = threadIdx.x;
+    const unsigned warp = id / warp_size;
+    const unsigned lane = id % warp_size;
+    const bool valid_id = id < experts;
+    const float logit = valid_id ? packet->logits[id] : 0.0f;
+    const bool invalid = !isfinite(logit) || (id == 0 && !isfinite(packet->logits[experts]));
+    if (__syncthreads_or(invalid)) {
+        if (id == 0)
+            packet->status.bad = 1;
+        if (id < count) {
+            packet->ids[id] = 0;
+            packet->weights[id] = 0;
+        }
+        return;
+    }
+    if (id == 0)
+        packet->status.bad = 0;
+
+    // Order finite IEEE-754 scores as unsigned integers. Use one key for both
+    // signs of zero and reserve zero for experts that cannot be selected.
+    unsigned bits = __float_as_uint(logit);
+    if ((bits & ~sign) == 0)
+        bits = 0;
+    unsigned score = valid_id ? bits ^ ((bits & sign) ? active : sign) : 0;
+
+    for (unsigned i = 0; i < count; ++i) {
+        const unsigned warp_best = __reduce_max_sync(active, score);
+        const unsigned warp_id = __reduce_min_sync(active, score == warp_best ? id : max_experts);
+        if (lane == 0) {
+            warp_scores[warp] = warp_best;
+            warp_ids[warp] = warp_id;
+        }
+        __syncthreads();
+        if (warp == 0) {
+            const unsigned local_score = lane < warps ? warp_scores[lane] : 0;
+            const unsigned best = __reduce_max_sync(active, local_score);
+            const unsigned local_id = lane < warps && local_score == best ? warp_ids[lane] : max_experts;
+            const unsigned best_id = __reduce_min_sync(active, local_id);
+            if (lane == 0)
+                packet->ids[i] = winner = best_id;
+        }
+        __syncthreads();
+        if (winner == id)
+            score = 0;
+    }
+    if (id == 0)
+        router_probabilities(packet, experts, count);
+}
+#endif
 } // namespace
 
 struct Qwen4CudaRouter::Storage {
@@ -146,7 +209,11 @@ Qwen4DeviceRoute Qwen4CudaRouter::enqueue(const float* device_input, void* strea
     score_router<<<(w.experts + 4) / 4, 128, 0, stream>>>(
         w.weights, device_input, w.output, w.experts + 1, w.hidden);
     check(cudaGetLastError(), "launch CUDA router scores");
+#ifdef SM120_F008_ROUTER
+    select_router_parallel<<<1, max_experts, 0, stream>>>(w.output, w.experts, w.count);
+#else
     select_router<<<1, 1, 0, stream>>>(w.output, w.experts, w.count);
+#endif
     check(cudaGetLastError(), "launch CUDA router selection");
     return {w.output->ids, w.output->weights, &w.output->status};
 }
