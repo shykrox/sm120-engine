@@ -1,0 +1,182 @@
+{
+  "resident-depth1": {
+    "source_commit": "ffb07b4",
+    "manifest_git_head": "cc8fa29d719b5ed41cbfb0d7141db90950aa3fbd",
+    "binary_sha256": "f36cabaf7d4c2519afe8595d32f3a08a6603000aa77048cf80c932471cf1697f",
+    "cuda_image": "711046230a9bffebb05cffe74b3b2d83f33ff16dc40e61e1d83ba1e71bc1ff60",
+    "result": [
+      {
+        "token": 2229,
+        "device_projections": 24,
+        "routed_nvfp4_bytes": 14155872,
+        "routed_max_abs": 0,
+        "output_max_abs": 0,
+        "residual_max_abs": 0,
+        "resident_bitwise_equal": true,
+        "resident_weight_h2d_bytes": 0
+      },
+      {
+        "token": 5631,
+        "device_projections": 24,
+        "routed_nvfp4_bytes": 14155872,
+        "routed_max_abs": 3.50997e-05,
+        "output_max_abs": 3.8147e-06,
+        "residual_max_abs": 0,
+        "resident_bitwise_equal": true,
+        "resident_weight_h2d_bytes": 0
+      },
+      {
+        "token": 1725,
+        "device_projections": 24,
+        "routed_nvfp4_bytes": 14155872,
+        "routed_max_abs": 1.30385e-07,
+        "output_max_abs": 0,
+        "residual_max_abs": 0,
+        "resident_bitwise_equal": true,
+        "resident_weight_h2d_bytes": 0
+      },
+      {
+        "token": 56485,
+        "device_projections": 24,
+        "routed_nvfp4_bytes": 14155872,
+        "routed_max_abs": 0.000154812,
+        "output_max_abs": 0.00012207,
+        "residual_max_abs": 0.000244141,
+        "resident_bitwise_equal": true,
+        "resident_weight_h2d_bytes": 0
+      },
+      {
+        "token": 13,
+        "device_projections": 24,
+        "routed_nvfp4_bytes": 14155872,
+        "routed_max_abs": 0,
+        "output_max_abs": 0,
+        "residual_max_abs": 0,
+        "resident_bitwise_equal": true,
+        "resident_weight_h2d_bytes": 0
+      }
+    ],
+    "gpu_sample_peak_used_mib": [
+      973,
+      270
+    ],
+    "guard_returncode": 0,
+    "container_removed": true,
+    "raw_output": "engine/build/m12/memory/resident-depth1.json",
+    "raw_manifest": "engine/build/m12/memory/resident-depth1.manifest.json"
+  },
+  "resident-4": {
+    "source_commit": "d93a98e7190be69198998df2b343a9bee64a5de1",
+    "manifest_git_head": "d93a98e7190be69198998df2b343a9bee64a5de1",
+    "binary_sha256": "e5cd3870d5a01f60e11257e775a8c2cfa4fc5dc72a4dc0024e5108db7dbb9e71",
+    "cuda_image": "711046230a9bffebb05cffe74b3b2d83f33ff16dc40e61e1d83ba1e71bc1ff60",
+    "result": {
+      "layers": 4,
+      "positions": 5,
+      "ranks": [
+        {
+          "rank": 0,
+          "resident_bytes": 905975808,
+          "weight_h2d_bytes": 0,
+          "activation_h2d_bytes": 737280,
+          "routing_h2d_bytes": 0,
+          "output_d2h_bytes": 983040,
+          "projections": 240
+        },
+        {
+          "rank": 1,
+          "resident_bytes": 905975808,
+          "weight_h2d_bytes": 0,
+          "activation_h2d_bytes": 737280,
+          "routing_h2d_bytes": 0,
+          "output_d2h_bytes": 983040,
+          "projections": 240
+        }
+      ]
+    },
+    "gpu_sample_peak_used_mib": [
+      1405,
+      1405
+    ],
+    "guard_returncode": 0,
+    "container_removed": true,
+    "raw_output": "engine/build/m12/memory/resident-4.json",
+    "raw_manifest": "engine/build/m12/memory/resident-4.manifest.json"
+  },
+  "resident-routed": {
+    "source_commit": "d93a98e7190be69198998df2b343a9bee64a5de1",
+    "manifest_git_head": "d93a98e7190be69198998df2b343a9bee64a5de1",
+    "binary_sha256": "e5cd3870d5a01f60e11257e775a8c2cfa4fc5dc72a4dc0024e5108db7dbb9e71",
+    "cuda_image": "711046230a9bffebb05cffe74b3b2d83f33ff16dc40e61e1d83ba1e71bc1ff60",
+    "result": {
+      "layers": 4,
+      "positions": 5,
+      "ranks": [
+        {
+          "rank": 0,
+          "resident_bytes": 905975808,
+          "weight_h2d_bytes": 0,
+          "activation_h2d_bytes": 40960,
+          "routing_h2d_bytes": 640,
+          "output_d2h_bytes": 81920,
+          "projections": 240
+        },
+        {
+          "rank": 1,
+          "resident_bytes": 905975808,
+          "weight_h2d_bytes": 0,
+          "activation_h2d_bytes": 40960,
+          "routing_h2d_bytes": 640,
+          "output_d2h_bytes": 81920,
+          "projections": 240
+        }
+      ]
+    },
+    "gpu_sample_peak_used_mib": [
+      1405,
+      1405
+    ],
+    "guard_returncode": 0,
+    "container_removed": true,
+    "raw_output": "engine/build/m12/memory/resident-routed.json",
+    "raw_manifest": "engine/build/m12/memory/resident-routed.manifest.json"
+  },
+  "resident-load": {
+    "source_commit": "d93a98e7190be69198998df2b343a9bee64a5de1",
+    "manifest_git_head": "d93a98e7190be69198998df2b343a9bee64a5de1",
+    "binary_sha256": "e5cd3870d5a01f60e11257e775a8c2cfa4fc5dc72a4dc0024e5108db7dbb9e71",
+    "cuda_image": "711046230a9bffebb05cffe74b3b2d83f33ff16dc40e61e1d83ba1e71bc1ff60",
+    "result": {
+      "layers": 40,
+      "positions": 0,
+      "ranks": [
+        {
+          "rank": 0,
+          "resident_bytes": 9059758080,
+          "weight_h2d_bytes": 0,
+          "activation_h2d_bytes": 0,
+          "routing_h2d_bytes": 0,
+          "output_d2h_bytes": 0,
+          "projections": 0
+        },
+        {
+          "rank": 1,
+          "resident_bytes": 9059758080,
+          "weight_h2d_bytes": 0,
+          "activation_h2d_bytes": 0,
+          "routing_h2d_bytes": 0,
+          "output_d2h_bytes": 0,
+          "projections": 0
+        }
+      ]
+    },
+    "gpu_sample_peak_used_mib": [
+      9181,
+      9181
+    ],
+    "guard_returncode": 0,
+    "container_removed": true,
+    "raw_output": "engine/build/m12/memory/resident-load.json",
+    "raw_manifest": "engine/build/m12/memory/resident-load.manifest.json"
+  }
+}

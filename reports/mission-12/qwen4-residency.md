@@ -46,7 +46,40 @@ Le minimum de 8,65 Gio par GPU exclut les contextes CUDA, les allocations tempor
 
 Ces valeurs sont calculées pour 960 projections par position. Le chargement initial résident lit et téléverse 18 119 516 160 octets au total. Les chiffres de trafic stationnaire décrivent les appels de copie et lectures logiques, sans mesure de transactions PCIe ou de lectures physiques NVMe. La tête et le GDN conservent leurs propres transferts. La sonde CUDA compare bit à bit le résidu et les sorties MoE sur le premier bloc et vérifie les compteurs. [Sonde CUDA](../../engine/tests/qwen4_experts_cuda_probe.cpp) · [Sonde de dispatch CPU](../../engine/tests/qwen4_experts_resident_probe.cpp)
 
+## Experts routés sur une seule carte par couche
+
+L'option de chaîne résidente envoie un paquet contenant l'entrée BF16, les huit identifiants et leurs poids FP32. Un lancement groupé produit Gate et Up, suivi de SwiGLU, de Down groupé et de l'agrégation. Les quatre kernels s'exécutent sur le même flux CUDA. L'agrégation utilise `fmaf` dans l'ordre exact du top-8. La sortie routée FP32 revient en une copie. Le CPU conserve le calcul du routeur, de l'expert partagé et de la combinaison finale. La table sigmoïde chargée à l'initialisation applique la fonction CPU au domaine BF16 des activations de Gate, ce qui préserve les frontières d'arrondi.
+
+| Trafic explicite des experts par position, 40 couches | Projections résidentes | Chaîne routée résidente |
+|---|---:|---:|
+| Lectures logiques de poids routés depuis le pack | 0 | 0 |
+| Copies de poids vers le GPU | 0 | 0 |
+| Activations vers le GPU | 2 949 120 | 163 840 |
+| Identifiants et poids de routage vers le GPU | 0 | 2 560 |
+| Sorties vers le CPU | 3 932 160 | 327 680 |
+| **Total des copies d'experts** | **6 881 280** | **494 080** |
+
+La chaîne réduit de 92,82 % le volume logique des copies d'entrée et de sortie des experts par position. Son surcoût analytique par carte est de 708 672 octets, dont 368 640 pour les offsets des projections, 262 144 pour la table sigmoïde et 77 888 pour le paquet et les intermédiaires. Ces chiffres supposent 20 couches par carte et incluent les huit experts sélectionnés.
+
+## Vérification sur les RTX 5080
+
+Sur cinq positions du bloc zéro, le chemin de projections résidentes reproduit bit à bit le chemin W4A16 avec staging. À profondeur quatre, les deux chemins résidents reproduisent bit à bit les entrées FFN, le routage, la branche partagée, la sortie routée, la sortie MoE et le résidu des 20 observations. Chaque carte exécute 240 projections. La chaîne routée réduit sur chaque carte les copies mesurées de 737 280 à 40 960 octets d'activation, avec 640 octets de routage, et de 983 040 à 81 920 octets de sortie. Les copies stationnaires de poids et les lectures hôte de poids routés valent zéro.
+
+Le chargement isolé des 40 couches vérifie les 18 119 516 160 octets de banques chargées, avec 9 059 758 080 octets par carte et un pic NVML échantillonné de 9 181 Mio par carte, services inclus. La sonde de chargement s'arrête après l'initialisation des experts. La sonde de parité porte sur les quatre premières couches. [Résultats, empreintes et chemins des traces brutes](qwen4-residency-measurements.json)
+
 ```bash
 python3 -B benchmarks/mission-12/qwen4_residency_inventory.py "$pack" \
   --gpu-free-mib 15583 15585
+
+nvcc -O3 -std=c++20 -arch=sm_120 -Xcompiler=-fopenmp \
+  engine/backends/qwen4_experts_cuda.cu engine/tests/qwen4_experts_cuda_probe.cpp \
+  -o "$qwen4_probe"
 ```
+
+Le [lanceur partagé](../../benchmarks/mission-06/run_sglang.py) a exécuté le binaire dans l'image CUDA épinglée. Les options de la sonde sont `--resident`, `--resident-4`, `--resident-routed` et `--resident-load`.
+
+## Vérification du nettoyage
+
+Les conteneurs de mesure `m12-memory-*` sont absents de Podman. Aucun port n'a été publié. `findmnt` et `lsof` ont confirmé la libération des montages et fichiers de `/dev/shm/sm120-m12-memory.ios26ssH` avant son retrait. Le dossier de 3,6 Mio et les deux copies accidentelles de la fixture synthétique `/unused` et `/unused.part` ont été retirés. Aucun cache de tâche ne subsiste. Les quatre sorties et leurs manifests occupent 108 Kio dans `engine/build/m12/memory`. Le volume `/srv/ai` affichait 20 Gio libres avant et après. Le pack d'origine, ses sauvegardes et le worktree isolé sont préservés.
+
+Les services `ai-lan`, `comfyui`, `gpustack` et `opencode-ai` sont restés actifs. Le retour au témoin s'effectue en choisissant le mode W4A16 avec staging.
