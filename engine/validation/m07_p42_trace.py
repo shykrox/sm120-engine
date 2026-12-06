@@ -117,12 +117,15 @@ def replay_rows(source, candidate, reference, row_indices):
         weights = decode_fp4(weight_codes, weight_scales)
         # All E2M1/UE4M3 products are dyadic and exactly representable in binary64.
         accumulator = math.fsum(x * w for x, w in zip(activation, weights))
+        ideal_f32 = round_f32(accumulator)
         scaled = round_f32(accumulator * f32(alpha))
         witness = {
             "row": row, "weight_e2m1_sha256": hashlib.sha256(weight_codes).hexdigest(),
             "weight_ue4m3_sha256": hashlib.sha256(weight_scales).hexdigest(),
             "alpha_f32": f32(alpha), "exact_accumulator_f64": accumulator,
             "exact_scaled_f32": scaled, "exact_output_bf16": round_bf16(scaled),
+            "rounded_accumulator_f32": ideal_f32,
+            "rounded_accumulator_output_bf16": round_bf16(ideal_f32 * f32(alpha)),
             "candidate_output_bf16": bf16(candidate["output_bf16"][2 * row:2 * row + 2]),
             "reference_output_bf16": bf16(reference["output_bf16"][2 * row:2 * row + 2]),
         }
