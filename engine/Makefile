@@ -63,3 +63,7 @@ $(BUILD)/test-state-transaction: tests/state_transaction.cpp memory/state_transa
 .PHONY: test-state-transaction
 test-state-transaction: $(BUILD)/test-state-transaction
 	$(BUILD)/test-state-transaction
+
+$(BUILD)/test-qwen4-transaction: tests/qwen4_transaction.cpp memory/state_transaction.hpp memory/paged_kv.hpp runtime/qwen4_block.hpp model_formats/qwen4_weights.hpp
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) $< -o $@
