@@ -139,7 +139,7 @@ struct Rank {
     cublasHandle_t blas = nullptr;
     Device<BF16> embedding, final_norm, head;
     Device<float> residual, norm, query, key, attention, scores, gate, up, logits, frequencies;
-    Device<float> attention_partial, mlp_partial;
+    Device<float> attention_partial, mlp_partial, decode_attention_scratch;
     Device<float2> coefficients;
     Device<int> token;
     size_t resident_bytes = 0, uploaded_bytes = 0;
@@ -474,11 +474,21 @@ struct Rank {
         prepare_heads<<<heads + kv_heads, block, 0, stream>>>(
             query.get(), key.get(), layer.qnorm.get(), layer.knorm.get(), key_slot, coefficients.get(),
             c.dim, heads, float(c.epsilon));
-        attention_scores<<<dim3(grid(length, warps), heads), warp * warps, 0, stream>>>(
-            query.get(), layer.keys.get(), scores.get(), c.dim, kv_heads, heads / kv_heads, length);
-        softmax<<<heads, block, 0, stream>>>(scores.get(), length);
-        attention_values<<<heads, block, 0, stream>>>(
-            scores.get(), layer.values.get(), attention.get(), c.dim, kv_heads, heads / kv_heads, length);
+        if (decode_attention_scratch) {
+            const size_t parts = attention_parts(length);
+            const size_t tile = grid(length, parts);
+            partition_causal_attention<<<dim3(parts, heads), block, tile * sizeof(float), stream>>>(
+                query.get(), layer.keys.get(), layer.values.get(), decode_attention_scratch.get(),
+                c.dim, kv_heads, heads / kv_heads, position, tile);
+            merge_causal_attention<<<heads, block, 0, stream>>>(
+                decode_attention_scratch.get(), attention.get(), c.dim, parts);
+        } else {
+            attention_scores<<<dim3(grid(length, warps), heads), warp * warps, 0, stream>>>(
+                query.get(), layer.keys.get(), scores.get(), c.dim, kv_heads, heads / kv_heads, length);
+            softmax<<<heads, block, 0, stream>>>(scores.get(), length);
+            attention_values<<<heads, block, 0, stream>>>(
+                scores.get(), layer.values.get(), attention.get(), c.dim, kv_heads, heads / kv_heads, length);
+        }
         project(attention.get(), layer.o.get(), attention_partial.get(), c.hidden, qw);
         check(cudaGetLastError(), "launch TP2 attention partial");
     }
@@ -790,6 +800,14 @@ public:
         return prediction;
     }
 
+    void enable_partitioned_decode() {
+        const size_t entries = product(product(c.heads / 2, attention_parts(capacity)), c.dim + 2);
+        for (auto* rank : {&first, &second}) {
+            rank->select();
+            rank->decode_attention_scratch = rank->allocate<float>(entries);
+        }
+    }
+
     void enable_gemm_verification() {
         first.initialize_gemm();
         second.initialize_gemm();
@@ -870,6 +888,7 @@ public:
         std::cout
                   << ",\"fused_projections\":" << (fused ? "true" : "false")
                   << ",\"prefill_attention\":\"" << (prefill_partitioned ? "partitioned-fp32" : "dense-fp32") << '"'
+                  << ",\"decode_attention\":\"" << (first.decode_attention_scratch ? "partitioned-fp32" : "dense-fp32") << '"'
                   << ",\"prefill_projection\":\"" << prefill_projection << '"'
                   << ",\"prefill_chunk_size\":" << prefill_chunk_size
                   << ",\"prefill_chunks\":" << prefill_chunks
@@ -912,7 +931,7 @@ public:
 constexpr std::string_view usage =
     "Usage: sm120-tp2 MODEL --ids ID[,ID...] [--generate N | --verify-ids ID[,ID...] [--verify-sequential]] [--fused-projections] "
     "[--prefill-chunk N [--prefill-simt | --prefill-bf16x2] [--prefill-partitioned]] [--collective p2p|nccl] [--logits] [--timings] "
-    "[--dflash2 DRAFT [--dflash2-trace] [--verify-sequential]] [--verify-bf16x2]";
+    "[--dflash2 DRAFT [--dflash2-trace] [--verify-sequential]] [--verify-bf16x2] [--decode-partitioned]";
 
 size_t natural(std::string_view value) {
     size_t n = 0;
@@ -956,7 +975,7 @@ int run(int argc, char** argv) {
     std::vector<size_t> ids, verify_ids;
     size_t count = 1, prefill_chunk = 0;
     std::optional<std::filesystem::path> draft_path;
-    bool draft_trace = false, verify_gemm = false;
+    bool draft_trace = false, verify_gemm = false, decode_partitioned = false;
     bool show_logits = false, timings = false, fused = false, use_nccl = false;
     bool prefill_simt = false, prefill_bf16x2 = false, prefill_partitioned = false;
     bool verify_requested = false, verify_sequential = false, generate_requested = false;
@@ -969,6 +988,7 @@ int run(int argc, char** argv) {
         if (flag == "--prefill-simt") { prefill_simt = true; continue; }
         if (flag == "--prefill-bf16x2") { prefill_bf16x2 = true; continue; }
         if (flag == "--timings") { timings = true; continue; }
+        if (flag == "--decode-partitioned") { decode_partitioned = true; continue; }
         if (flag == "--verify-bf16x2") { verify_gemm = true; continue; }
         if (flag == "--verify-sequential") { verify_sequential = true; continue; }
         if (flag == "--dflash2-trace") { draft_trace = true; continue; }
@@ -1036,6 +1056,7 @@ int run(int argc, char** argv) {
     TP2 runtime(model, c, runtime_capacity, fused, use_nccl);
     if (draft_model) runtime.enable_dflash2(*draft_model, *draft_config);
     if (verify_gemm) runtime.enable_gemm_verification();
+    if (decode_partitioned) runtime.enable_partitioned_decode();
     const auto loaded = Clock::now();
     std::vector<float> logits(show_logits ? c.vocab : 0);
     int token;
