@@ -329,6 +329,34 @@ public:
         std::vector<unsigned char> codes, scales;
     };
 
+    // Lossless group-aligned column view prepared in RAM. The caller owns the
+    // returned buffers; the checkpoint itself is never rewritten or requantized.
+    static Q8Rows q8_column_shard(const Q8Rows& source, Size first, Size last) {
+        if (!source.rows || !source.columns || first >= last || last > source.columns ||
+            first % group_width || last % group_width ||
+            source.code_stride != aligned(source.columns, width_alignment) ||
+            source.scale_stride != source.code_stride / group_width * 2 ||
+            source.codes.size() != multiply(source.rows, source.code_stride) ||
+            source.scales.size() != multiply(source.rows, source.scale_stride))
+            throw std::invalid_argument("invalid Q8 column shard");
+        const Size columns = last - first;
+        const Size stride = aligned(columns, width_alignment);
+        const Size scale_stride = stride / group_width * 2;
+        Q8Rows result{source.rows, static_cast<size_t>(columns), static_cast<size_t>(stride),
+                      static_cast<size_t>(scale_stride),
+                      std::vector<unsigned char>(multiply(source.rows, stride), 0),
+                      std::vector<unsigned char>(multiply(source.rows, scale_stride), 0)};
+        const Size scale_first = first / group_width * 2;
+        const Size scale_bytes = columns / group_width * 2;
+        for (Size row = 0; row < source.rows; ++row) {
+            std::copy_n(source.codes.data() + row * source.code_stride + first, columns,
+                        result.codes.data() + row * stride);
+            std::copy_n(source.scales.data() + row * source.scale_stride + scale_first, scale_bytes,
+                        result.scales.data() + row * scale_stride);
+        }
+        return result;
+    }
+
     Q8Rows packed_q8_rows(const std::string& name, Size rows, Size columns) {
         const auto& operand = binding(name);
         const auto direct = operand.fields.find("object");

@@ -329,3 +329,7 @@ test-f011-ninfer-index: $(BUILD)/sm120-f011-ninfer-probe
 $(BUILD)/sm120-f011-ninfer-probe: tools/f011_ninfer_probe.cpp $(wildcard model_formats/*.hpp)
 	mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) $< -o $@
+
+$(BUILD)/test-f012-q8-columns: tests/f012_q8_columns.cpp model_formats/qwen4_weights.hpp
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) $< -o $@
