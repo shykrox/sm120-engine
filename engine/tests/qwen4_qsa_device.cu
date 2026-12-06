@@ -76,21 +76,46 @@ int main(int argc, char** argv) try {
                 if (position == 2052) {
                     const auto expected = reference.trace_forward(input);
                     compare(position, actual, expected.output);
-                    sm120::Qwen4QsaTrace selection;
-                    resident.trace_device_selection(selection);
-                    if (selection.position != position || selection.block_scores.empty() ||
-                        selection.selected.size() != 2049 || selection.selected != expected.selected ||
-                        selection.block_scores != expected.block_scores)
-                        throw std::runtime_error("device QSA selection or scores differed from the hybrid reference");
+                    const auto compare_selection = [&] {
+                        sm120::Qwen4QsaTrace selection;
+                        resident.trace_device_selection(selection);
+                        if (selection.position != position || selection.block_scores.empty() ||
+                            selection.selected.size() != 2049 || selection.selected != expected.selected ||
+                            selection.block_scores != expected.block_scores)
+                            throw std::runtime_error("device QSA selection or scores differed from the hybrid reference");
+                    };
+                    const auto require_no_selection = [&] {
+                        sm120::Qwen4QsaTrace selection;
+                        try {
+                            resident.trace_device_selection(selection);
+                        } catch (const std::logic_error&) {
+                            return;
+                        }
+                        throw std::runtime_error("device QSA exposed a stale selection");
+                    };
+                    compare_selection();
                     if (!std::ranges::equal(resident.transaction_state(), reference.transaction_state()))
                         throw std::runtime_error("resident QSA checkpoint does not expose the pending index sum");
                     resident.truncate(position - 1);
+                    require_no_selection();
                     if (run_resident(embedding(4)) == published_output)
                         throw std::runtime_error("alternate QSA suffix did not change the publication output");
                     resident.truncate(position - 1);
                     if (!std::ranges::equal(resident.transaction_state(), pending_before_publication))
                         throw std::runtime_error("resident QSA lost the pending sum before pool publication");
                     compare(position - 1, run_resident(embedding(position - 1)), published_output);
+                    bool rejected = false;
+                    try {
+                        resident.forward_device({activation.data, input.size(), device, nullptr});
+                    } catch (const std::invalid_argument&) {
+                        rejected = true;
+                    }
+                    if (!rejected || resident.size() != position)
+                        throw std::runtime_error("device QSA accepted an activation without a ready event");
+                    require_no_selection();
+                    compare(position, run_resident(input), expected.output);
+                    compare_selection();
+                    resident.truncate(position);
                     const auto historical = resident.trace_forward(input);
                     compare(position, historical.output, expected.output);
                     if (historical.block_scores.empty() || historical.selected.size() != 2049 ||
