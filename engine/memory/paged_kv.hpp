@@ -19,7 +19,7 @@ public:
         if (width || !width_ || !capacity_) throw std::logic_error("Invalid KV configuration");
         width = width_;
         capacity = capacity_;
-        pages.reserve((capacity + page_size - 1) / page_size);
+        pages.reserve((capacity - 1) / page_size + 1);
     }
     void append(const std::vector<float>& k, const std::vector<float>& v) {
         if (length >= capacity || k.size() != width || v.size() != width)
@@ -30,10 +30,21 @@ public:
         std::copy(v.begin(), v.end(), pages.back().values.begin() + offset);
         ++length;
     }
+    size_t size() const noexcept { return length; }
+
+    void truncate(size_t prefix) {
+        if (prefix > length) throw std::out_of_range("Cannot extend KV by truncation");
+        const auto retained = prefix ? (prefix - 1) / page_size + 1 : 0;
+        pages.erase(pages.begin() + retained, pages.end());
+        length = prefix;
+    }
+
     const float* key(size_t position) const {
+        if (position >= length) throw std::out_of_range("KV key outside committed rows");
         return pages[position / page_size].keys.data() + (position % page_size) * width;
     }
     const float* value(size_t position) const {
+        if (position >= length) throw std::out_of_range("KV value outside committed rows");
         return pages[position / page_size].values.data() + (position % page_size) * width;
     }
 };

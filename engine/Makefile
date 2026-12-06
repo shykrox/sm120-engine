@@ -55,3 +55,11 @@ $(BUILD)/sm120-qwen4: runtime/qwen4.cpp model_formats/qwen4_weights.hpp model_fo
 
 test-qwen4: $(BUILD)/sm120-qwen4
 	python3 -B tests/qwen4_test.py $<
+
+$(BUILD)/test-state-transaction: tests/state_transaction.cpp memory/state_transaction.hpp memory/paged_kv.hpp
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) $< -o $@
+
+.PHONY: test-state-transaction
+test-state-transaction: $(BUILD)/test-state-transaction
+	$(BUILD)/test-state-transaction
