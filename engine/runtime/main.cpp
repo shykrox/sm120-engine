@@ -40,14 +40,14 @@ template<class T> void array(std::ostream& out, const std::vector<T>& values) {
 
 int main(int argc, char** argv) try {
     if (argc < 2) throw std::runtime_error(
-        "Usage: sm120-run MODEL --ids ID[,ID...] [--generate N] [--seed N] [--temperature T] [--logits] [--json] [--nvfp4 [--packed DIR] [--modelopt [--cuda-head] | --fouroversix]]");
+        "Usage: sm120-run MODEL --ids ID[,ID...] [--generate N] [--seed N] [--temperature T] [--logits] [--forced-prefill N] [--json] [--nvfp4 [--packed DIR] [--modelopt [--cuda-head] | --fouroversix]]");
     std::vector<size_t> ids, generated;
     std::filesystem::path packed_directory;
     std::string accumulator_probe;
     size_t count = 1, seed = 0, trace_prefill = 0;
     double temperature = 0;
     bool logits = false, cuda = false, fp4 = false, fp32_head = false, timings = false, modelopt = false;
-    bool cuda_head = false, fouroversix = false;
+    bool cuda_head = false, fouroversix = false, trace_projections = false;
     for (int i = 2; i < argc; ++i) {
         std::string_view flag(argv[i]);
         if (flag == "--json") continue;
@@ -62,9 +62,11 @@ int main(int argc, char** argv) try {
         if (++i == argc) throw std::runtime_error("Missing option value");
         if (flag == "--packed") packed_directory = argv[i];
         else if (flag == "--ids") ids = parse_ids(argv[i]);
-        else if (flag == "--p42-trace-prefill") {
+        else if (flag == "--p42-trace-prefill" || flag == "--forced-prefill") {
+            if (trace_prefill) throw std::runtime_error("Only one forced prefill boundary is allowed");
             trace_prefill = natural(argv[i]);
-            if (!trace_prefill) throw std::runtime_error("Invalid p42 trace prefill length");
+            trace_projections = flag == "--p42-trace-prefill";
+            if (!trace_prefill) throw std::runtime_error("Invalid forced prefill length");
         }
         else if (flag == "--p42-accumulator-probe") accumulator_probe = argv[i];
         else if (flag == "--generate") count = natural(argv[i]);
@@ -88,9 +90,11 @@ int main(int argc, char** argv) try {
     if (modelopt && (!fp4 || packed_directory.empty() ||
                      !std::filesystem::equivalent(argv[1], packed_directory)))
         throw std::runtime_error("--modelopt requires --nvfp4 and --packed with the same model directory");
-    if (trace_prefill && (!modelopt || trace_prefill > ids.size() || count || !logits))
-        throw std::runtime_error("--p42-trace-prefill requires p42, --generate 0, --logits and a valid prefill boundary");
-    if (!accumulator_probe.empty() && !trace_prefill)
+    if (trace_prefill && (trace_prefill > ids.size() || count || !logits))
+        throw std::runtime_error("Forced prefill requires --generate 0, --logits and a valid boundary");
+    if (trace_projections && !modelopt)
+        throw std::runtime_error("--p42-trace-prefill requires ModelOpt");
+    if (!accumulator_probe.empty() && !trace_projections)
         throw std::runtime_error("--p42-accumulator-probe requires --p42-trace-prefill");
     sm120::Model model{std::filesystem::path(argv[1])};
     const auto config = sm120::Config::read(model);
@@ -133,7 +137,7 @@ int main(int argc, char** argv) try {
     std::vector<sm120::Vector> trace;
     for (size_t i = 0; i < ids.size(); ++i) {
 #ifdef SM120_ENABLE_CUDA
-        if (trace_prefill) sm120::nvfp4_trace_position(i, ids[i], accumulator_probe);
+        if (trace_projections) sm120::nvfp4_trace_position(i, ids[i], accumulator_probe);
 #endif
         scores = runtime.step(ids[i], trace_prefill ? i+1 >= trace_prefill : i+1 == ids.size());
         if (trace_prefill && i+1 >= trace_prefill) trace.push_back(scores);
