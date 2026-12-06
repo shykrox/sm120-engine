@@ -1,5 +1,4 @@
-#include "qwen4_block.hpp"
-#include "../moe/qwen4_experts.hpp"
+#include "qwen4_inference.hpp"
 
 #include <charconv>
 #include <iomanip>
@@ -62,20 +61,99 @@ static void block_trace(const sm120::Qwen4BlockTrace& trace,
     std::cout << '}';
 }
 
+static int run_graph(std::string_view operation, int argc, char** argv) {
+    const bool probe = operation == "graph-probe";
+    const bool generate = operation == "generate";
+    const int first = probe || generate ? 4 : 3;
+    if (argc <= first)
+        throw std::invalid_argument("provide at least one Qwen4 input token ID");
+    const auto parameter = first == 4 ? natural(argv[3]) : 0;
+    std::vector<uint64_t> ids;
+    for (int i = first; i < argc; ++i)
+        ids.push_back(natural(argv[i]));
+    sm120::Qwen4Weights pack(argv[2], sm120::Qwen4Weights::Tensor::embedding);
+    std::cout << std::setprecision(std::numeric_limits<float>::max_digits10);
+    if (probe) {
+        sm120::Qwen4CpuGraph graph(pack, parameter);
+        struct LayerEvidence {
+            size_t position;
+            size_t layer;
+            std::vector<size_t> experts;
+            double output_l2;
+            double state_l2;
+            float router_margin;
+        };
+        std::vector<LayerEvidence> evidence;
+        std::vector<float> final;
+        for (auto id : ids) {
+            final = graph.step(id, [&](size_t layer, const auto& trace, const auto& moe, const auto& residual) {
+                double square_sum = 0;
+                for (auto value : residual) {
+                    if (!std::isfinite(value))
+                        throw std::runtime_error("non-finite Qwen4 block output");
+                    square_sum += static_cast<double>(value) * value;
+                }
+                float rejected = -std::numeric_limits<float>::infinity();
+                for (size_t expert = 0; expert < moe.logits.size(); ++expert)
+                    if (std::ranges::find(moe.expert_ids, expert) == moe.expert_ids.end())
+                        rejected = std::max(rejected, moe.logits[expert]);
+                evidence.push_back({graph.position(), layer, moe.expert_ids, std::sqrt(square_sum),
+                                    trace.gdn_state_l2,
+                                    std::isfinite(rejected) ? moe.logits[moe.expert_ids.back()] - rejected : 0});
+            });
+        }
+        std::cout << "{\"backend\":\"cpu\",\"layers_executed\":" << parameter
+                  << ",\"token_ids\":";
+        array(ids);
+        std::cout << ",\"evidence\":[";
+        for (size_t i = 0; i < evidence.size(); ++i) {
+            const auto& entry = evidence[i];
+            std::cout << (i ? "," : "") << "{\"position\":" << entry.position
+                      << ",\"layer\":" << entry.layer << ",\"experts\":";
+            array(entry.experts);
+            std::cout << ",\"residual_l2\":" << entry.output_l2
+                      << ",\"gdn_state_l2\":" << entry.state_l2
+                      << ",\"router_margin\":" << entry.router_margin << '}';
+        }
+        std::cout << "],\"final_residual\":";
+        array(final);
+    } else {
+        const auto result = sm120::qwen4_generate(pack, ids, parameter);
+        std::cout << "{\"backend\":\"cpu\",\"layers_executed\":"
+                  << pack.configuration().at("num_hidden_layers").integer() << ",\"token_ids\":";
+        array(ids);
+        std::cout << ",\"generated_ids\":";
+        array(result.generated_ids);
+        std::cout << ",\"load_ms\":" << result.load_ms << ",\"prefill_ms\":" << result.prefill_ms
+                  << ",\"decode_ms\":";
+        array(result.decode_ms);
+        std::cout << ",\"last_logits\":";
+        array(result.logits);
+    }
+    std::cout << "}\n";
+    return 0;
+}
+
 int main(int argc, char** argv) try {
     using Weights = sm120::Qwen4Weights;
     const std::string_view operation = argc > 1 ? argv[1] : "";
-    if (operation == "generate" || operation == "forward" || operation == "prefill" ||
-        operation == "decode" || operation == "logits")
-        throw std::runtime_error(
-            "Qwen4 generation is unavailable. The layer-0 probes cover hyper-connections, GDN and MoE. "
-            "The remaining blocks, QSA, PLE and output head are required.");
+    if (operation == "generate" || operation == "forward" || operation == "graph-probe")
+        return run_graph(operation, argc, argv);
+    if (operation == "tokenizer-json" && argc == 3) {
+        Weights pack(argv[2], Weights::Tensor::embedding);
+        std::cout << pack.text_resource("tokenizer.json");
+        return 0;
+    }
     const bool full_block = operation == "block-forward";
     if (argc < 4 || (operation != "embed" && operation != "router-probe" &&
                      operation != "block-probe" && !full_block) ||
         (operation == "router-probe" && argc != 4))
         throw std::runtime_error(
-            "Usage: sm120-qwen4 embed PACK.ninfer TOKEN_ID [TOKEN_ID ...]\n"
+            "Usage: sm120-qwen4 generate PACK.ninfer NEW_TOKENS TOKEN_ID [TOKEN_ID ...]\n"
+            "       sm120-qwen4 forward PACK.ninfer TOKEN_ID [TOKEN_ID ...]\n"
+            "       sm120-qwen4 graph-probe PACK.ninfer DEPTH TOKEN_ID [TOKEN_ID ...]\n"
+            "       sm120-qwen4 tokenizer-json PACK.ninfer\n"
+            "       sm120-qwen4 embed PACK.ninfer TOKEN_ID [TOKEN_ID ...]\n"
             "       sm120-qwen4 router-probe PACK.ninfer BASIS_INDEX\n"
             "       sm120-qwen4 block-probe PACK.ninfer TOKEN_ID [TOKEN_ID ...]\n"
             "       sm120-qwen4 block-forward PACK.ninfer TOKEN_ID [TOKEN_ID ...]");

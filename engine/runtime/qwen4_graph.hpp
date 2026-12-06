@@ -25,6 +25,7 @@ class Qwen4Graph {
     std::unique_ptr<Ple> ple_;
     size_t ple_layer_ = 0;
     size_t position_ = 0;
+    bool failed_ = false;
     size_t max_positions_ = 0;
     size_t total_layers_ = 0;
 
@@ -56,11 +57,49 @@ public:
     size_t position() const noexcept { return position_; }
     size_t max_positions() const noexcept { return max_positions_; }
 
+    size_t size() const noexcept { return position_; }
+
+    void validate_cache_position() const {
+        if (failed_)
+            throw std::runtime_error("Qwen4 graph needs rollback after an incomplete step");
+        for (const auto& layer : layers_)
+            if (layer->qsa && layer->qsa->size() != position_)
+                throw std::logic_error("Qwen4 QSA cache position differs from graph cursor");
+    }
+
+    // StateTransaction restores the mutable byte spans before truncating KV.
+    void truncate(size_t prefix) {
+        if (prefix > position_)
+            throw std::out_of_range("Qwen4 graph cannot extend by truncation");
+        for (auto& layer : layers_)
+            if (layer->qsa)
+                layer->qsa->truncate(prefix);
+        position_ = prefix;
+        failed_ = false;
+    }
+
+    std::vector<std::span<std::byte>> transaction_state() {
+        std::vector<std::span<std::byte>> spans;
+        if (ple_)
+            spans = ple_->transaction_state();
+        for (auto& layer : layers_) {
+            if (layer->qsa) {
+                spans.push_back(layer->qsa->transaction_state());
+            } else {
+                const auto block = layer->block.transaction_state();
+                spans.insert(spans.end(), block.begin(), block.end());
+            }
+        }
+        return spans;
+    }
+
     template<class Trace>
     std::vector<float> step(uint64_t token, Trace&& observe) {
+        validate_cache_position();
         if (position_ == max_positions_)
             throw std::out_of_range("Qwen4 context limit reached");
         auto residual = layers_.front()->block.embed(token);
+        failed_ = true;
         for (size_t index = 0; index < layers_.size(); ++index) {
             auto& layer = *layers_[index];
             if (ple_ && index == ple_layer_)
@@ -74,6 +113,7 @@ public:
             observe(index, trace, moe, residual);
         }
         ++position_;
+        failed_ = false;
         return residual;
     }
 

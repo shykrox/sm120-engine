@@ -304,7 +304,7 @@ class Qwen4Qsa {
             pooled_keys_.reserve(pooled_keys_.size() * 2 + 1);
         cache_.push_back(std::move(current));
         if (!pooled.empty()) pooled_keys_.push_back(std::move(pooled));
-        pending_index_sum_ = std::move(index_sum);
+        std::ranges::copy(index_sum, pending_index_sum_.begin());
         return output;
     }
 
@@ -344,6 +344,20 @@ public:
         index_query_norm_ = pack.dense(base + "indexer_query_norm", std::array{index_dim_}, "bf16");
         index_key_norm_ = pack.dense(base + "indexer_key_norm", std::array{index_dim_}, "bf16");
         pending_index_sum_.resize(index_dim_);
+    }
+
+    size_t size() const noexcept { return cache_.size(); }
+
+    // Pair truncation with the pending sum restored by the sequence journal.
+    void truncate(size_t prefix) {
+        if (prefix > cache_.size())
+            throw std::out_of_range("Qwen4 QSA cannot extend cache by truncation");
+        cache_.resize(prefix);
+        pooled_keys_.resize(prefix / block_size_);
+    }
+
+    std::span<std::byte> transaction_state() {
+        return std::as_writable_bytes(std::span(pending_index_sum_));
     }
 
     std::vector<float> forward(std::span<const float> mixed_input) {

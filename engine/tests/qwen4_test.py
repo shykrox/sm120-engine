@@ -230,12 +230,11 @@ class Qwen4EmbeddingTest(unittest.TestCase):
         self.assertFalse(result.stdout)
         self.assertIn("row range", result.stderr)
 
-    def test_generation_reports_missing_operations_before_loading_weights(self):
+    def test_generation_requires_input_tokens_before_loading_weights(self):
         result = self.run_cli("generate", self.entry)
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(result.stdout)
-        for operator in ("GDN", "QSA", "PLE", "MoE"):
-            self.assertIn(operator, result.stderr)
+        self.assertIn("provide at least one Qwen4 input token ID", result.stderr)
 
 
 if __name__ == "__main__":

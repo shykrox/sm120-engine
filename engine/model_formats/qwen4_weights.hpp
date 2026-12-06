@@ -275,6 +275,24 @@ public:
             register_router(directory, config);
     }
 
+    std::string text_resource(const std::string& name) {
+        const auto id = directory_.at("components").at("text").at("resources").at(name).str();
+        for (const auto& descriptor : array(directory_.at("objects"))) {
+            if (descriptor.at("id").str() != id)
+                continue;
+            const auto offset = descriptor.at("offset").integer();
+            const auto size = descriptor.at("bytes").integer();
+            if (descriptor.at("kind").str() != "resource" ||
+                descriptor.at("encoding").str() != "raw_bytes_v1" || !size ||
+                size > 32 * 1024 * 1024 || offset > payload_bytes_ || size > payload_bytes_ - offset)
+                throw std::runtime_error("invalid NInfer text resource: " + name);
+            std::string data(size, '\0');
+            read_payload(offset, {reinterpret_cast<unsigned char*>(data.data()), data.size()});
+            return data;
+        }
+        throw std::runtime_error("missing NInfer text resource: " + name);
+    }
+
     const detail::Json& configuration() const {
         return directory_.at("components").at("text").at("config");
     }

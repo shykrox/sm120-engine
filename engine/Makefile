@@ -49,7 +49,7 @@ $(BUILD)/test-packed: tests/packed.cpp model_formats/packed_v1.hpp
 .PHONY: qwen4 test-qwen4
 qwen4: $(BUILD)/sm120-qwen4
 
-$(BUILD)/sm120-qwen4: runtime/qwen4.cpp runtime/qwen4_block.hpp moe/qwen4_experts.hpp model_formats/qwen4_weights.hpp model_formats/model.hpp
+$(BUILD)/sm120-qwen4: runtime/qwen4.cpp $(wildcard runtime/qwen4_*.hpp) moe/qwen4_experts.hpp model_formats/qwen4_weights.hpp model_formats/model.hpp
 	mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) $< -o $@
 
@@ -73,5 +73,9 @@ test-qwen4-qsa: $(BUILD)/test-qwen4-qsa
 	python3 -B tests/qwen4_qsa_test.py $<
 
 $(BUILD)/test-qwen4-qsa: tests/qwen4_qsa_probe.cpp $(wildcard runtime/qwen4_qsa.hpp) model_formats/qwen4_weights.hpp model_formats/model.hpp
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) $< -o $@
+
+$(BUILD)/test-qwen4-graph-transaction: tests/qwen4_graph_transaction.cpp memory/state_transaction.hpp $(wildcard runtime/qwen4_*.hpp) moe/qwen4_experts.hpp model_formats/qwen4_weights.hpp
 	mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) $< -o $@

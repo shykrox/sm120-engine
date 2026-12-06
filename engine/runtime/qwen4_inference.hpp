@@ -1,0 +1,109 @@
+#pragma once
+
+#include "qwen4_graph.hpp"
+#include "qwen4_head.hpp"
+#include "qwen4_ple.hpp"
+#include "qwen4_qsa.hpp"
+
+#include <chrono>
+
+namespace sm120 {
+
+using Qwen4CpuGraph = Qwen4Graph<Qwen4Ple, Qwen4Qsa>;
+
+struct Qwen4Generation {
+    std::vector<uint64_t> generated_ids;
+    std::vector<float> logits;
+    std::vector<double> decode_ms;
+    double load_ms = 0;
+    double prefill_ms = 0;
+};
+
+struct Qwen4TokenPolicy {
+    std::vector<bool> public_ids;
+    std::vector<uint64_t> stop_ids;
+
+    explicit Qwen4TokenPolicy(Qwen4Weights& pack) : public_ids(pack.vocab_size()) {
+        const auto tokenizer = detail::parse(pack.text_resource("tokenizer.json"));
+        const auto mark = [&](const detail::Json& field) {
+            const auto id = field.integer();
+            if (id >= public_ids.size())
+                throw std::runtime_error("tokenizer ID exceeds Qwen4 vocabulary");
+            public_ids[id] = true;
+        };
+        for (const auto& [text, id] : tokenizer.at("model").at("vocab").fields)
+            mark(id);
+        for (const auto& item : tokenizer.at("added_tokens").list)
+            mark(item.at("id"));
+        const auto generation = detail::parse(pack.text_resource("generation_config.json"));
+        const auto& eos = generation.at("eos_token_id");
+        if (eos.type == detail::Json::array) {
+            for (const auto& id : eos.list)
+                stop_ids.push_back(id.integer());
+        } else {
+            stop_ids.push_back(eos.integer());
+        }
+        for (auto id : stop_ids)
+            if (id >= public_ids.size() || !public_ids[id])
+                throw std::runtime_error("invalid Qwen4 stop token");
+    }
+
+    size_t greedy(std::span<const float> logits) const {
+        if (logits.size() != public_ids.size())
+            throw std::runtime_error("Qwen4 head returned wrong vocabulary size");
+        size_t best = logits.size();
+        for (size_t id = 0; id < logits.size(); ++id) {
+            if (!std::isfinite(logits[id]))
+                throw std::runtime_error("non-finite Qwen4 logit");
+            if (public_ids[id] && (best == logits.size() || logits[id] > logits[best]))
+                best = id;
+        }
+        if (best == logits.size())
+            throw std::runtime_error("empty Qwen4 public vocabulary");
+        return best;
+    }
+};
+
+inline Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>& input,
+                                      size_t count) {
+    using Clock = std::chrono::steady_clock;
+    const auto elapsed = [](auto a, auto b) {
+        return std::chrono::duration<double, std::milli>(b - a).count();
+    };
+    const auto& config = pack.configuration();
+    const auto depth = config.at("num_hidden_layers").integer();
+    const auto capacity = config.at("max_position_embeddings").integer();
+    if (input.empty() || input.size() > capacity || (count && count - 1 > capacity - input.size()))
+        throw std::invalid_argument("Qwen4 input and generation exceed context");
+    if (std::ranges::any_of(input, [&](auto id) { return id >= pack.vocab_size(); }))
+        throw std::invalid_argument("token ID outside Qwen4 vocabulary");
+
+    const auto started = Clock::now();
+    const Qwen4TokenPolicy tokens(pack);
+    Qwen4CpuGraph graph(pack, depth);
+    Qwen4Head head(pack);
+    const auto loaded = Clock::now();
+
+    std::vector<float> residual;
+    for (auto id : input)
+        residual = graph.step(id);
+
+    Qwen4Generation result;
+    result.logits = head.forward(residual);
+    const auto prefilled = Clock::now();
+    result.load_ms = elapsed(started, loaded);
+    result.prefill_ms = elapsed(loaded, prefilled);
+
+    for (size_t i = 0; i < count; ++i) {
+        const auto token = tokens.greedy(result.logits);
+        result.generated_ids.push_back(token);
+        if (std::ranges::find(tokens.stop_ids, token) != tokens.stop_ids.end() || i + 1 == count)
+            break;
+        const auto before = Clock::now();
+        result.logits = head.forward(graph.step(token));
+        result.decode_ms.push_back(elapsed(before, Clock::now()));
+    }
+    return result;
+}
+
+} // namespace sm120
