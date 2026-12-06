@@ -1,0 +1,158 @@
+{
+  "pack_revision": "9b2eaac585a2d961fef3c9a407e5d63a91be75f4",
+  "git_head": "2c134be48dee31586ff98cbe83612996a3447469",
+  "binary_sha256": "25f76ae2bf976f342f85cd1f782d1cf1ae401b9a6ad726ad2b84c2b395e1e7c8",
+  "device_results": [
+    {
+      "device": 0,
+      "model": "NVIDIA GeForce RTX 5080",
+      "synthetic_quantization_pass": true,
+      "manifest": "engine/build/m13/moe-w4a4/gpu0.manifest.json",
+      "manifest_sha256": "d7a6ea95fa37397b831ebcb61b46d6f2245ebe42294d1e26de1505bc385f9aa1"
+    },
+    {
+      "device": 1,
+      "model": "NVIDIA GeForce RTX 5080",
+      "synthetic_quantization_pass": true,
+      "manifest": "engine/build/m13/moe-w4a4/gpu1.manifest.json",
+      "manifest_sha256": "551b936cd1af8d7b41591f6610bf62eb214c62f082c69d0676f3f9f4df4a9a34"
+    }
+  ],
+  "tokens": [2229, 5631, 1725, 56485, 13],
+  "weight_bytes_per_observation": 14155872,
+  "gate_up_oracle_max_abs_all_cases": 0,
+  "numeric_metrics_equal_across_gpus": true,
+  "warm_cuda_event_repetitions": 100,
+  "observations": [
+    {
+      "position": 0,
+      "layer": 0,
+      "expert_ids": [26, 40, 67, 64, 249, 155, 231, 93],
+      "down_oracle_max_abs": 0,
+      "routed_w4a16_max_abs": 0.00975124538,
+      "routed_w4a16_rms": 0.00250313859,
+      "routed_w4a16_relative_rms": 0.0548628989,
+      "gpu0_gate_up_us": 10.4755201,
+      "gpu0_down_us": 5.55007982,
+      "gpu1_gate_up_us": 10.5164804,
+      "gpu1_down_us": 5.6627202
+    },
+    {
+      "position": 0,
+      "layer": 4,
+      "expert_ids": [167, 216, 52, 49, 41, 57, 86, 131],
+      "down_oracle_max_abs": 0,
+      "routed_w4a16_max_abs": 0.0137167536,
+      "routed_w4a16_rms": 0.00423712497,
+      "routed_w4a16_relative_rms": 0.0945567673,
+      "gpu0_gate_up_us": 10.4652796,
+      "gpu0_down_us": 5.52959967,
+      "gpu1_gate_up_us": 10.4755201,
+      "gpu1_down_us": 5.60127974
+    },
+    {
+      "position": 1,
+      "layer": 0,
+      "expert_ids": [72, 97, 95, 25, 100, 179, 5, 155],
+      "down_oracle_max_abs": 0,
+      "routed_w4a16_max_abs": 0.0105705336,
+      "routed_w4a16_rms": 0.00266433569,
+      "routed_w4a16_relative_rms": 0.0687293293,
+      "gpu0_gate_up_us": 10.45504,
+      "gpu0_down_us": 5.50912046,
+      "gpu1_gate_up_us": 10.45504,
+      "gpu1_down_us": 5.5603199
+    },
+    {
+      "position": 1,
+      "layer": 4,
+      "expert_ids": [26, 234, 44, 68, 176, 96, 120, 76],
+      "down_oracle_max_abs": 0,
+      "routed_w4a16_max_abs": 0.0238451138,
+      "routed_w4a16_rms": 0.00540449074,
+      "routed_w4a16_relative_rms": 0.0920598337,
+      "gpu0_gate_up_us": 10.4140797,
+      "gpu0_down_us": 5.60127974,
+      "gpu1_gate_up_us": 10.4447994,
+      "gpu1_down_us": 5.62175941
+    },
+    {
+      "position": 2,
+      "layer": 0,
+      "expert_ids": [74, 72, 252, 236, 97, 103, 79, 100],
+      "down_oracle_max_abs": 0.000122070312,
+      "routed_w4a16_max_abs": 0.0104583353,
+      "routed_w4a16_rms": 0.00272774695,
+      "routed_w4a16_relative_rms": 0.0687659134,
+      "gpu0_gate_up_us": 10.4038401,
+      "gpu0_down_us": 5.60127974,
+      "gpu1_gate_up_us": 10.45504,
+      "gpu1_down_us": 5.58080006
+    },
+    {
+      "position": 2,
+      "layer": 4,
+      "expert_ids": [231, 62, 104, 44, 52, 200, 202, 198],
+      "down_oracle_max_abs": 0,
+      "routed_w4a16_max_abs": 0.0113018565,
+      "routed_w4a16_rms": 0.00312211651,
+      "routed_w4a16_relative_rms": 0.107856342,
+      "gpu0_gate_up_us": 10.4140797,
+      "gpu0_down_us": 5.55647993,
+      "gpu1_gate_up_us": 10.4345589,
+      "gpu1_down_us": 5.64224005
+    },
+    {
+      "position": 3,
+      "layer": 0,
+      "expert_ids": [72, 173, 97, 236, 39, 77, 100, 232],
+      "down_oracle_max_abs": 0,
+      "routed_w4a16_max_abs": 0.0148819387,
+      "routed_w4a16_rms": 0.0024565005,
+      "routed_w4a16_relative_rms": 0.12412791,
+      "gpu0_gate_up_us": 10.4342394,
+      "gpu0_down_us": 5.50912046,
+      "gpu1_gate_up_us": 10.4959993,
+      "gpu1_down_us": 5.62175941
+    },
+    {
+      "position": 3,
+      "layer": 4,
+      "expert_ids": [176, 234, 44, 68, 159, 249, 149, 96],
+      "down_oracle_max_abs": 0,
+      "routed_w4a16_max_abs": 0.0130207837,
+      "routed_w4a16_rms": 0.00315437009,
+      "routed_w4a16_relative_rms": 0.10059059,
+      "gpu0_gate_up_us": 10.45504,
+      "gpu0_down_us": 5.5603199,
+      "gpu1_gate_up_us": 10.45504,
+      "gpu1_down_us": 5.63199997
+    },
+    {
+      "position": 4,
+      "layer": 0,
+      "expert_ids": [105, 111, 234, 72, 96, 49, 180, 116],
+      "down_oracle_max_abs": 0,
+      "routed_w4a16_max_abs": 0.0147973187,
+      "routed_w4a16_rms": 0.00339086776,
+      "routed_w4a16_relative_rms": 0.0604729204,
+      "gpu0_gate_up_us": 10.45504,
+      "gpu0_down_us": 5.5603199,
+      "gpu1_gate_up_us": 10.4652796,
+      "gpu1_down_us": 5.58080006
+    },
+    {
+      "position": 4,
+      "layer": 4,
+      "expert_ids": [253, 42, 104, 188, 68, 52, 234, 93],
+      "down_oracle_max_abs": 0,
+      "routed_w4a16_max_abs": 0.010221228,
+      "routed_w4a16_rms": 0.00314835492,
+      "routed_w4a16_relative_rms": 0.12481514,
+      "gpu0_gate_up_us": 10.4243202,
+      "gpu0_down_us": 5.5603199,
+      "gpu1_gate_up_us": 10.45504,
+      "gpu1_down_us": 5.64224005
+    }
+  ]
+}
