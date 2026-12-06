@@ -107,3 +107,6 @@ M13-ATTRIBUTION	independent_validator	Completed	reports/mission-13/sgemv-parity.
 M13-RESIDENCY	cuda_kernel_specialist	Review	reports/mission-13/device-residency.md	Résidus CUDA par P2P et sous-graphe MoE intégré, frontières hôte restantes
 M13-PREFILL	attention_kv_cache_specialist	Review	reports/mission-13/qwen4-prefill.md	GDN et projections QSA par segments, MoE et préparation encore mono-token
 M13-W4A4	nvfp4_specialist	Review	reports/mission-13/native-moe.md	OMMA sur experts réels intégré et mesuré, parité globale ouverte
+F007-QSA	cuda_kernel_specialist	Review	reports/fixes/f007.md	Conserver le chemin QSA résident expérimental et suivre les validations numériques à contexte long
+F007-GDN	independent_validator	Validated	reports/fixes/f007-gdn-alpha.md	Conserver les témoins d'arrondi CPU/CUDA et la portée des historiques étudiés
+F007-ASYNC	failure_regression_auditor	Validated	reports/fixes/f007.md	Préserver les tests d'échec HC et la restauration des états distribués

@@ -79,3 +79,7 @@ Qwen4 Feyd89 génère avec les banques d'experts routés résidentes sur les deu
 ## Mission 13
 
 Le chemin Qwen4 résiduel P2P atteint 28,37 ms/token sur le témoin court avec logits et IDs identiques au témoin rapide M12. Le prefill parcourt les couches par segments, avec projections Q8 multi-token pour GDN et QSA. La capture par sous-couche MoE reproduit le routage dynamique. Les experts W4A4 SM120a sont exécutés dans le forward réel et restent expérimentaux. [Résultats et limites](reports/mission-13/campaign.md)
+
+## Correctif F007
+
+Une variante QSA résidente relie les dix couches de decode Qwen4 à HC et conserve le chemin F006 comme repli. La préparation, la sélection sparse et la sortie ont été comparées sur des témoins réels, avec rollback et reprise après erreur ; le statut reste expérimental, notamment pour la parité RoPE générale et le prefill multi-token hybride. Les écarts alpha F006 ont été attribués, sur deux historiques, à l'arrondi de l'exponentielle CPU/CUDA. [Rapport](reports/fixes/f007.md) · [Diagnostic GDN](reports/fixes/f007-gdn-alpha.md) · [Tenseurs QSA réels](reports/fixes/f007-qsa-real-trace.md)
