@@ -45,3 +45,13 @@ $(BUILD)/sm120-pack: compiler/prepack.cpp runtime/qwen.hpp memory/paged_kv.hpp $
 $(BUILD)/test-packed: tests/packed.cpp model_formats/packed_v1.hpp
 	mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) $< -o $@
+
+.PHONY: qwen4 test-qwen4
+qwen4: $(BUILD)/sm120-qwen4
+
+$(BUILD)/sm120-qwen4: runtime/qwen4.cpp model_formats/qwen4_weights.hpp model_formats/model.hpp
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) $< -o $@
+
+test-qwen4: $(BUILD)/sm120-qwen4
+	python3 -B tests/qwen4_test.py $<
