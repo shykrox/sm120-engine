@@ -1,0 +1,247 @@
+{
+  "corpus_sha256": "8864d2474d7614cca5d19275cbd6db2e65a7998809649c5ec321b50cee18196b",
+  "bf16_reference_verified_sha256": "6b7487c3bd9528b95eb005fe5133cd08c6ba0514d9a00756589005340f837ae7",
+  "bf16_reference_revision": "b968826d9c46dd6066d109eabc6255188de91218",
+  "reference_image_id": "8aeb1595ac556c29bd9a7f40023341d07a0db6c52ce59faed394a1da6c80145c",
+  "bf16_oracle_source_sha256": "8d016cd7526c25d0a19b33113aa8cf84594036950312c27a8838317db243b315",
+  "m07_fixture": {
+    "category": "teacher_forced_diagnostic",
+    "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+    "target_ids": [
+      13,
+      15,
+      15
+    ],
+    "reference_perplexity": 3.7031883014069806,
+    "candidate_perplexity": 3.0307211464229895,
+    "nll_change": -0.20039355835712303,
+    "steps": [
+      {
+        "target": 13,
+        "reference_nll": 1.5576152084784456,
+        "candidate_nll": 1.1323152877218168,
+        "logits": {
+          "max_abs": 2.9784150118041994,
+          "rms": 0.7051681976300997,
+          "kl_reference_candidate": 0.07581026652997937,
+          "top10_overlap": 10,
+          "top_k": 10
+        }
+      },
+      {
+        "target": 15,
+        "reference_nll": 1.3579062703294105,
+        "candidate_nll": 1.1461164729399467,
+        "logits": {
+          "max_abs": 2.3523712185107426,
+          "rms": 0.5154009551084765,
+          "kl_reference_candidate": 0.031137949710104168,
+          "top10_overlap": 10,
+          "top_k": 10
+        }
+      },
+      {
+        "target": 15,
+        "reference_nll": 1.0120609762327073,
+        "candidate_nll": 1.0479700193074313,
+        "logits": {
+          "max_abs": 2.263868098347168,
+          "rms": 0.48143982158136106,
+          "kl_reference_candidate": 0.058679625626058066,
+          "top10_overlap": 9,
+          "top_k": 10
+        }
+      }
+    ],
+    "trace_sha256": {
+      "reference": "c0dc2b87fea79d556da5427202fd5e4fb23f5654fb218d15378c327641cd8128",
+      "candidate": "8efc669da3b57eff511a46075b391cd03b081dc4eebf000f2ae552fc1b8aba78"
+    }
+  },
+  "matched_m08_cases": [
+    {
+      "name": "p42",
+      "native_binary_sha256": "d77d58a58d33676eef422609f66b77ab31ad9756a367567026158aff3950bb31",
+      "native_manifest_sha256": "3faecfe7b4d76edc68825559362f426d11107fb59dd592c6e6655799ecc72445",
+      "category": "teacher_forced_diagnostic",
+      "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+      "target_ids": [
+        13,
+        15,
+        15
+      ],
+      "reference_perplexity": 3.7031883014069806,
+      "candidate_perplexity": 3.0307211464229895,
+      "nll_change": -0.20039355835712303,
+      "steps": [
+        {
+          "target": 13,
+          "reference_nll": 1.5576152084784456,
+          "candidate_nll": 1.1323152877218168,
+          "logits": {
+            "max_abs": 2.9784150118041994,
+            "rms": 0.7051681976300997,
+            "kl_reference_candidate": 0.07581026652997937,
+            "top10_overlap": 10,
+            "top_k": 10
+          }
+        },
+        {
+          "target": 15,
+          "reference_nll": 1.3579062703294105,
+          "candidate_nll": 1.1461164729399467,
+          "logits": {
+            "max_abs": 2.3523712185107426,
+            "rms": 0.5154009551084765,
+            "kl_reference_candidate": 0.031137949710104168,
+            "top10_overlap": 10,
+            "top_k": 10
+          }
+        },
+        {
+          "target": 15,
+          "reference_nll": 1.0120609762327073,
+          "candidate_nll": 1.0479700193074313,
+          "logits": {
+            "max_abs": 2.263868098347168,
+            "rms": 0.48143982158136106,
+            "kl_reference_candidate": 0.058679625626058066,
+            "top10_overlap": 9,
+            "top_k": 10
+          }
+        }
+      ],
+      "trace_sha256": {
+        "reference": "c0dc2b87fea79d556da5427202fd5e4fb23f5654fb218d15378c327641cd8128",
+        "candidate": "8efc669da3b57eff511a46075b391cd03b081dc4eebf000f2ae552fc1b8aba78"
+      }
+    },
+    {
+      "name": "arithmetic-fr",
+      "native_binary_sha256": "d77d58a58d33676eef422609f66b77ab31ad9756a367567026158aff3950bb31",
+      "native_manifest_sha256": "99ddf07a8048c491673c8d37b8fe94f02f388cd663b5d1862738fa32c1d70c37",
+      "category": "teacher_forced_diagnostic",
+      "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+      "target_ids": [
+        220,
+        24,
+        21,
+        13
+      ],
+      "reference_perplexity": 1.7199710283381875,
+      "candidate_perplexity": 1.7372816129858843,
+      "nll_change": 0.010014153495203404,
+      "steps": [
+        {
+          "target": 220,
+          "reference_nll": 0.38405272651602235,
+          "candidate_nll": 0.3314574575430565,
+          "logits": {
+            "max_abs": 3.316819277746811,
+            "rms": 0.9081567910380802,
+            "kl_reference_candidate": 0.04236364561062047,
+            "top10_overlap": 8,
+            "top_k": 10
+          }
+        },
+        {
+          "target": 24,
+          "reference_nll": 0.16410295017425539,
+          "candidate_nll": 0.05471657540144944,
+          "logits": {
+            "max_abs": 3.064844131604004,
+            "rms": 0.6708846823766317,
+            "kl_reference_candidate": 0.08562542565451174,
+            "top10_overlap": 10,
+            "top_k": 10
+          }
+        },
+        {
+          "target": 21,
+          "reference_nll": 0.00048403731255964075,
+          "candidate_nll": 0.00035638835421758947,
+          "logits": {
+            "max_abs": 2.4426074063256835,
+            "rms": 0.5178074214123807,
+            "kl_reference_candidate": 4.3056500470033114e-05,
+            "top10_overlap": 9,
+            "top_k": 10
+          }
+        },
+        {
+          "target": 13,
+          "reference_nll": 1.6205900727734592,
+          "candidate_nll": 1.8227559794583867,
+          "logits": {
+            "max_abs": 3.6969966915942383,
+            "rms": 1.217727265850466,
+            "kl_reference_candidate": 0.08416289042491726,
+            "top10_overlap": 9,
+            "top_k": 10
+          }
+        }
+      ],
+      "trace_sha256": {
+        "reference": "597344731eb9840ed233e687c0b1594e3db1b65d42bdaea60aa9f92708fe4498",
+        "candidate": "11e0f94e857182159802a26d584caeadfa998c2f791d38a7cc313118a2228f27"
+      }
+    },
+    {
+      "name": "code-en",
+      "native_binary_sha256": "d77d58a58d33676eef422609f66b77ab31ad9756a367567026158aff3950bb31",
+      "native_manifest_sha256": "b9804ff795b619b1774d6d11504e2e14f8aa70d77fa4fd48d80c7454e6d499f7",
+      "category": "teacher_forced_diagnostic",
+      "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+      "target_ids": [
+        220,
+        18,
+        13
+      ],
+      "reference_perplexity": 49.34074213719376,
+      "candidate_perplexity": 35.11801045651966,
+      "nll_change": -0.34003603498603674,
+      "steps": [
+        {
+          "target": 220,
+          "reference_nll": 3.5072271119999754,
+          "candidate_nll": 3.461075100043974,
+          "logits": {
+            "max_abs": 4.926205393040161,
+            "rms": 0.896395384073259,
+            "kl_reference_candidate": 0.09621911538560764,
+            "top10_overlap": 7,
+            "top_k": 10
+          }
+        },
+        {
+          "target": 18,
+          "reference_nll": 0.148613894868881,
+          "candidate_nll": 0.029927570428802668,
+          "logits": {
+            "max_abs": 5.141661169358521,
+            "rms": 1.1966628062658067,
+            "kl_reference_candidate": 0.1311537887492409,
+            "top10_overlap": 7,
+            "top_k": 10
+          }
+        },
+        {
+          "target": 13,
+          "reference_nll": 8.040409449962084,
+          "candidate_nll": 7.185139681400054,
+          "logits": {
+            "max_abs": 4.913680434716064,
+            "rms": 0.8701957113435519,
+            "kl_reference_candidate": 0.0020128945316681677,
+            "top10_overlap": 7,
+            "top_k": 10
+          }
+        }
+      ],
+      "trace_sha256": {
+        "reference": "716e6f65ecd5638534c3862e8d33f933513924a8332d766697f65833386ee829",
+        "candidate": "2b04cac3f9e06268cb12f5c4390b1e2527155dfb142aea63df5b8f75f98d1932"
+      }
+    }
+  ]
+}
