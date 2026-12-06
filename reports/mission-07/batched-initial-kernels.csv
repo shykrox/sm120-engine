@@ -1,0 +1,20 @@
+Time (%),Total Time (ns),Instances,Avg (ns),Med (ns),Min (ns),Max (ns),StdDev (ns),Name
+32.5,13540344,144,94030.2,94113.0,80449,97569,1815.0,"sm120::resident::<unnamed>::sum_peer_residual(float *, const float *, const float *, unsigned long)"
+24.6,10245484,144,71149.2,70657.0,66913,76385,2310.7,nvjet_sm120_tss_mma_320x32x64_2_80x16x64_tmaAB_alignCD4_bz_TNNN
+15.9,6624440,144,46003.1,46464.5,22753,72961,21883.0,nvjet_sm120_tss_mma_112x64x64_4_112x8x64_tmaAB_alignCD4_bz_TNNN
+6.3,2642693,72,36704.1,36720.0,36448,37088,161.5,"void sm120::resident::attention_scores_block<float>(const float *, const T1 *, float *, unsigned long, unsigned long, unsigned long, unsigned long, unsigned long)"
+4.1,1715190,72,23822.1,23712.0,23168,24801,458.7,nvjet_sm120_tss_mma_80x128x64_3_80x16x64_tmaAB_alignCD4_splitK_TNNN
+3.3,1378706,1,1378706.0,1378706.0,1378706,1378706,0.0,"sm120::resident::linear(const float *, const __nv_bfloat16 *, float *, unsigned long, unsigned long, const sm120::resident::DecodeStep *)"
+2.9,1201520,144,8343.9,8352.0,7968,8672,175.7,nvjet_sm120_tss_mma_128x32x64_4_32x16x64_tmaAB_alignCD4_splitK_TNNN
+2.6,1066897,144,7409.0,7424.0,3904,8576,577.6,"sm120::resident::rms_block(const float *, const __nv_bfloat16 *, float *, unsigned long, float)"
+2.4,1009231,72,14017.1,13984.0,13697,14624,212.9,"void sm120::resident::attention_values_block<float>(const float *, const T1 *, float *, unsigned long, unsigned long, unsigned long, unsigned long, unsigned long)"
+1.3,545340,288,1893.5,1887.5,1120,2720,513.4,"sm120::resident::pack_bf16_block(const float *, __nv_bfloat16 *, unsigned long)"
+1.2,485382,72,6741.4,6752.0,6080,6976,126.1,"sm120::resident::prepare_heads_block(float *, const float *, const __nv_bfloat16 *, const __nv_bfloat16 *, float *, const float2 *, unsigned long, unsigned long, unsigned long, unsigned long, float)"
+1.2,482441,216,2233.5,1504.0,1440,4000,1068.2,"void cublasLt::splitKreduce_kernel<(int)32, (int)16, int, float, float, float, float, (bool)0, float, float, float, (bool)1, (bool)0, (bool)0, (bool)0>(cublasLt::cublasSplitKParams<T6>, const T4 *, const T10 *, T9 *, T5 *, const T6 *, const T6 *, const T11 *, const T4 *, T11 *, void *, long, T6 *, int *, T6 *, T6 *, const T6 *, const T6 *, const T6 *, const T6 *, const T6 *)"
+1.0,402629,72,5592.1,5584.5,5536,5728,46.4,"sm120::resident::softmax_block(float *, unsigned long, unsigned long)"
+0.7,286307,72,3976.5,3936.0,3840,4352,99.0,"sm120::resident::swiglu_block(float *, const float *, unsigned long, unsigned long)"
+0.1,31616,1,31616.0,31616.0,31616,31616,0.0,"sm120::resident::greedy(const float *, int, int *)"
+0.0,7072,1,7072.0,7072.0,7072,7072,0.0,"sm120::resident::rms(const float *, const __nv_bfloat16 *, float *, unsigned long, float)"
+0.0,6273,2,3136.5,3136.5,3104,3169,46.0,"sm120::resident::embed_block(const __nv_bfloat16 *, float *, unsigned long, const int *, unsigned long)"
+0.0,2112,2,1056.0,1056.0,1024,1088,45.3,"sm120::resident::rope_frequencies(float *, unsigned long, float)"
+0.0,2080,2,1040.0,1040.0,960,1120,113.1,"sm120::resident::rope_coefficients_block(const float *, float2 *, unsigned long, unsigned long)"
