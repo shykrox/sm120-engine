@@ -8,9 +8,14 @@
 
 namespace {
 
-cudaStream_t* constructed_expert_stream = nullptr;
+struct ExpertStreams {
+    cudaStream_t primary = nullptr;
+    cudaStream_t shared = nullptr;
+};
+ExpertStreams* constructed_expert_streams = nullptr;
 struct Fault {
     cudaStream_t expert_stream = nullptr;
+    bool skip_fork = false;
     cudaEvent_t output_ready = nullptr;
     std::atomic<bool> release{false};
     bool injected = false;
@@ -36,13 +41,22 @@ extern "C" cudaError_t __real_cudaStreamSynchronize(cudaStream_t);
 
 extern "C" cudaError_t __wrap_cudaStreamCreateWithFlags(cudaStream_t* stream, unsigned int flags) {
     const auto status = __real_cudaStreamCreateWithFlags(stream, flags);
-    if (status == cudaSuccess && constructed_expert_stream)
-        *constructed_expert_stream = *stream;
+    if (status == cudaSuccess && constructed_expert_streams) {
+        auto& streams = *constructed_expert_streams;
+        if (!streams.primary)
+            streams.primary = *stream;
+        else
+            streams.shared = *stream;
+    }
     return status;
 }
 
 extern "C" cudaError_t __wrap_cudaEventRecord(cudaEvent_t event, cudaStream_t stream) {
     if (fault && stream == fault->expert_stream && !fault->output_ready) {
+        if (fault->skip_fork) {
+            fault->skip_fork = false;
+            return __real_cudaEventRecord(event, stream);
+        }
         const auto status = cudaLaunchHostFunc(stream, wait_for_drain, fault);
         if (status != cudaSuccess)
             return status;
@@ -75,13 +89,13 @@ int main(int argc, char** argv) {
     std::array<std::vector<size_t>, 2> placement;
     for (size_t layer = 0; layer < depth; ++layer)
         placement[layer % placement.size()].push_back(layer);
-    std::array<cudaStream_t, 2> expert_streams{};
-    constructed_expert_stream = &expert_streams[0];
+    std::array<ExpertStreams, 2> expert_streams{};
+    constructed_expert_streams = &expert_streams[0];
     sm120::Qwen4CudaExperts rank0(pack, 0, placement[0], true);
-    constructed_expert_stream = &expert_streams[1];
+    constructed_expert_streams = &expert_streams[1];
     sm120::Qwen4CudaExperts rank1(pack, 1, placement[1], true);
-    constructed_expert_stream = nullptr;
-    if (!expert_streams[0] || !expert_streams[1])
+    constructed_expert_streams = nullptr;
+    if (!expert_streams[0].primary || !expert_streams[1].primary)
         throw std::runtime_error("Qwen4 expert streams were not captured");
 
     sm120::Qwen4Head head(pack);
@@ -102,7 +116,7 @@ int main(int argc, char** argv) {
             const auto expected_state = graph.checkpoint();
             graph.restore(saved);
             const auto error_checkpoint = graph.checkpoint();
-            Fault wait_failure{expert_streams[device]};
+            Fault wait_failure{expert_streams[device].primary, !capture && expert_streams[device].shared};
             fault = &wait_failure;
             bool rejected_wait = false;
             try {

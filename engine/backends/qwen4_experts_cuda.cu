@@ -646,8 +646,9 @@ Qwen4DeviceActivation Qwen4CudaExperts::project_device_output(
     const auto enqueue = [&] {
         constexpr unsigned threads = 128;
 #ifdef SM120_F009_MOE_OVERLAP
-        // The shared branch reads the original FP32 activation independently of routing.
-        // The fork and join are recorded into the same graph as the two branches.
+        // The FP32 activation copy precedes enqueue() or graph launch. Both branches
+        // only read it, and rounding writes separate BF16 scratch. Capture records
+        // the fork and join as dependencies in the same graph as the two branches.
         check(cudaEventRecord(w.shared_input_ready, w.stream), "publish Qwen4 shared expert input");
 #endif
         round_routed_input<<<(w.hidden + threads - 1) / threads, threads, 0, w.stream>>>(
