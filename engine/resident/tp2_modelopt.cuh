@@ -16,6 +16,7 @@ class ModelOptPlan {
     cublasLtMatmulDesc_t operation{};
     cublasLtMatrixLayout_t a{}, b{}, c{};
     cublasLtMatmulHeuristicResult_t choice{};
+    bool weights_first = false;
 
 public:
     ModelOptPlan() = default;
@@ -30,41 +31,54 @@ public:
     }
 
     void set_weight_scales(const void* scales) {
-        modelopt_blas_check(cublasLtMatmulDescSetAttribute(operation, CUBLASLT_MATMUL_DESC_B_SCALE_POINTER,
+        const auto attribute = weights_first ? CUBLASLT_MATMUL_DESC_A_SCALE_POINTER : CUBLASLT_MATMUL_DESC_B_SCALE_POINTER;
+        modelopt_blas_check(cublasLtMatmulDescSetAttribute(operation, attribute,
                                                          &scales, sizeof(scales)), "set TP2 NVFP4 weight scales");
     }
 
     void initialize(cublasLtHandle_t handle, cublasLtMatmulPreference_t preferences, size_t workspace_bytes,
-                    size_t rows, size_t width, bool partial, const void* a_scale, const void* b_scale) {
+                    size_t rows, size_t width, size_t tokens, bool partial,
+                    const void* activation_scales, const void* weight_scales) {
+        // Keep the historical M=1 algorithm. For blocks, column-major W X^T
+        // is the row-major token-by-output tensor expected by the rest of TP2.
+        weights_first = tokens > 1;
+        const size_t m = weights_first ? rows : tokens;
+        const size_t n = weights_first ? tokens : rows;
         modelopt_blas_check(cublasLtMatmulDescCreate(&operation, CUBLAS_COMPUTE_32F, CUDA_R_32F),
                             "create TP2 NVFP4 operation");
         const cublasOperation_t tran = CUBLAS_OP_T;
         const auto scale_mode = CUBLASLT_MATMUL_MATRIX_SCALE_VEC16_UE4M3;
         modelopt_blas_check(cublasLtMatmulDescSetAttribute(operation, CUBLASLT_MATMUL_DESC_TRANSA, &tran, sizeof(tran)),
-                            "transpose TP2 NVFP4 activation layout");
+                            "transpose first TP2 NVFP4 operand");
         modelopt_blas_check(cublasLtMatmulDescSetAttribute(operation, CUBLASLT_MATMUL_DESC_A_SCALE_MODE,
                                                          &scale_mode, sizeof(scale_mode)), "set TP2 NVFP4 activation scale mode");
         modelopt_blas_check(cublasLtMatmulDescSetAttribute(operation, CUBLASLT_MATMUL_DESC_B_SCALE_MODE,
                                                          &scale_mode, sizeof(scale_mode)), "set TP2 NVFP4 weight scale mode");
-        modelopt_blas_check(cublasLtMatmulDescSetAttribute(operation, CUBLASLT_MATMUL_DESC_A_SCALE_POINTER,
-                                                         &a_scale, sizeof(a_scale)), "set TP2 NVFP4 activation scales");
-        set_weight_scales(b_scale);
-        modelopt_blas_check(cublasLtMatrixLayoutCreate(&a, CUDA_R_4F_E2M1, width, 1, width), "describe TP2 NVFP4 activation");
-        modelopt_blas_check(cublasLtMatrixLayoutCreate(&b, CUDA_R_4F_E2M1, width, rows, width), "describe TP2 NVFP4 weight");
-        modelopt_blas_check(cublasLtMatrixLayoutCreate(&c, partial ? CUDA_R_32F : CUDA_R_16BF, 1, rows, 1),
+        const auto activation_attribute = weights_first ? CUBLASLT_MATMUL_DESC_B_SCALE_POINTER :
+                                                           CUBLASLT_MATMUL_DESC_A_SCALE_POINTER;
+        modelopt_blas_check(cublasLtMatmulDescSetAttribute(operation, activation_attribute,
+                                                         &activation_scales, sizeof(activation_scales)),
+                            "set TP2 NVFP4 activation scales");
+        set_weight_scales(weight_scales);
+        modelopt_blas_check(cublasLtMatrixLayoutCreate(&a, CUDA_R_4F_E2M1, width, m, width), "describe first TP2 NVFP4 operand");
+        modelopt_blas_check(cublasLtMatrixLayoutCreate(&b, CUDA_R_4F_E2M1, width, n, width), "describe second TP2 NVFP4 operand");
+        modelopt_blas_check(cublasLtMatrixLayoutCreate(&c, partial ? CUDA_R_32F : CUDA_R_16BF, m, n, m),
                             "describe TP2 NVFP4 output");
         int found = 0;
         modelopt_blas_check(cublasLtMatmulAlgoGetHeuristic(handle, operation, a, b, c, c, preferences, 1, &choice, &found),
                             "find TP2 NVFP4 algorithm");
         if (!found || choice.state != CUBLAS_STATUS_SUCCESS || choice.workspaceSize > workspace_bytes)
-            throw std::runtime_error("No cuBLASLt TP2 NVFP4 algorithm for M=1, N=" + std::to_string(rows) +
+            throw std::runtime_error("No cuBLASLt TP2 NVFP4 algorithm for M=" + std::to_string(tokens) +
+                                     ", N=" + std::to_string(rows) +
                                      ", K=" + std::to_string(width) + (partial ? " (FP32)" : " (BF16)"));
     }
 
     void multiply(cublasLtHandle_t handle, const void* packed, const void* weights, void* output,
                   float alpha, void* workspace, cudaStream_t stream) const {
         const float beta = 0.0f;
-        modelopt_blas_check(cublasLtMatmul(handle, operation, &alpha, packed, a, weights, b, &beta, output, c, output, c,
+        const void* const first = weights_first ? weights : packed;
+        const void* const second = weights_first ? packed : weights;
+        modelopt_blas_check(cublasLtMatmul(handle, operation, &alpha, first, a, second, b, &beta, output, c, output, c,
                                           &choice.algo, workspace, choice.workspaceSize, stream), "launch TP2 NVFP4 W4A4");
     }
 };

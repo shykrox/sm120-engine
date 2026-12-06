@@ -82,7 +82,19 @@ struct Layer {
     std::unique_ptr<ModelOptLayer> modelopt;
 };
 
-enum class BlockProjection { simt, bf16, bf16x2 };
+enum class BlockProjection { simt, bf16, bf16x2, modelopt };
+
+using ModelOptPlanKey = std::tuple<size_t, size_t, bool>;
+
+struct ModelOptScratch {
+    Device<uint8_t> payload, scales;
+    Device<BF16> output;
+};
+
+struct ModelOptBlock {
+    ModelOptScratch scratch;
+    std::map<std::pair<size_t, ModelOptPlanKey>, ModelOptPlan> plans;
+};
 
 struct BlockBuffers {
     Device<float> residual, norm, query, key, attention, scores;
@@ -91,6 +103,7 @@ struct BlockBuffers {
     bool partitioned_attention = false;
     Device<int> tokens, predictions;
     Device<BF16> gemm_input, gemm_input_low;
+    std::unique_ptr<ModelOptBlock> modelopt;
 };
 
 #ifdef SM120_TP2_NCCL
@@ -159,9 +172,9 @@ struct Rank {
     Device<float2> coefficients;
     Device<int> token;
     std::unique_ptr<ModelOptBlas> modelopt;
-    std::map<std::tuple<size_t, size_t, bool>, ModelOptPlan> modelopt_plans;
-    Device<uint8_t> packed_activation, activation_scales, modelopt_workspace;
-    Device<BF16> modelopt_output;
+    std::map<ModelOptPlanKey, ModelOptPlan> modelopt_plans;
+    ModelOptScratch modelopt_scratch;
+    Device<uint8_t> modelopt_workspace;
     size_t resident_bytes = 0, uploaded_bytes = 0;
     std::vector<Layer> layers;
 
@@ -181,7 +194,7 @@ struct Rank {
 
     void select() const { check(cudaSetDevice(id), "select TP2 CUDA rank"); }
 
-    template<class T> Device<T> allocate(size_t count) {
+    template<class T> Device<T> allocate(size_t count, bool temporary = false) {
         const size_t bytes = product(count, sizeof(T));
         constexpr size_t reserve = 256 * mib;
         size_t free = 0, total = 0;
@@ -191,7 +204,7 @@ struct Rank {
                                      std::to_string(id));
         T* allocation = nullptr;
         check(cudaMalloc(&allocation, bytes), "allocate TP2 tensor");
-        resident_bytes += bytes;
+        if (!temporary) resident_bytes += bytes;
         return Device<T>(allocation, DeviceFree{id});
     }
 
@@ -223,16 +236,7 @@ struct Rank {
     }
 
     template<class T> Device<T> allocate_temporary(size_t count) {
-        const size_t bytes = product(count, sizeof(T));
-        constexpr size_t reserve = 256 * mib;
-        size_t free = 0, total = 0;
-        check(cudaMemGetInfo(&free, &total), "query free CUDA memory for TP2 block execution");
-        if (free < reserve || bytes > free - reserve)
-            throw std::runtime_error("TP2 block execution would exceed free VRAM minus 256 MiB on CUDA rank " +
-                                     std::to_string(id));
-        T* allocation = nullptr;
-        check(cudaMalloc(&allocation, bytes), "allocate TP2 block tensor");
-        return Device<T>(allocation, DeviceFree{id});
+        return allocate<T>(count, true);
     }
 
     void transfer_cache_range(float* storage, size_t position, size_t count, size_t width, bool restore) {
@@ -251,16 +255,20 @@ struct Rank {
 
     static constexpr size_t modelopt_workspace_bytes = 16 * mib;
 
-    void initialize_modelopt(const Config& c) {
+    ModelOptScratch allocate_modelopt_scratch(const Config& c, size_t count, bool temporary) {
         const size_t local_query = c.heads / 2 * c.dim;
         const size_t local_intermediate = c.intermediate / 2;
         const size_t width = std::max({c.hidden, local_query, local_intermediate});
         const size_t rows = std::max(local_query, local_intermediate);
+        return {allocate<uint8_t>(product(count, width / 2), temporary),
+                allocate<uint8_t>(packed_v1::scale_bytes(count, width), temporary),
+                allocate<BF16>(product(count, rows), temporary)};
+    }
+
+    void initialize_modelopt(const Config& c) {
         modelopt = std::make_unique<ModelOptBlas>(modelopt_workspace_bytes);
-        packed_activation = allocate<uint8_t>(width / 2);
-        activation_scales = allocate<uint8_t>(packed_v1::scale_bytes(1, width));
+        modelopt_scratch = allocate_modelopt_scratch(c, 1, false);
         modelopt_workspace = allocate<uint8_t>(modelopt_workspace_bytes);
-        modelopt_output = allocate<BF16>(rows);
     }
 
     ModelOptWeight load_modelopt(const std::filesystem::path& directory, const std::string& name,
@@ -285,7 +293,8 @@ struct Rank {
         const auto [plan, created] = modelopt_plans.try_emplace({weight.rows, weight.width, weight.partial});
         if (created)
             plan->second.initialize(modelopt->handle, modelopt->preferences, modelopt_workspace_bytes,
-                                    weight.rows, weight.width, weight.partial, activation_scales.get(), weight.scales.get());
+                                    weight.rows, weight.width, 1, weight.partial,
+                                    modelopt_scratch.scales.get(), weight.scales.get());
         weight.plan = &plan->second;
         return weight;
     }
@@ -368,19 +377,42 @@ struct Rank {
         linear<<<grid(rows, warps), warp * warps, 0, stream>>>(x, w, target, rows, width);
     }
 
-    void project_modelopt(const float* input, const ModelOptWeight& weight, float* output) const {
-        check(cudaMemsetAsync(activation_scales.get(), 0, packed_v1::scale_bytes(1, weight.width), stream),
+    void project_modelopt(const float* input, const ModelOptWeight& weight, float* output,
+                          const ModelOptScratch& scratch, ModelOptPlan& plan, size_t count) const {
+        check(cudaMemsetAsync(scratch.scales.get(), 0, packed_v1::scale_bytes(count, weight.width), stream),
               "clear TP2 NVFP4 scale tile padding");
         constexpr unsigned threads = 128;
-        nvfp4_cuda::pack<<<grid(weight.width / nvfp4_cuda::group_width, threads), threads, 0, stream>>>(
-            packed_activation.get(), activation_scales.get(), input, 1, weight.width, weight.activation_scale, true);
+        const size_t groups = count * (weight.width / nvfp4_cuda::group_width);
+        nvfp4_cuda::pack<<<grid(groups, threads), threads, 0, stream>>>(
+            scratch.payload.get(), scratch.scales.get(), input, count, weight.width, weight.activation_scale, true);
         check(cudaGetLastError(), "pack TP2 ModelOpt activations");
-        weight.plan->set_weight_scales(weight.scales.get());
-        void* const target = weight.partial ? static_cast<void*>(output) : static_cast<void*>(modelopt_output.get());
-        weight.plan->multiply(modelopt->handle, packed_activation.get(), weight.payload.get(), target,
-                              weight.partial ? 1.0f : weight.alpha, modelopt_workspace.get(), stream);
-        if (!weight.partial)
-            modelopt_widen<<<grid(weight.rows), block, 0, stream>>>(modelopt_output.get(), output, weight.rows);
+        plan.set_weight_scales(weight.scales.get());
+        void* const target = weight.partial ? static_cast<void*>(output) : static_cast<void*>(scratch.output.get());
+        plan.multiply(modelopt->handle, scratch.payload.get(), weight.payload.get(), target,
+                      weight.partial ? 1.0f : weight.alpha, modelopt_workspace.get(), stream);
+        if (!weight.partial) {
+            const size_t entries = count * weight.rows;
+            modelopt_widen<<<grid(entries), block, 0, stream>>>(scratch.output.get(), output, entries);
+        }
+    }
+
+    void project_modelopt(const float* input, const ModelOptWeight& weight, float* output) const {
+        project_modelopt(input, weight, output, modelopt_scratch, *weight.plan, 1);
+    }
+
+    void project_modelopt_block(const BlockBuffers& b, const float* input, const ModelOptWeight& weight,
+                                float* output, size_t count) const {
+        if (count == 1) {
+            project_modelopt(input, weight, output);
+            return;
+        }
+        auto& [scratch, plans] = *b.modelopt;
+        const auto [plan, created] = plans.try_emplace({count, {weight.rows, weight.width, weight.partial}});
+        if (created)
+            plan->second.initialize(modelopt->handle, modelopt->preferences, modelopt_workspace_bytes,
+                                    weight.rows, weight.width, count, weight.partial,
+                                    scratch.scales.get(), weight.scales.get());
+        project_modelopt(input, weight, output, scratch, plan->second, count);
     }
 
     void project_group(size_t width, bool fused, ProjectionRows a, ProjectionRows b,
@@ -415,7 +447,10 @@ struct Rank {
         b.mlp_partial = allocate_temporary<float>(product(count, c.hidden));
         b.coefficients = allocate_temporary<float2>(product(count, c.dim / 2));
         b.tokens = allocate_temporary<int>(count);
-        if (projection != BlockProjection::simt) {
+        if (projection == BlockProjection::modelopt && count > 1) {
+            b.modelopt = std::make_unique<ModelOptBlock>();
+            b.modelopt->scratch = allocate_modelopt_scratch(c, count, true);
+        } else if (projection == BlockProjection::bf16 || projection == BlockProjection::bf16x2) {
             const size_t elements = product(count, std::max({c.hidden, qw, c.intermediate / 2}));
             b.gemm_input = allocate_temporary<BF16>(elements);
             if (projection == BlockProjection::bf16x2) b.gemm_input_low = allocate_temporary<BF16>(elements);
@@ -504,9 +539,15 @@ struct Rank {
         const size_t length = base_position + count;
         rms_block<<<dim3(1, count), block, 0, stream>>>(
             b.residual.get(), layer.pre.get(), b.norm.get(), c.hidden, float(c.epsilon));
-        project_group_block(b, c.hidden, count, fused,
-            {layer.q.get(), b.query.get(), qw}, {layer.k.get(), b.key.get(), kw},
-            {layer.v.get(), layer.values.get() + base_position * kw, kw});
+        float* const value_slot = layer.values.get() + base_position * kw;
+        if (layer.modelopt) {
+            project_modelopt_block(b, b.norm.get(), layer.modelopt->q, b.query.get(), count);
+            project_modelopt_block(b, b.norm.get(), layer.modelopt->k, b.key.get(), count);
+            project_modelopt_block(b, b.norm.get(), layer.modelopt->v, value_slot, count);
+        } else {
+            project_group_block(b, c.hidden, count, fused,
+                {layer.q.get(), b.query.get(), qw}, {layer.k.get(), b.key.get(), kw}, {layer.v.get(), value_slot, kw});
+        }
         prepare_heads_block<<<dim3(heads + kv_heads, count), block, 0, stream>>>(
             b.query.get(), b.key.get(), layer.qnorm.get(), layer.knorm.get(), layer.keys.get(),
             b.coefficients.get(), c.dim, heads, kv_heads, base_position, float(c.epsilon));
@@ -527,7 +568,10 @@ struct Rank {
                 b.scores.get(), layer.values.get(), b.attention.get(), c.dim, kv_heads,
                 heads / kv_heads, length, base_position);
         }
-        project_block(b, b.attention.get(), {layer.o.get(), b.attention_partial.get(), c.hidden}, qw, count);
+        if (layer.modelopt)
+            project_modelopt_block(b, b.attention.get(), layer.modelopt->o, b.attention_partial.get(), count);
+        else
+            project_block(b, b.attention.get(), {layer.o.get(), b.attention_partial.get(), c.hidden}, qw, count);
         check(cudaGetLastError(), "launch TP2 block attention partial");
     }
 
@@ -537,19 +581,19 @@ struct Rank {
         const size_t width = c.intermediate / 2;
         rms_block<<<dim3(1, count), block, 0, stream>>>(
             b.residual.get(), layer.post.get(), b.norm.get(), c.hidden, float(c.epsilon));
-        project_group_block(b, c.hidden, count, fused,
-            {layer.gate.get(), b.gate.get(), width}, {layer.up.get(), b.up.get(), width});
+        if (layer.modelopt) {
+            project_modelopt_block(b, b.norm.get(), layer.modelopt->gate, b.gate.get(), count);
+            project_modelopt_block(b, b.norm.get(), layer.modelopt->up, b.up.get(), count);
+        } else {
+            project_group_block(b, c.hidden, count, fused,
+                {layer.gate.get(), b.gate.get(), width}, {layer.up.get(), b.up.get(), width});
+        }
         swiglu_block<<<grid(width * count), block, 0, stream>>>(b.gate.get(), b.up.get(), width, count);
-        project_block(b, b.gate.get(), {layer.down.get(), b.mlp_partial.get(), c.hidden}, width, count);
+        if (layer.modelopt)
+            project_modelopt_block(b, b.gate.get(), layer.modelopt->down, b.mlp_partial.get(), count);
+        else
+            project_block(b, b.gate.get(), {layer.down.get(), b.mlp_partial.get(), c.hidden}, width, count);
         check(cudaGetLastError(), "launch TP2 block MLP partial");
-    }
-
-    void reduce_block(cudaEvent_t event, float* residual, const float* local,
-                      const float* peer, size_t width, size_t count) {
-        check(cudaStreamWaitEvent(stream, event), "wait for remote TP2 block partial");
-        sum_peer_residual<<<grid(width * count), block, 0, stream>>>(
-            residual, local, peer, width * count);
-        check(cudaGetLastError(), "launch TP2 block peer reduction");
     }
 
     void predict_block(const Config& c, size_t count, const BlockBuffers& b) {
@@ -630,12 +674,12 @@ struct Rank {
 
     void publish(cudaEvent_t event) const { check(cudaEventRecord(event, stream), "publish TP2 partial"); }
 
-    void reduce(cudaEvent_t event, const float* local, const float* peer, size_t width, float alpha) {
+    void reduce(cudaEvent_t event, float* residual, const float* local, const float* peer, size_t width, float alpha) {
         check(cudaStreamWaitEvent(stream, event), "wait for remote TP2 partial");
         if (alpha)
-            modelopt_add_residual<true><<<grid(width), block, 0, stream>>>(residual.get(), local, peer, width, alpha);
+            modelopt_add_residual<true><<<grid(width), block, 0, stream>>>(residual, local, peer, width, alpha);
         else
-            sum_peer_residual<<<grid(width), block, 0, stream>>>(residual.get(), local, peer, width);
+            sum_peer_residual<<<grid(width), block, 0, stream>>>(residual, local, peer, width);
         check(cudaGetLastError(), "launch peer FP32 reduction");
     }
 
@@ -663,6 +707,7 @@ class TP2 {
     size_t position = 0, returned_ids = 0, logit_copies = 0;
     size_t target_forward_vectors = 0, input_vectors = 0;
     size_t collective_groups = 0, prefill_chunk_size = 0, prefill_chunks = 0;
+    size_t modelopt_matrix_chunks = 0;
     bool prefill_partitioned = false;
     const char* prefill_projection = "simt-fp32";
     size_t verified_blocks = 0, verified_proposals = 0;
@@ -674,30 +719,18 @@ class TP2 {
 #ifdef SM120_TP2_NCCL
     NcclPair nccl;
 
-    void all_reduce(float* a, float* b, float alpha) {
-        nccl.sum(a, b, c.hidden, first.stream, second.stream);
-        const auto add = [&](Rank& rank, const float* result) {
+    void all_reduce(float* a, float* b, float* residual_a, float* residual_b, size_t width, float alpha) {
+        nccl.sum(a, b, width, first.stream, second.stream);
+        const auto add = [&](Rank& rank, float* residual, const float* result) {
             rank.select();
             if (alpha)
-                modelopt_add_residual<false><<<grid(c.hidden), block, 0, rank.stream>>>(
-                    rank.residual.get(), result, nullptr, c.hidden, alpha);
+                modelopt_add_residual<false><<<grid(width), block, 0, rank.stream>>>(residual, result, nullptr, width, alpha);
             else
-                add_residual<<<grid(c.hidden), block, 0, rank.stream>>>(rank.residual.get(), result, c.hidden);
+                add_residual<<<grid(width), block, 0, rank.stream>>>(residual, result, width);
             check(cudaGetLastError(), "add NCCL result to the residual");
         };
-        add(first, a);
-        add(second, b);
-    }
-
-    void all_reduce_block(BlockBuffers& a, BlockBuffers& b, float* partial_a, float* partial_b, size_t count) {
-        const size_t width = product(c.hidden, count);
-        nccl.sum(partial_a, partial_b, width, first.stream, second.stream);
-        first.select();
-        add_residual<<<grid(width), block, 0, first.stream>>>(a.residual.get(), partial_a, width);
-        check(cudaGetLastError(), "add rank 0 TP2 block result");
-        second.select();
-        add_residual<<<grid(width), block, 0, second.stream>>>(b.residual.get(), partial_b, width);
-        check(cudaGetLastError(), "add rank 1 TP2 block result");
+        add(first, residual_a, a);
+        add(second, residual_b, b);
     }
 
     void layer_nccl(size_t i, float attention_alpha, float mlp_alpha) {
@@ -705,26 +738,30 @@ class TP2 {
         first.attention_rank(c, i, position, fused);
         second.select();
         second.attention_rank(c, i, position, fused);
-        all_reduce(first.attention_partial.get(), second.attention_partial.get(), attention_alpha);
+        all_reduce(first.attention_partial.get(), second.attention_partial.get(),
+                   first.residual.get(), second.residual.get(), c.hidden, attention_alpha);
         first.select();
         first.mlp_rank(c, i, fused);
         second.select();
         second.mlp_rank(c, i, fused);
-        all_reduce(first.mlp_partial.get(), second.mlp_partial.get(), mlp_alpha);
+        all_reduce(first.mlp_partial.get(), second.mlp_partial.get(),
+                   first.residual.get(), second.residual.get(), c.hidden, mlp_alpha);
     }
 
-    void layer_nccl_block(size_t i, size_t base_position, size_t count,
+    void layer_nccl_block(size_t i, size_t base_position, size_t count, float attention_alpha, float mlp_alpha,
                          BlockBuffers& a, BlockBuffers& b) {
+        const size_t width = product(c.hidden, count);
         first.select();
         first.attention_rank_block(c, i, base_position, count, fused, a);
         second.select();
         second.attention_rank_block(c, i, base_position, count, fused, b);
-        all_reduce_block(a, b, a.attention_partial.get(), b.attention_partial.get(), count);
+        all_reduce(a.attention_partial.get(), b.attention_partial.get(),
+                   a.residual.get(), b.residual.get(), width, attention_alpha);
         first.select();
         first.mlp_rank_block(c, i, count, fused, a);
         second.select();
         second.mlp_rank_block(c, i, count, fused, b);
-        all_reduce_block(a, b, a.mlp_partial.get(), b.mlp_partial.get(), count);
+        all_reduce(a.mlp_partial.get(), b.mlp_partial.get(), a.residual.get(), b.residual.get(), width, mlp_alpha);
     }
 #endif
 
@@ -816,18 +853,22 @@ public:
             // Alternating O and Down buffers makes their lifetime extend across both peer reads.
             // Each rank must see the peer publish the other buffer before it can reuse this buffer.
             first.select();
-            first.reduce(second.attention_ready, first.attention_partial.get(), second.attention_partial.get(), c.hidden, attention_alpha);
+            first.reduce(second.attention_ready, first.residual.get(), first.attention_partial.get(),
+                         second.attention_partial.get(), c.hidden, attention_alpha);
             first.mlp_rank(c, i, fused);
             first.publish(first.mlp_ready);
             second.select();
-            second.reduce(first.attention_ready, second.attention_partial.get(), first.attention_partial.get(), c.hidden, attention_alpha);
+            second.reduce(first.attention_ready, second.residual.get(), second.attention_partial.get(),
+                          first.attention_partial.get(), c.hidden, attention_alpha);
             second.mlp_rank(c, i, fused);
             second.publish(second.mlp_ready);
 
             first.select();
-            first.reduce(second.mlp_ready, first.mlp_partial.get(), second.mlp_partial.get(), c.hidden, mlp_alpha);
+            first.reduce(second.mlp_ready, first.residual.get(), first.mlp_partial.get(),
+                         second.mlp_partial.get(), c.hidden, mlp_alpha);
             second.select();
-            second.reduce(first.mlp_ready, second.mlp_partial.get(), first.mlp_partial.get(), c.hidden, mlp_alpha);
+            second.reduce(first.mlp_ready, second.residual.get(), second.mlp_partial.get(),
+                          first.mlp_partial.get(), c.hidden, mlp_alpha);
             if (draft && capture_draft) draft->capture_boundary(i + 1, position, second.residual.get());
         }
         int result = -1;
@@ -846,6 +887,7 @@ public:
 private:
     void forward_block(std::span<const int> inputs, size_t base_position, BlockBuffers& a, BlockBuffers& b) {
         const size_t count = inputs.size();
+        const size_t width = product(c.hidden, count);
         first.select();
         check(cudaMemcpyAsync(a.tokens.get(), inputs.data(), inputs.size_bytes(),
                               cudaMemcpyHostToDevice, first.stream), "upload TP2 block tokens to rank 0");
@@ -855,9 +897,12 @@ private:
         first.begin_block(c, base_position, a, count);
         second.begin_block(c, base_position, b, count);
         for (size_t i = 0; i < c.layers; ++i) {
+            const auto* fp4 = first.layers[i].modelopt.get();
+            const float attention_alpha = fp4 ? fp4->o.alpha : 0.0f;
+            const float mlp_alpha = fp4 ? fp4->down.alpha : 0.0f;
 #ifdef SM120_TP2_NCCL
             if (use_nccl) {
-                layer_nccl_block(i, base_position, count, a, b);
+                layer_nccl_block(i, base_position, count, attention_alpha, mlp_alpha, a, b);
                 if (draft) draft->capture_boundary(i + 1, base_position, b.residual.get(), count);
                 continue;
             }
@@ -870,22 +915,20 @@ private:
             second.publish(second.attention_ready);
 
             first.select();
-            first.reduce_block(second.attention_ready, a.residual.get(), a.attention_partial.get(),
-                               b.attention_partial.get(), c.hidden, count);
+            first.reduce(second.attention_ready, a.residual.get(), a.attention_partial.get(),
+                         b.attention_partial.get(), width, attention_alpha);
             first.mlp_rank_block(c, i, count, fused, a);
             first.publish(first.mlp_ready);
             second.select();
-            second.reduce_block(first.attention_ready, b.residual.get(), b.attention_partial.get(),
-                                a.attention_partial.get(), c.hidden, count);
+            second.reduce(first.attention_ready, b.residual.get(), b.attention_partial.get(),
+                          a.attention_partial.get(), width, attention_alpha);
             second.mlp_rank_block(c, i, count, fused, b);
             second.publish(second.mlp_ready);
 
             first.select();
-            first.reduce_block(second.mlp_ready, a.residual.get(), a.mlp_partial.get(),
-                               b.mlp_partial.get(), c.hidden, count);
+            first.reduce(second.mlp_ready, a.residual.get(), a.mlp_partial.get(), b.mlp_partial.get(), width, mlp_alpha);
             second.select();
-            second.reduce_block(first.mlp_ready, b.residual.get(), b.mlp_partial.get(),
-                                a.mlp_partial.get(), c.hidden, count);
+            second.reduce(first.mlp_ready, b.residual.get(), b.mlp_partial.get(), a.mlp_partial.get(), width, mlp_alpha);
             if (draft) draft->capture_boundary(i + 1, base_position, b.residual.get(), count);
         }
         target_forward_vectors += count;
@@ -911,7 +954,7 @@ public:
             }))
             throw std::runtime_error("Invalid TP2 chunked prefill request");
 
-        if (projection != BlockProjection::simt) {
+        if (projection == BlockProjection::bf16 || projection == BlockProjection::bf16x2) {
             first.initialize_gemm();
             second.initialize_gemm();
         }
@@ -923,6 +966,7 @@ public:
             const auto part = inputs.subspan(offset, std::min(rows, inputs.size() - offset));
             forward_block(part, offset, a, b);
             ++prefill_chunks;
+            if (projection == BlockProjection::modelopt && part.size() > 1) ++modelopt_matrix_chunks;
             last_row = part.size() - 1;
         }
         second.select();
@@ -933,6 +977,7 @@ public:
         prefill_partitioned = partitioned_attention;
         if (projection == BlockProjection::bf16) prefill_projection = "cublas-bf16-fp32";
         if (projection == BlockProjection::bf16x2) prefill_projection = "cublas-bf16x2-fp32";
+        if (modelopt_matrix_chunks) prefill_projection = "cublaslt-nvfp4-w4a4-matrix";
         ++returned_ids;
         logit_copies += !output.empty();
         return prediction;
@@ -1038,7 +1083,8 @@ public:
             std::cout << ",\"weights\":\"sm120-p42\",\"head\":\"bf16-fp32-cuda\""
                       << ",\"decode_projection\":\"cublaslt-nvfp4-w4a4\""
                       << ",\"column_projection_reduction\":\"unscaled-fp32-sum-then-alpha-bf16\""
-                      << ",\"native_w4a4_calls\":" << target_forward_vectors * c.layers * 7 * 2;
+                      << ",\"native_w4a4_calls\":" << collective_groups * c.layers * 7 * 2
+                      << ",\"native_w4a4_matrix_calls\":" << modelopt_matrix_chunks * c.layers * 7 * 2;
         std::cout
                   << ",\"fused_projections\":" << (fused ? "true" : "false")
                   << ",\"prefill_attention\":\"" << (prefill_partitioned ? "partitioned-fp32" : "dense-fp32") << '"'
@@ -1170,9 +1216,9 @@ int run(int argc, char** argv) {
         }
     }
     if (ids.empty()) throw std::runtime_error("A nonempty prompt is required");
-    if (modelopt && (fused || prefill_chunk || prefill_partitioned || prefill_simt || prefill_bf16x2 ||
+    if (modelopt && (fused || prefill_simt || prefill_bf16x2 ||
                      draft_path || draft_trace || draft_tiled_top_k || verify_requested || verify_sequential || verify_gemm))
-        throw std::runtime_error("--modelopt requires token-at-a-time TP2 without fused projections or speculation");
+        throw std::runtime_error("--modelopt cannot be combined with fused projections, BF16 prefill overrides or speculation");
     if (prefill_partitioned && !prefill_chunk) throw std::runtime_error("--prefill-partitioned requires --prefill-chunk");
     if (prefill_simt && !prefill_chunk) throw std::runtime_error("--prefill-simt requires --prefill-chunk");
     if (prefill_bf16x2 && !prefill_chunk) throw std::runtime_error("--prefill-bf16x2 requires --prefill-chunk");
@@ -1225,7 +1271,7 @@ int run(int argc, char** argv) {
     int token;
     if (prefill_chunk) {
         const std::vector<int> input(ids.begin(), ids.end());
-        const auto projection = prefill_simt ? BlockProjection::simt :
+        const auto projection = modelopt ? BlockProjection::modelopt : prefill_simt ? BlockProjection::simt :
                                 prefill_bf16x2 ? BlockProjection::bf16x2 : BlockProjection::bf16;
         token = runtime.prefill(input, prefill_chunk, projection, prefill_partitioned, logits);
     } else {

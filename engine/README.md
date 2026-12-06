@@ -78,6 +78,6 @@ Avec le build TP2 CUDA, `--prefill-chunk 64 --prefill-bf16x2` active les chunks 
 
 ### Mission 08
 
-Le runner CUDA accepte --tp2-modelopt Qwen3-8B-modelopt-p42 et --collective p2p ou nccl. Ce chemin expérimental conserve les poids NVFP4 importés, s'exécute en M=1 et accepte --decode-partitioned. La qualification numérique du modèle complet est ouverte. Les comparaisons de logits à historique imposé passent par --forced-prefill N avec --generate 0 et --logits dans sm120-cuda.
+Le runner CUDA accepte `--tp2-modelopt Qwen3-8B-modelopt-p42` et `--collective p2p` ou `nccl`. Ce chemin expérimental conserve les poids NVFP4 importés et accepte `--prefill-chunk N` pour le GEMM W4A4, ainsi que `--decode-partitioned`. Le decode utilise des projections M=1. La qualification numérique du modèle complet est ouverte. Les comparaisons de logits à historique imposé passent par `--forced-prefill N` avec `--generate 0` et `--logits` dans `sm120-cuda`.
 
 Le TP2 BF16 avec draft peut activer --dflash2-tiled-top-k. Le contrôle --verify-sequential restaure le KV natif après son passage, et ses compteurs de calcul incluent le rejeu. Chronométrer sans cet oracle. Le mode résident accepte --split 36 pour tenter le chargement mono-GPU de Qwen3-8B, sous la garde VRAM. [Mesures et procédures M08](../reports/mission-08/campaign.md)

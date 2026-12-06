@@ -42,4 +42,6 @@ python3 -B engine/tools/run_cuda.py --tp2-modelopt Qwen3-8B-modelopt-p42 \
   --ids 155,284,220,17 --generate 4 --logits --timings
 ```
 
-Ajouter `--collective nccl` et un second chemin de manifeste pour l'autre transport. Le prefill et le decode avancent token par token. Ce mode refuse les projections fusionnées, le prefill matriciel et la spéculation. L'option `--decode-partitioned` est disponible. Lancer `--tp2` avec le même préfixe pour revenir au chemin BF16 et reconstruire son cache KV. La sélection du moteur reste explicite jusqu'à qualification numérique et applicative.
+Ajouter `--prefill-chunk N` pour traiter jusqu'à `N` tokens par GEMM W4A4, avec `1 ≤ N ≤ 256`. L'option accepte `--prefill-partitioned` pour l'attention. Les blocs d'un seul token et le decode utilisent le plan M=1. Les compteurs `native_w4a4_calls` et `native_w4a4_matrix_calls` donnent respectivement le nombre total de projections cuBLASLt et le sous-total matriciel sur les deux rangs. Ajouter `--collective nccl` et un second chemin de manifeste pour l'autre transport.
+
+Les options `--prefill-simt`, `--prefill-bf16x2`, les projections fusionnées et la spéculation restent incompatibles avec ModelOpt. L'option `--decode-partitioned` est disponible. Lancer `--tp2` avec le même préfixe pour revenir au chemin BF16 et reconstruire son cache KV. La sélection du moteur reste explicite jusqu'à qualification numérique et applicative.
