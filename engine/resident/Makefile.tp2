@@ -9,11 +9,11 @@ nccl: $(BUILD)/sm120-tp2-nccl
 
 $(BUILD)/sm120-tp2: tp2.cu tp2_block.cuh tp2_slice.hpp kernels.cuh ../runtime/qwen.hpp ../model_formats/model.hpp ../speculative/m06_greedy_block.hpp
 	mkdir -p $(BUILD)
-	$(NVCC) $(NVCCFLAGS) $< -o $@
+	$(NVCC) $(NVCCFLAGS) $< -lcublas -o $@
 
 $(BUILD)/sm120-tp2-nccl: tp2.cu tp2_block.cuh tp2_slice.hpp kernels.cuh ../runtime/qwen.hpp ../model_formats/model.hpp ../speculative/m06_greedy_block.hpp
 	mkdir -p $(BUILD)
-	$(NVCC) $(NVCCFLAGS) -DSM120_TP2_NCCL $< -lnccl -o $@
+	$(NVCC) $(NVCCFLAGS) -DSM120_TP2_NCCL $< -lcublas -lnccl -o $@
 
 $(BUILD)/test-tp2-slice: tp2_slice_test.cpp tp2_slice.hpp
 	mkdir -p $(BUILD)
@@ -30,9 +30,11 @@ test-m06-oracle: $(BUILD)/test-m06-greedy-oracle
 	$(BUILD)/test-m06-greedy-oracle
 
 test: all test-slice
-	$(BUILD)/sm120-tp2 --help
+	$(BUILD)/sm120-tp2 --help | grep -F -- '--prefill-chunk N'
 	! $(BUILD)/sm120-tp2 missing --ids 155, --generate 4
 	! $(BUILD)/sm120-tp2 missing --ids 155 --collective nccl
+	$(BUILD)/sm120-tp2 missing --ids 155 --prefill-chunk 0 2>&1 | grep -F -- '--prefill-chunk must be between 1 and 256'
+	$(BUILD)/sm120-tp2 missing --ids 155 --prefill-chunk 257 2>&1 | grep -F -- '--prefill-chunk must be between 1 and 256'
 
 test-nccl: nccl
 	$(BUILD)/sm120-tp2-nccl --help
