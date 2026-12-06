@@ -125,3 +125,17 @@ $(BUILD)/qwen4-gpu-checkpoint-test.o: tests/qwen4_gpu_checkpoint.cpp $(wildcard 
 
 $(BUILD)/test-qwen4-gpu-checkpoint: $(BUILD)/qwen4-gpu-checkpoint-test.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o
 	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@
+
+.PHONY: qwen4-experts-w4a4-probe
+qwen4-experts-w4a4-probe: $(BUILD)/test-qwen4-experts-w4a4
+
+$(BUILD)/qwen4-experts-w4a4-probe.o: tests/qwen4_experts_w4a4_probe.cu backends/qwen4_experts_w4a4.cuh $(wildcard runtime/qwen4_*.hpp) moe/qwen4_experts.hpp model_formats/qwen4_weights.hpp
+	mkdir -p $(BUILD)
+	$(NVCC) -std=c++20 -O3 -arch=sm_120 -Xcompiler=-fopenmp -c $< -o $@
+
+$(BUILD)/qwen4-experts-w4a4.o: backends/qwen4_experts_w4a4.cu backends/qwen4_experts_w4a4.cuh backends/nvfp4_pack.cuh
+	mkdir -p $(BUILD)
+	$(NVCC) -std=c++20 -O3 -lineinfo --generate-code=arch=compute_120a,code=sm_120a -c $< -o $@
+
+$(BUILD)/test-qwen4-experts-w4a4: $(BUILD)/qwen4-experts-w4a4-probe.o $(BUILD)/qwen4-experts-w4a4.o
+	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -o $@
