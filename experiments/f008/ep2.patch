@@ -1,0 +1,521 @@
+diff --git a/engine/Makefile b/engine/Makefile
+index 7d7d248..d07a09d 100644
+--- a/engine/Makefile
++++ b/engine/Makefile
+@@ -277,0 +278,7 @@ $(BUILD)/test-qwen4-f007-hc-error-recovery: $(BUILD)/qwen4-f007-hc-error-recover
++
++$(BUILD)/qwen4-ep2-test.o: tests/qwen4_ep2.cpp $(wildcard runtime/qwen4_*.hpp) $(wildcard backends/qwen4_*_cuda.hpp)
++	mkdir -p $(BUILD)
++	$(NVCC) -O3 -std=c++20 -arch=sm_120 -DSM120_QWEN4_CUDA -Xcompiler=-fopenmp -c $< -o $@
++
++$(BUILD)/test-qwen4-ep2: $(BUILD)/qwen4-ep2-test.o $(BUILD)/qwen4-experts-cuda.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-router-cuda.o
++	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -o $@
+diff --git a/engine/backends/qwen4_experts_cuda.cu b/engine/backends/qwen4_experts_cuda.cu
+index 767bd49..7bf826d 100644
+--- a/engine/backends/qwen4_experts_cuda.cu
++++ b/engine/backends/qwen4_experts_cuda.cu
+@@ -94 +94 @@ __global__ void combine_experts(float* routed, const float* shared,
+-template<bool GateUp>
++template<bool GateUp, bool Split = false>
+@@ -97 +97,2 @@ __global__ void routed_projection(const unsigned char* banks, const Qwen4RoutedM
+-                                  float* output, size_t rows, size_t columns) {
++                                  float* output, size_t rows, size_t columns,
++                                  unsigned first_expert, unsigned expert_count) {
+@@ -104 +105,10 @@ __global__ void routed_projection(const unsigned char* banks, const Qwen4RoutedM
+-    const auto& matrix = matrices[experts[selection] * 3 + term];
++    const unsigned expert = experts[selection] - first_expert;
++    if constexpr (Split) {
++        if (expert >= expert_count) {
++            if constexpr (!GateUp)
++                if (lane == 0)
++                    output[blockIdx.y * rows + row] = 0;
++            return;
++        }
++    }
++    const auto& matrix = matrices[expert * 3 + term];
+@@ -113,0 +124 @@ __global__ void routed_projection(const unsigned char* banks, const Qwen4RoutedM
++template<bool Split = false>
+@@ -115 +126,2 @@ __global__ void routed_swiglu(const float* gate_up, const float* sigmoid, __nv_b
+-                               size_t intermediate, size_t elements) {
++                              size_t intermediate, size_t elements, const uint32_t* experts,
++                              unsigned first_expert, unsigned expert_count) {
+@@ -119 +131,5 @@ __global__ void routed_swiglu(const float* gate_up, const float* sigmoid, __nv_b
+-    const size_t gate_offset = index + index / intermediate * intermediate;
++    const size_t selection = index / intermediate;
++    if constexpr (Split)
++        if (experts[selection] - first_expert >= expert_count)
++            return;
++    const size_t gate_offset = index + selection * intermediate;
+@@ -124,0 +141 @@ __global__ void routed_swiglu(const float* gate_up, const float* sigmoid, __nv_b
++template<bool Split = false>
+@@ -126 +143,2 @@ __global__ void routed_aggregate(const float* projected, const float* weights, f
+-                                  size_t rows, size_t top_k) {
++                                  size_t rows, size_t top_k, const uint32_t* experts,
++                                  unsigned first_expert, unsigned expert_count, const float* from_peer) {
+@@ -131,2 +149,7 @@ __global__ void routed_aggregate(const float* projected, const float* weights, f
+-    for (size_t expert = 0; expert < top_k; ++expert)
+-        sum = fmaf(weights[expert], projected[expert * rows + row], sum);
++    for (size_t selection = 0; selection < top_k; ++selection) {
++        const float* source = projected;
++        if constexpr (Split)
++            if (experts[selection] - first_expert >= expert_count)
++                source = from_peer;
++        sum = fmaf(weights[selection], source[selection * rows + row], sum);
++    }
+@@ -185,0 +209,4 @@ struct Qwen4CudaExperts::Storage {
++    unsigned first_expert = 0, expert_count = 0, total_experts = 0;
++    Storage* peer = nullptr;
++    float* peer_projected = nullptr;
++    cudaEvent_t ep_ready = nullptr;
+@@ -211,0 +239,2 @@ struct Qwen4CudaExperts::Storage {
++    void enqueue_projections(size_t layer, const uint32_t* ids, const __nv_bfloat16* activation);
++    void enqueue_ep2(size_t layer, const uint32_t* ids, const float* probabilities);
+@@ -212,0 +242,9 @@ struct Qwen4CudaExperts::Storage {
++    void synchronize() noexcept {
++        int previous;
++        if (cudaGetDevice(&previous) != cudaSuccess ||
++            (previous != device && cudaSetDevice(device) != cudaSuccess))
++            return;
++        cudaStreamSynchronize(stream);
++        if (previous != device)
++            cudaSetDevice(previous);
++    }
+@@ -226,0 +265 @@ struct Qwen4CudaExperts::Storage {
++        if (ep_ready) cudaEventDestroy(ep_ready);
+@@ -231,0 +271 @@ struct Qwen4CudaExperts::Storage {
++        cudaFree(peer_projected);
+@@ -271 +311,2 @@ Qwen4CudaExperts::Qwen4CudaExperts(Qwen4Weights& pack, int device,
+-                                   std::span<const size_t> resident_layers, bool device_routed, bool native_w4a4)
++                                   std::span<const size_t> resident_layers, bool device_routed, bool native_w4a4,
++                                   unsigned expert_ranks)
+@@ -277,0 +319,10 @@ Qwen4CudaExperts::Qwen4CudaExperts(Qwen4Weights& pack, int device,
++        std::array<size_t, 3> begin{}, end{}, destination{};
++        std::vector<Storage::Matrix*> matrices;
++
++        void add_slice(size_t plane, size_t start, size_t count) {
++            if (end[plane] && end[plane] != start)
++                throw std::invalid_argument("Qwen4 EP2 requires contiguous expert slices in each NVFP4 bank");
++            if (!end[plane])
++                begin[plane] = start;
++            end[plane] = start + count;
++        }
+@@ -281,0 +333,6 @@ Qwen4CudaExperts::Qwen4CudaExperts(Qwen4Weights& pack, int device,
++    const bool split = expert_ranks == 2;
++    if (expert_ranks != 1 && (!split || !device_routed || native_w4a4 || device < 0 || device > 1 || experts % 2))
++        throw std::invalid_argument("Qwen4 EP2 requires two CUDA ranks, an even expert count and device-routed W4A16");
++    w.total_experts = experts;
++    w.expert_count = experts / expert_ranks;
++    w.first_expert = split ? device * w.expert_count : 0;
+@@ -285,0 +343,7 @@ Qwen4CudaExperts::Qwen4CudaExperts(Qwen4Weights& pack, int device,
++    const auto reserve_bytes = [&](size_t bytes) {
++        if (bytes > std::numeric_limits<size_t>::max() - resident_bytes)
++            throw std::runtime_error("Qwen4 resident expert size overflow");
++        const auto start = resident_bytes;
++        resident_bytes += bytes;
++        return start;
++    };
+@@ -291,2 +355,2 @@ Qwen4CudaExperts::Qwen4CudaExperts(Qwen4Weights& pack, int device,
+-        table.reserve(experts * 3);
+-        for (size_t expert = 0; expert < experts; ++expert) {
++        table.reserve(w.expert_count * 3);
++        for (size_t expert = w.first_expert; expert < w.first_expert + w.expert_count; ++expert) {
+@@ -297,5 +361,3 @@ Qwen4CudaExperts::Qwen4CudaExperts(Qwen4Weights& pack, int device,
+-                    if (slice.bank_bytes > std::numeric_limits<size_t>::max() - resident_bytes)
+-                        throw std::runtime_error("Qwen4 resident expert size overflow");
+-                    banks.push_back({&slice.descriptor, resident_bytes, slice.bank_bytes,
+-                                     slice.bank_scale_offset, slice.bank_divisor_offset});
+-                    resident_bytes += slice.bank_bytes;
++                    const auto base = split ? 0 : reserve_bytes(slice.bank_bytes);
++                    banks.push_back({&slice.descriptor, base, slice.bank_bytes,
++                                     slice.bank_scale_offset, slice.bank_divisor_offset, {}, {}, {}, {}});
+@@ -303 +365,2 @@ Qwen4CudaExperts::Qwen4CudaExperts(Qwen4Weights& pack, int device,
+-                const auto base = banks[bank->second].offset;
++                auto& plan = banks[bank->second];
++                const auto base = plan.offset;
+@@ -305,0 +369,17 @@ Qwen4CudaExperts::Qwen4CudaExperts(Qwen4Weights& pack, int device,
++                if (split) {
++                    plan.add_slice(0, slice.code_offset, slice.rows * slice.columns / 2);
++                    plan.add_slice(1, slice.scale_offset, slice.rows * slice.columns / 16);
++                    plan.add_slice(2, slice.divisor_offset, sizeof(float));
++                    plan.matrices.push_back(&table.back());
++                }
++            }
++        }
++    }
++    if (split) {
++        for (auto& bank : banks) {
++            for (size_t plane = 0; plane < bank.begin.size(); ++plane)
++                bank.destination[plane] = reserve_bytes(bank.end[plane] - bank.begin[plane]);
++            for (auto* matrix : bank.matrices) {
++                matrix->code_offset = bank.destination[0] + (matrix->code_offset - bank.begin[0]);
++                matrix->scale_offset = bank.destination[1] + (matrix->scale_offset - bank.begin[1]);
++                matrix->divisor_offset = bank.destination[2] + (matrix->divisor_offset - bank.begin[2]);
+@@ -313,19 +393,27 @@ Qwen4CudaExperts::Qwen4CudaExperts(Qwen4Weights& pack, int device,
+-        for (size_t offset = 0; offset < bank.bytes;) {
+-            const auto buffer = pack.tensor_bytes(*bank.descriptor, offset, std::min(bank.bytes - offset, chunk_bytes));
+-            const std::span<const unsigned char> bytes(buffer);
+-            const auto in_chunk = [&](size_t position) {
+-                return position > offset ? std::min(position - offset, bytes.size()) : size_t{0};
+-            };
+-            const auto scale_begin = in_chunk(bank.scale_offset);
+-            const auto divisor_begin = in_chunk(bank.divisor_offset);
+-            const auto scales = bytes.subspan(scale_begin, divisor_begin - scale_begin);
+-            if (std::ranges::any_of(scales, [](auto code) { return code > 126; }))
+-                throw std::runtime_error("invalid Qwen4 CUDA resident NVFP4 scale");
+-            for (auto index = divisor_begin; index < bytes.size(); index += 4)
+-                Qwen4Nvfp4Slice::decode_divisor(std::span<const unsigned char, 4>(bytes.data() + index, 4));
+-            check(cudaMemcpyAsync(w.resident + bank.offset + offset, bytes.data(), bytes.size(),
+-                                  cudaMemcpyHostToDevice, w.stream), "upload Qwen4 resident expert bank");
+-            check(cudaStreamSynchronize(w.stream), "finish Qwen4 resident expert bank upload");
+-            w.traffic.load_packed_bytes_read += bytes.size();
+-            w.traffic.load_weight_h2d_bytes += bytes.size();
+-            offset += bytes.size();
++        const auto upload = [&](size_t first, size_t last, size_t destination) {
++            for (size_t offset = first; offset < last;) {
++                const auto buffer = pack.tensor_bytes(*bank.descriptor, offset, std::min(last - offset, chunk_bytes));
++                const std::span<const unsigned char> bytes(buffer);
++                const auto in_chunk = [&](size_t position) {
++                    return position > offset ? std::min(position - offset, bytes.size()) : size_t{0};
++                };
++                const auto scale_begin = in_chunk(bank.scale_offset);
++                const auto divisor_begin = in_chunk(bank.divisor_offset);
++                const auto scales = bytes.subspan(scale_begin, divisor_begin - scale_begin);
++                if (std::ranges::any_of(scales, [](auto code) { return code > 126; }))
++                    throw std::runtime_error("invalid Qwen4 CUDA resident NVFP4 scale");
++                for (auto index = divisor_begin; index < bytes.size(); index += 4)
++                    Qwen4Nvfp4Slice::decode_divisor(std::span<const unsigned char, 4>(bytes.data() + index, 4));
++                check(cudaMemcpyAsync(w.resident + destination + (offset - first), bytes.data(), bytes.size(),
++                                      cudaMemcpyHostToDevice, w.stream), "upload Qwen4 resident expert bank");
++                check(cudaStreamSynchronize(w.stream), "finish Qwen4 resident expert bank upload");
++                w.traffic.load_packed_bytes_read += bytes.size();
++                w.traffic.load_weight_h2d_bytes += bytes.size();
++                offset += bytes.size();
++            }
++        };
++        if (split) {
++            for (size_t plane = 0; plane < bank.begin.size(); ++plane)
++                upload(bank.begin[plane], bank.end[plane], bank.destination[plane]);
++        } else {
++            upload(0, bank.bytes, bank.offset);
+@@ -339,0 +428,4 @@ Qwen4CudaExperts::Qwen4CudaExperts(Qwen4Weights& pack, int device,
++    if (split) {
++        check(cudaEventCreateWithFlags(&w.ep_ready, cudaEventDisableTiming), "allocate Qwen4 EP2 event");
++        check(cudaMalloc(&w.peer_projected, w.top_k * w.hidden * sizeof(float)), "allocate Qwen4 EP2 outputs");
++    }
+@@ -394 +486,35 @@ void Qwen4CudaExperts::Storage::initialize_routed(std::span<const size_t> reside
+-Qwen4CudaExperts::~Qwen4CudaExperts() = default;
++Qwen4CudaExperts::~Qwen4CudaExperts() {
++    auto& w = *storage_;
++    if (w.peer) {
++        w.synchronize();
++        w.peer->synchronize();
++        w.peer->peer = nullptr;
++    }
++}
++
++void Qwen4CudaExperts::connect_ep2(Qwen4CudaExperts& other) {
++    auto& w = *storage_;
++    auto& peer = *other.storage_;
++    if (!w.ep_ready || !peer.ep_ready || w.peer || peer.peer || w.device == peer.device ||
++        w.expert_count != peer.expert_count || w.hidden != peer.hidden ||
++        w.intermediate != peer.intermediate || w.top_k != peer.top_k || w.layers.size() != peer.layers.size())
++        throw std::invalid_argument("Qwen4 EP2 requires complementary resident shards");
++    for (size_t layer = 0; layer < w.layers.size(); ++layer)
++        if (w.layers[layer].size() != peer.layers[layer].size())
++            throw std::invalid_argument("Qwen4 EP2 shards cover different layers");
++    for (auto* rank : {&w, &peer}) {
++        const int remote = rank == &w ? peer.device : w.device;
++        const DeviceScope current(rank->device);
++        int available = 0;
++        check(cudaDeviceCanAccessPeer(&available, rank->device, remote), "query Qwen4 EP2 peer access");
++        if (!available)
++            throw std::runtime_error("Qwen4 EP2 requires bidirectional GPU P2P");
++        const auto status = cudaDeviceEnablePeerAccess(remote, 0);
++        if (status == cudaErrorPeerAccessAlreadyEnabled)
++            cudaGetLastError();
++        else
++            check(status, "enable Qwen4 EP2 peer access");
++    }
++    w.peer = &peer;
++    peer.peer = &w;
++}
+@@ -405 +531 @@ bool Qwen4CudaExperts::runs_routed_on_device() const noexcept {
+-    return storage_->packet != nullptr;
++    return storage_->packet && (!storage_->ep_ready || storage_->peer);
+@@ -408,2 +534,2 @@ bool Qwen4CudaExperts::runs_routed_on_device() const noexcept {
+-void Qwen4CudaExperts::Storage::enqueue_routed(size_t layer, const uint32_t* ids,
+-                                                const float* probabilities, const __nv_bfloat16* activation) {
++void Qwen4CudaExperts::Storage::enqueue_projections(size_t layer, const uint32_t* ids,
++                                                     const __nv_bfloat16* activation) {
+@@ -418,0 +545,4 @@ void Qwen4CudaExperts::Storage::enqueue_routed(size_t layer, const uint32_t* ids
++    } else if (ep_ready) {
++        routed_projection<true, true><<<gate_grid, threads, 0, stream>>>(
++            resident, matrices, ids, activation, projected, intermediate, hidden, first_expert, expert_count);
++        check(cudaGetLastError(), "launch Qwen4 EP2 Gate/Up");
+@@ -421 +551 @@ void Qwen4CudaExperts::Storage::enqueue_routed(size_t layer, const uint32_t* ids
+-            resident, matrices, ids, activation, projected, intermediate, hidden);
++            resident, matrices, ids, activation, projected, intermediate, hidden, 0, 0);
+@@ -424,2 +554,6 @@ void Qwen4CudaExperts::Storage::enqueue_routed(size_t layer, const uint32_t* ids
+-    routed_swiglu<<<(gate_count + threads - 1) / threads, threads, 0, stream>>>(
+-        projected, sigmoid, gated, intermediate, gate_count);
++    if (ep_ready)
++        routed_swiglu<true><<<(gate_count + threads - 1) / threads, threads, 0, stream>>>(
++            projected, sigmoid, gated, intermediate, gate_count, ids, first_expert, expert_count);
++    else
++        routed_swiglu<><<<(gate_count + threads - 1) / threads, threads, 0, stream>>>(
++            projected, sigmoid, gated, intermediate, gate_count, nullptr, 0, 0);
+@@ -430,0 +565,4 @@ void Qwen4CudaExperts::Storage::enqueue_routed(size_t layer, const uint32_t* ids
++    } else if (ep_ready) {
++        routed_projection<false, true><<<down_grid, threads, 0, stream>>>(
++            resident, matrices, ids, gated, projected, hidden, intermediate, first_expert, expert_count);
++        check(cudaGetLastError(), "launch Qwen4 EP2 Down");
+@@ -433 +571 @@ void Qwen4CudaExperts::Storage::enqueue_routed(size_t layer, const uint32_t* ids
+-            resident, matrices, ids, gated, projected, hidden, intermediate);
++            resident, matrices, ids, gated, projected, hidden, intermediate, 0, 0);
+@@ -436,2 +574,8 @@ void Qwen4CudaExperts::Storage::enqueue_routed(size_t layer, const uint32_t* ids
+-    routed_aggregate<<<(hidden + threads - 1) / threads, threads, 0, stream>>>(
+-        projected, probabilities, output, hidden, top_k);
++}
++
++void Qwen4CudaExperts::Storage::enqueue_routed(size_t layer, const uint32_t* ids,
++                                                const float* probabilities, const __nv_bfloat16* activation) {
++    enqueue_projections(layer, ids, activation);
++    constexpr unsigned threads = warp_size * warps;
++    routed_aggregate<><<<(hidden + threads - 1) / threads, threads, 0, stream>>>(
++        projected, probabilities, output, hidden, top_k, nullptr, 0, 0, nullptr);
+@@ -440,0 +585,31 @@ void Qwen4CudaExperts::Storage::enqueue_routed(size_t layer, const uint32_t* ids
++void Qwen4CudaExperts::Storage::enqueue_ep2(size_t layer, const uint32_t* ids, const float* probabilities) {
++    const auto id_bytes = top_k * sizeof(uint32_t);
++    const auto input_bytes = hidden * sizeof(__nv_bfloat16);
++    const auto output_bytes = hidden * top_k * sizeof(float);
++    check(cudaEventRecord(ep_ready, stream), "publish Qwen4 EP2 routing");
++    {
++        const DeviceScope remote(peer->device);
++        auto* peer_ids = reinterpret_cast<uint32_t*>(peer->packet);
++        check(cudaStreamWaitEvent(peer->stream, ep_ready, 0), "wait for Qwen4 EP2 routing");
++        check(cudaMemcpyPeerAsync(peer_ids, peer->device, ids, device, id_bytes, peer->stream),
++              "send Qwen4 EP2 expert IDs");
++        check(cudaMemcpyPeerAsync(peer->input, peer->device, input, device, input_bytes, peer->stream),
++              "send Qwen4 EP2 expert activation");
++        peer->enqueue_projections(layer, peer_ids, peer->input);
++        // The peer stream protects its scratch until the DMA reads it. The next send
++        // to this gather buffer is ordered after the coordinator's next route event.
++        check(cudaMemcpyPeerAsync(peer_projected, device, peer->projected, peer->device, output_bytes, peer->stream),
++              "gather Qwen4 EP2 expert outputs");
++        check(cudaEventRecord(peer->ep_ready, peer->stream), "publish Qwen4 EP2 peer outputs");
++    }
++    enqueue_projections(layer, ids, input);
++    check(cudaStreamWaitEvent(stream, peer->ep_ready, 0), "wait for Qwen4 EP2 peer outputs");
++    constexpr unsigned threads = warp_size * warps;
++    routed_aggregate<true><<<(hidden + threads - 1) / threads, threads, 0, stream>>>(
++        projected, probabilities, output, hidden, top_k, ids, first_expert, expert_count, peer_projected);
++    check(cudaGetLastError(), "launch Qwen4 EP2 ordered aggregation");
++    traffic.ep_activation_p2p_bytes += input_bytes;
++    traffic.ep_routing_p2p_bytes += id_bytes;
++    traffic.ep_output_p2p_bytes += output_bytes;
++}
++
+@@ -508,8 +683 @@ void Qwen4CudaExperts::drain_device_token() noexcept {
+-    auto& w = *storage_;
+-    int previous;
+-    if (cudaGetDevice(&previous) != cudaSuccess ||
+-        (previous != w.device && cudaSetDevice(w.device) != cudaSuccess))
+-        return;
+-    cudaStreamSynchronize(w.stream);
+-    if (previous != w.device)
+-        cudaSetDevice(previous);
++    storage_->synchronize();
+@@ -531 +699 @@ Qwen4DeviceActivation Qwen4CudaExperts::project_device_output(
+-        input.size != w.hidden || !router.matches(w.device, w.layers[layer].size() / 3, w.hidden, w.top_k) ||
++        input.size != w.hidden || !router.matches(w.device, w.total_experts, w.hidden, w.top_k) ||
+@@ -534,0 +703,2 @@ Qwen4DeviceActivation Qwen4CudaExperts::project_device_output(
++    if (capture && w.peer)
++        throw std::invalid_argument("Qwen4 EP2 requires direct MoE submission");
+@@ -545 +715 @@ Qwen4DeviceActivation Qwen4CudaExperts::project_device_output(
+-        f004_inject_route<<<1, 1, 0, w.stream>>>(const_cast<unsigned*>(route.ids), layer, w.layers[layer].size() / 3);
++        f004_inject_route<<<1, 1, 0, w.stream>>>(const_cast<unsigned*>(route.ids), layer, w.total_experts);
+@@ -549 +719 @@ Qwen4DeviceActivation Qwen4CudaExperts::project_device_output(
+-            const_cast<unsigned*>(route.ids), w.top_k, w.layers[layer].size() / 3,
++            const_cast<unsigned*>(route.ids), w.top_k, w.total_experts,
+@@ -552 +722,4 @@ Qwen4DeviceActivation Qwen4CudaExperts::project_device_output(
+-        w.enqueue_routed(layer, route.ids, route.weights, w.input);
++        if (w.peer)
++            w.enqueue_ep2(layer, route.ids, route.weights);
++        else
++            w.enqueue_routed(layer, route.ids, route.weights, w.input);
+@@ -605,0 +779,2 @@ Qwen4DeviceActivation Qwen4CudaExperts::project_device_output(
++        if (w.peer)
++            w.peer->synchronize();
+@@ -619 +794 @@ std::vector<float> Qwen4CudaExperts::project_routed(size_t layer, std::span<cons
+-    if (!runs_routed_on_device() || layer >= w.layers.size() || w.layers[layer].empty() ||
++    if (!runs_routed_on_device() || w.ep_ready || layer >= w.layers.size() || w.layers[layer].empty() ||
+@@ -677,2 +852,2 @@ std::vector<float> Qwen4CudaExperts::project_resident(size_t layer, size_t exper
+-    if (!uses_resident_weights() || layer >= w.layers.size() ||
+-        expert >= w.layers[layer].size() / 3 || projection >= 3)
++    if (!uses_resident_weights() || layer >= w.layers.size() || expert < w.first_expert ||
++        expert - w.first_expert >= w.layers[layer].size() / 3 || projection >= 3)
+@@ -680 +855 @@ std::vector<float> Qwen4CudaExperts::project_resident(size_t layer, size_t exper
+-    const auto& matrix = w.layers[layer][expert * 3 + projection];
++    const auto& matrix = w.layers[layer][(expert - w.first_expert) * 3 + projection];
+diff --git a/engine/backends/qwen4_experts_cuda.hpp b/engine/backends/qwen4_experts_cuda.hpp
+index 00fc18c..5414a73 100644
+--- a/engine/backends/qwen4_experts_cuda.hpp
++++ b/engine/backends/qwen4_experts_cuda.hpp
+@@ -18,0 +19,3 @@ struct Qwen4CudaExpertTraffic {
++    uint64_t ep_activation_p2p_bytes = 0;
++    uint64_t ep_routing_p2p_bytes = 0;
++    uint64_t ep_output_p2p_bytes = 0;
+@@ -30 +33 @@ public:
+-                     bool device_routed = false, bool native_w4a4 = false);
++                     bool device_routed = false, bool native_w4a4 = false, unsigned expert_ranks = 1);
+@@ -32,0 +36 @@ public:
++    void connect_ep2(Qwen4CudaExperts& other);
+diff --git a/engine/runtime/qwen4.cpp b/engine/runtime/qwen4.cpp
+index bd19516..470d037 100644
+--- a/engine/runtime/qwen4.cpp
++++ b/engine/runtime/qwen4.cpp
+@@ -184,2 +184,4 @@ static int run_graph(std::string_view operation, int argc, char** argv) {
+-    const bool no_graph = operation == "generate-f001-nograph";
+-    const bool qsa_device = operation == "generate-f007-device";
++    const bool ep2 = operation == "generate-f008-ep2";
++    const bool f007_direct = operation == "generate-f007-device-direct";
++    const bool no_graph = operation == "generate-f001-nograph" || ep2 || f007_direct;
++    const bool qsa_device = operation == "generate-f007-device" || ep2 || f007_direct;
+@@ -298,0 +301 @@ static int run_graph(std::string_view operation, int argc, char** argv) {
++             .expert_parallel = ep2,
+@@ -324 +327,6 @@ static int run_graph(std::string_view operation, int argc, char** argv) {
+-                      << ",\"routed_layers\":" << t.routed_layers << "}";
++                      << ",\"routed_layers\":" << t.routed_layers;
++            if (t.ep_output_p2p_bytes)
++                std::cout << ",\"ep_activation_p2p_bytes\":" << t.ep_activation_p2p_bytes
++                          << ",\"ep_routing_p2p_bytes\":" << t.ep_routing_p2p_bytes
++                          << ",\"ep_output_p2p_bytes\":" << t.ep_output_p2p_bytes;
++            std::cout << '}';
+@@ -347,0 +356 @@ int main(int argc, char** argv) try {
++        operation == "generate-f008-ep2" || operation == "generate-f007-device-direct" ||
+diff --git a/engine/runtime/qwen4_inference.hpp b/engine/runtime/qwen4_inference.hpp
+index 408a7ba..ffc08dd 100644
+--- a/engine/runtime/qwen4_inference.hpp
++++ b/engine/runtime/qwen4_inference.hpp
+@@ -29,0 +30 @@ struct Qwen4Generation {
++        uint64_t ep_activation_p2p_bytes, ep_routing_p2p_bytes, ep_output_p2p_bytes;
+@@ -100,0 +102 @@ struct Qwen4GpuMode {
++    bool expert_parallel = false;
+@@ -128,0 +131,3 @@ Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>&
++    if (mode.expert_parallel && (!mode.resident || !mode.routed || !mode.device_route ||
++                                 mode.route_graph || mode.native_w4a4))
++        throw std::invalid_argument("Qwen4 EP2 requires resident W4A16 and direct device routing");
+@@ -132,4 +137,13 @@ Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>&
+-        for (size_t layer = 0; layer < depth; ++layer)
+-            placement[layer % 2].push_back(layer);
+-        experts0 = std::make_unique<Qwen4CudaExperts>(pack, 0, placement[0], mode.routed, mode.native_w4a4);
+-        experts1 = std::make_unique<Qwen4CudaExperts>(pack, 1, placement[1], mode.routed, mode.native_w4a4);
++        for (size_t layer = 0; layer < depth; ++layer) {
++            if (mode.expert_parallel) {
++                for (auto& rank : placement)
++                    rank.push_back(layer);
++            } else {
++                placement[layer % 2].push_back(layer);
++            }
++        }
++        const unsigned expert_ranks = mode.expert_parallel ? 2 : 1;
++        experts0 = std::make_unique<Qwen4CudaExperts>(pack, 0, placement[0], mode.routed, mode.native_w4a4, expert_ranks);
++        experts1 = std::make_unique<Qwen4CudaExperts>(pack, 1, placement[1], mode.routed, mode.native_w4a4, expert_ranks);
++        if (mode.expert_parallel)
++            experts0->connect_ep2(*experts1);
+@@ -202 +216 @@ Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>&
+-        mode.resident_residual || mode.gdn_aligned || mode.gdn_device || mode.qsa_device)
++        mode.resident_residual || mode.gdn_aligned || mode.gdn_device || mode.qsa_device || mode.expert_parallel)
+@@ -284 +298,2 @@ Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>&
+-                t.activation_h2d_bytes, t.routing_h2d_bytes, t.output_d2h_bytes, t.projections, t.routed_layers});
++                t.activation_h2d_bytes, t.routing_h2d_bytes, t.output_d2h_bytes, t.projections, t.routed_layers,
++                t.ep_activation_p2p_bytes, t.ep_routing_p2p_bytes, t.ep_output_p2p_bytes});
+diff --git a/engine/tests/qwen4_ep2.cpp b/engine/tests/qwen4_ep2.cpp
+new file mode 100644
+index 0000000..ac84f9c
+--- /dev/null
++++ b/engine/tests/qwen4_ep2.cpp
+@@ -0,0 +1,83 @@
++#include "../backends/qwen4_experts_cuda.hpp"
++#include "../runtime/qwen4_inference.hpp"
++
++#include <iostream>
++
++int main(int argc, char** argv) try {
++    if (argc != 2)
++        throw std::invalid_argument("usage: test-qwen4-ep2 FEYD89_PACK");
++    sm120::Qwen4Weights pack(argv[1], sm120::Qwen4Weights::Tensor::embedding);
++    constexpr std::array<size_t, 2> layers{0, 1};
++    sm120::Qwen4CudaExperts shard0(pack, 0, layers, true, false, 2);
++    sm120::Qwen4CudaExperts shard1(pack, 1, layers, true, false, 2);
++    shard0.connect_ep2(shard1);
++
++    constexpr size_t layer_bytes = 452987904;
++    for (const auto* shard : {&shard0, &shard1}) {
++        const auto& traffic = shard->traffic();
++        if (traffic.resident_bytes != layer_bytes || traffic.load_packed_bytes_read != layer_bytes ||
++            traffic.load_weight_h2d_bytes != layer_bytes)
++            throw std::runtime_error("EP2 loaded a duplicate or incomplete bank");
++    }
++    const std::array shards{&shard0, &shard1};
++    const auto hidden = pack.hidden_size();
++    const auto same_bits = [](float left, float right) {
++        return std::bit_cast<uint32_t>(left) == std::bit_cast<uint32_t>(right);
++    };
++    size_t comparisons = 0;
++    for (const auto layer : layers) {
++        const int device = int(layer);
++        const std::array one_layer{layer};
++        sm120::Qwen4CudaExperts reference(pack, device, one_layer, true);
++        sm120::Qwen4Experts source(pack, layer);
++        const auto weights = source.router_weights();
++        sm120::Qwen4CudaRouter router(device, weights.experts, weights.hidden, weights.selected,
++                                     weights.weights, weights.shared);
++        sm120::Qwen4CudaShared shared(pack, layer, device);
++        std::vector<float> input(hidden);
++        const auto compare = [&](const sm120::Qwen4CudaRouter& routing) {
++            const auto base = reference.project_device_route(layer, routing, shared, input, false);
++            const auto ep = shards[layer]->project_device_route(layer, routing, shared, input, false);
++            if (!std::ranges::equal(base, ep, same_bits))
++                throw std::runtime_error("EP2 MoE differs at layer " + std::to_string(layer) +
++                                         ", comparison " + std::to_string(comparisons));
++            ++comparisons;
++        };
++        for (int seed = 0; seed < 16; ++seed) {
++            for (size_t i = 0; i < hidden; ++i)
++                input[i] = float(int((i * (173 + seed * 12) + seed * 3) % 521) - 260) / 512.0f;
++            compare(router);
++        }
++        // Force all-local, all-remote, and alternating owners in the exact top-k slot order.
++        input.front() = 1.0f;
++        for (size_t layout = 0; layout < 3; ++layout) {
++            auto forced = weights.weights;
++            std::ranges::fill(forced, 0);
++            std::vector<size_t> expected_ids;
++            for (size_t slot = 0; slot < weights.selected; ++slot) {
++                const auto rank = layout == 2 ? slot % 2 : layout;
++                const auto id = rank * (weights.experts / 2) + slot;
++                const auto score = std::bit_cast<uint32_t>(float(weights.selected - slot)) >> 16;
++                forced[id * hidden * 2] = static_cast<unsigned char>(score);
++                forced[id * hidden * 2 + 1] = static_cast<unsigned char>(score >> 8);
++                expected_ids.push_back(id);
++            }
++            sm120::Qwen4CudaRouter forced_router(device, weights.experts, hidden, weights.selected,
++                                               forced, weights.shared);
++            if (forced_router.forward(input).expert_ids != expected_ids)
++                throw std::runtime_error("EP2 test router chose unexpected IDs");
++            compare(forced_router);
++        }
++        const auto& traffic = shards[layer]->traffic();
++        if (traffic.routed_layers != 19 || traffic.weight_h2d_bytes != 0 ||
++            traffic.ep_activation_p2p_bytes != 19 * hidden * 2 ||
++            traffic.ep_routing_p2p_bytes != 19 * weights.selected * sizeof(uint32_t) ||
++            traffic.ep_output_p2p_bytes != 19 * hidden * weights.selected * sizeof(float))
++            throw std::runtime_error("EP2 peer bytes disagree with the fixed-slot transport");
++    }
++    std::cout << "EP2 verified: two shard placements, " << comparisons << " bitwise MoE comparisons\n";
++    return 0;
++} catch (const std::exception& error) {
++    std::cerr << error.what() << '\n';
++    return 1;
++}

@@ -1,0 +1,7 @@
+# F008 — Multi-GPU
+
+Le placement F007 en couches utilise alternativement les deux cartes mais, sur le token instrumenté, ne fait coïncider que 0,136 ms de kernels entre GPU0 et GPU1. Le [prototype EP2](f008-ep2.md) répartit chaque banque d'experts entre les deux cartes, sans duplication intégrale, et conserve l'ordre d'agrégation des huit sorties. Il est conservé comme [patch expérimental](../../experiments/f008/ep2.patch), applicable à F007 dans un worktree isolé ; il ne modifie pas le runtime courant.
+
+Une sonde sur deux couches a produit 38 comparaisons MoE exactes. Sur une seule paire 40 couches à contexte court, les 248 320 logits et huit IDs sont identiques ; les médianes de sept étapes sont de 21,527 ms pour le témoin direct et 21,642 ms pour EP2. L'écart de +0,54 % est insuffisant pour conclure à un gain ou à une perte reproductible. Les poids routés occupent 9 059 758 080 octets par rang ; le compteur EP2 indique 2 786 560 octets P2P par position. Ces chiffres ne mesurent pas l'occupation des SM ni le recouvrement calcul/communication.
+
+La revue indépendante limite le prototype au CLI à soumission hôte séquentielle : ses événements et scratchs partagés ne sont pas protégés contre des appels concurrents sur des coordinateurs opposés. L'API ne vérifie pas non plus que les deux rangs utilisent le même pack. La capture EP2 est refusée. Aucun de ces compromis n'est activé dans le chemin F007 ou la combinaison de kernels F008.
