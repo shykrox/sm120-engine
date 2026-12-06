@@ -7,8 +7,9 @@
 
 #include <chrono>
 
-#ifdef SM120_QWEN4_CUDA_HEAD
+#ifdef SM120_QWEN4_CUDA
 #include "../backends/qwen4_head_cuda.hpp"
+#include "../backends/qwen4_experts_cuda.hpp"
 #include <future>
 #endif
 
@@ -70,7 +71,8 @@ struct Qwen4TokenPolicy {
 };
 
 inline Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>& input,
-                                      size_t count, int head_device = -1, bool gpu_recurrence = false) {
+                                      size_t count, int head_device = -1, bool gpu_recurrence = false,
+                                      bool gpu_experts = false) {
     using Clock = std::chrono::steady_clock;
     const auto elapsed = [](auto a, auto b) {
         return std::chrono::duration<double, std::milli>(b - a).count();
@@ -85,9 +87,18 @@ inline Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint
 
     const auto started = Clock::now();
     const Qwen4TokenPolicy tokens(pack);
+#ifdef SM120_QWEN4_CUDA
+    std::unique_ptr<Qwen4CudaExperts> experts0, experts1;
+    if (gpu_experts) {
+        experts0 = std::make_unique<Qwen4CudaExperts>(pack, 0);
+        experts1 = std::make_unique<Qwen4CudaExperts>(pack, 1);
+    }
+    Qwen4CpuGraph graph(pack, depth, experts0.get(), experts1.get());
+#else
     Qwen4CpuGraph graph(pack, depth);
+#endif
     Qwen4Head head(pack);
-#ifdef SM120_QWEN4_CUDA_HEAD
+#ifdef SM120_QWEN4_CUDA
     if (gpu_recurrence)
         graph.use_cuda_recurrence_tp2();
     std::unique_ptr<Qwen4CudaHead> cuda_head;
@@ -113,7 +124,7 @@ inline Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint
         return logits;
     };
 #else
-    if (head_device != -1 || gpu_recurrence)
+    if (head_device != -1 || gpu_recurrence || gpu_experts)
         throw std::invalid_argument("this executable has no CUDA vocabulary backend");
     const auto project = [&](std::span<const float> residual) { return head.forward(residual); };
 #endif

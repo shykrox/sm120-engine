@@ -5,7 +5,7 @@
 #include <charconv>
 #include <numeric>
 
-#ifdef SM120_QWEN4_CUDA_HEAD
+#ifdef SM120_QWEN4_CUDA
 #include "../backends/qwen4_gdn_cuda.hpp"
 #endif
 
@@ -44,7 +44,7 @@ class Qwen4Block {
     HcWeights attention_, ffn_;
     std::vector<float> query_, key_, value_, z_, a_, b_, a_log_, dt_bias_, convolution_, norm_, output_;
     std::vector<float> conv_history_, state_;
-#ifdef SM120_QWEN4_CUDA_HEAD
+#ifdef SM120_QWEN4_CUDA
     std::unique_ptr<Qwen4CudaGdn> cuda_gdn_;
 #endif
 
@@ -156,7 +156,7 @@ class Qwen4Block {
         }
         const auto v = conv.last(value_width_);
         const float scale = 1.0f / std::sqrt(static_cast<float>(dk_));
-#ifdef SM120_QWEN4_CUDA_HEAD
+#ifdef SM120_QWEN4_CUDA
         if (cuda_gdn_) {
             std::vector<float> alpha(value_heads_);
             std::ranges::transform(trace.gdn_decay, alpha.begin(), [](float decay) { return std::exp(decay); });
@@ -264,7 +264,7 @@ public:
         state_.resize(value_width_ * dk_);
     }
 
-#ifdef SM120_QWEN4_CUDA_HEAD
+#ifdef SM120_QWEN4_CUDA
     void use_cuda_recurrence(int device) {
         if (!is_gdn_ || cuda_gdn_)
             throw std::logic_error("expected a fresh GDN block");
@@ -275,7 +275,7 @@ public:
 
     // The returned spans are valid while this block instance remains alive.
     std::vector<std::span<std::byte>> transaction_state() {
-#ifdef SM120_QWEN4_CUDA_HEAD
+#ifdef SM120_QWEN4_CUDA
         if (cuda_gdn_)
             throw std::logic_error("CUDA GDN transactions are not implemented");
 #endif
