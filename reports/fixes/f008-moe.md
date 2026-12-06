@@ -64,7 +64,7 @@ for variant in router w4a16; do
 done
 ```
 
-Les preuves locales se trouvent sous `engine/build/f008-moe/engine/build/f008-router-proof` dans le checkout principal. Le SHA-256 de `real-audit.stdout` est `e01ce1d727be5b522c567770e79a708c4e2bdfbba96d5a26434eefbf736a5992`. Les exécutables des tests et de l'essai W4A16 ont été produits avant l'enregistrement de leurs sources. Les manifestes citent donc le commit alors présent, et la table ci-dessous identifie les binaires mesurés.
+Les preuves locales se trouvent sous `engine/build/f008/agents/moe/f008-router-proof` dans le checkout principal. Le SHA-256 de `real-audit.stdout` est `e01ce1d727be5b522c567770e79a708c4e2bdfbba96d5a26434eefbf736a5992`. Les exécutables des tests et de l'essai W4A16 ont été produits avant l'enregistrement de leurs sources. Les manifestes citent donc le commit alors présent, et la table ci-dessous identifie les binaires mesurés.
 
 | Binaire | SHA-256 |
 |---|---|
@@ -77,6 +77,6 @@ Les preuves locales se trouvent sous `engine/build/f008-moe/engine/build/f008-ro
 ## Vérification du nettoyage
 
 - Les cinq conteneurs des essais GPU sont sortis avec le code 0. Leurs manifestes et `podman container exists` confirment leur retrait. Les conteneurs de compilation et de désassemblage utilisaient `--rm`. Aucun port publié ni montage de sonde persistant.
-- Les répertoires sous `/dev/shm` créés pour les tests CPU ont été retirés. Les builds et les preuves locales sont conservés dans le worktree isolé. Le dossier de preuves occupe 7,2 Mio. Aucun cache de dépendances ni téléchargement ajouté.
+- Les répertoires sous `/dev/shm` créés pour les tests CPU ont été retirés. Les builds et les preuves locales sont conservés sous `engine/build/f008/agents/moe` après retrait du worktree isolé. Le dossier de preuves occupe 7,2 Mio. Aucun cache de dépendances ni téléchargement ajouté.
 - Le volume partagé `/srv/ai` affichait 18 029 363 200 octets libres au départ et 17 773 178 880 octets au dernier relevé. Ces valeurs incluent les écritures concurrentes des autres chantiers. Les quatre dossiers de binaires de ce chantier occupent environ 22 Mio.
 - Le pack, ses sauvegardes et les témoins F007 sont conservés. Les services `comfyui.service`, `opencode-ai.service` et `ai-lan.service` sont restés actifs. Le binaire F007 existant reste utilisable directement. Une reconstruction de la même commande sans les deux macros reprend les kernels de référence.

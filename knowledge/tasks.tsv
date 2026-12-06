@@ -110,3 +110,6 @@ M13-W4A4	nvfp4_specialist	Review	reports/mission-13/native-moe.md	OMMA sur exper
 F007-QSA	cuda_kernel_specialist	Review	reports/fixes/f007.md	Conserver le chemin QSA résident expérimental et suivre les validations numériques à contexte long
 F007-GDN	independent_validator	Validated	reports/fixes/f007-gdn-alpha.md	Conserver les témoins d'arrondi CPU/CUDA et la portée des historiques étudiés
 F007-ASYNC	failure_regression_auditor	Validated	reports/fixes/f007.md	Préserver les tests d'échec HC et la restauration des états distribués
+F008-KERNELS	cuda_kernel_specialist	Review	reports/fixes/f008-kernels.md	Conserver les quatre options explicites et suivre les validations de qualité et de contextes supplémentaires
+F008-PROFILE	hardware_profiler	Review	reports/fixes/f008-critical-path.md	Compteurs Nsight Compute indisponibles avec les permissions actuelles ; ne pas supposer la bande passante effective
+F008-EP2	multi_gpu_specialist	Review	reports/fixes/f008-multi-gpu.md	Prototype en patch non intégré ; corriger le contrat concurrent avant réutilisation et mesurer plusieurs contextes

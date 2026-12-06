@@ -1,0 +1,253 @@
+{
+  "token_index": 16,
+  "token_wall_ns": 15787625,
+  "kernel_count": 1714,
+  "device_kernel_union_ns": {
+    "1": 6176071,
+    "0": 6240629
+  },
+  "both_gpu_kernel_overlap_ns": 51666,
+  "groups": {
+    "q8_rows_aligned": {
+      "count": 392,
+      "sum_ns": 3630191,
+      "gpu_ns": {
+        "0": 1850554,
+        "1": 1779637
+      }
+    },
+    "gemvNSP_kernel": {
+      "count": 80,
+      "sum_ns": 2158176,
+      "gpu_ns": {
+        "1": 1076846,
+        "0": 1081330
+      }
+    },
+    "kernel": {
+      "count": 160,
+      "sum_ns": 1775682,
+      "gpu_ns": {
+        "1": 886176,
+        "0": 889506
+      }
+    },
+    "routed_projection_vectorized": {
+      "count": 80,
+      "sum_ns": 1062161,
+      "gpu_ns": {
+        "0": 528362,
+        "1": 533799
+      }
+    },
+    "normalize_feyd": {
+      "count": 80,
+      "sum_ns": 1010606,
+      "gpu_ns": {
+        "1": 507303,
+        "0": 503303
+      }
+    },
+    "recurrence": {
+      "count": 30,
+      "sum_ns": 783310,
+      "gpu_ns": {
+        "0": 520810,
+        "1": 262500
+      }
+    },
+    "q6_vocabulary": {
+      "count": 2,
+      "sum_ns": 573865,
+      "gpu_ns": {
+        "1": 288036,
+        "0": 285829
+      }
+    },
+    "score_router": {
+      "count": 40,
+      "sum_ns": 336069,
+      "gpu_ns": {
+        "0": 167843,
+        "1": 168226
+      }
+    },
+    "attention_logits": {
+      "count": 10,
+      "sum_ns": 130400,
+      "gpu_ns": {
+        "1": 130400
+      }
+    },
+    "convolve": {
+      "count": 30,
+      "sum_ns": 126049,
+      "gpu_ns": {
+        "1": 38784,
+        "0": 87265
+      }
+    },
+    "collapse_gates": {
+      "count": 80,
+      "sum_ns": 126048,
+      "gpu_ns": {
+        "1": 62848,
+        "0": 63200
+      }
+    },
+    "select_router_parallel": {
+      "count": 40,
+      "sum_ns": 113025,
+      "gpu_ns": {
+        "0": 56352,
+        "1": 56673
+      }
+    },
+    "prepare_rows": {
+      "count": 20,
+      "sum_ns": 88034,
+      "gpu_ns": {
+        "1": 88034
+      }
+    },
+    "normalize_and_control": {
+      "count": 30,
+      "sum_ns": 87041,
+      "gpu_ns": {
+        "1": 30017,
+        "0": 57024
+      }
+    },
+    "rms_gate": {
+      "count": 30,
+      "sum_ns": 85728,
+      "gpu_ns": {
+        "0": 56928,
+        "1": 28800
+      }
+    },
+    "splitKreduce_kernel": {
+      "count": 80,
+      "sum_ns": 84322,
+      "gpu_ns": {
+        "1": 42241,
+        "0": 42081
+      }
+    },
+    "prepare_gates": {
+      "count": 80,
+      "sum_ns": 82402,
+      "gpu_ns": {
+        "1": 40962,
+        "0": 41440
+      }
+    },
+    "combine_residual": {
+      "count": 80,
+      "sum_ns": 57602,
+      "gpu_ns": {
+        "1": 28865,
+        "0": 28737
+      }
+    },
+    "routed_swiglu": {
+      "count": 40,
+      "sum_ns": 39136,
+      "gpu_ns": {
+        "0": 19488,
+        "1": 19648
+      }
+    },
+    "combine_experts": {
+      "count": 40,
+      "sum_ns": 34019,
+      "gpu_ns": {
+        "0": 16962,
+        "1": 17057
+      }
+    },
+    "routed_aggregate": {
+      "count": 40,
+      "sum_ns": 33441,
+      "gpu_ns": {
+        "0": 16736,
+        "1": 16705
+      }
+    },
+    "shared_swiglu": {
+      "count": 40,
+      "sum_ns": 28320,
+      "gpu_ns": {
+        "0": 14048,
+        "1": 14272
+      }
+    },
+    "validate_route": {
+      "count": 40,
+      "sum_ns": 28000,
+      "gpu_ns": {
+        "0": 14080,
+        "1": 13920
+      }
+    },
+    "attend_splits": {
+      "count": 10,
+      "sum_ns": 26177,
+      "gpu_ns": {
+        "1": 26177
+      }
+    },
+    "accumulate_status": {
+      "count": 40,
+      "sum_ns": 22080,
+      "gpu_ns": {
+        "0": 11008,
+        "1": 11072
+      }
+    },
+    "round_routed_input": {
+      "count": 40,
+      "sum_ns": 20576,
+      "gpu_ns": {
+        "0": 10208,
+        "1": 10368
+      }
+    },
+    "check_output_finite": {
+      "count": 40,
+      "sum_ns": 20576,
+      "gpu_ns": {
+        "0": 10272,
+        "1": 10304
+      }
+    },
+    "gate_output": {
+      "count": 10,
+      "sum_ns": 17184,
+      "gpu_ns": {
+        "1": 17184
+      }
+    },
+    "merge_splits": {
+      "count": 10,
+      "sum_ns": 14369,
+      "gpu_ns": {
+        "1": 14369
+      }
+    },
+    "store_token": {
+      "count": 10,
+      "sum_ns": 10144,
+      "gpu_ns": {
+        "1": 10144
+      }
+    },
+    "append_index_key": {
+      "count": 10,
+      "sum_ns": 7617,
+      "gpu_ns": {
+        "1": 7617
+      }
+    }
+  }
+}

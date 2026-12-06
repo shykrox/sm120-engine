@@ -1,6 +1,6 @@
 # F008 — Kernels expérimentaux SM120
 
-Les quatre options de compilation sont indépendantes ; sans elles le code généré pour les chemins HC, Q8, routeur et experts reste celui de F007. La combinaison mesurée conserve le mode `generate-f007-device` et exige les quatre macros explicites : `SM120_F008_ROUTER`, `SM120_F008_HC_NORMALIZE`, `SM120_F008_Q8_KERNEL` et `SM120_F008_W4A16`. Le binaire F007 conservé reste le repli.
+Les quatre options de compilation sont indépendantes ; sans elles le code généré pour les chemins HC, Q8, routeur et experts reste celui de F007. Seule leur combinaison fait l’objet des paires de qualification sur les trois contextes ; les macros isolées sont des ablations et ne sont pas qualifiées individuellement en contexte long. La combinaison mesurée conserve le mode `generate-f007-device` et exige les quatre macros explicites : `SM120_F008_ROUTER`, `SM120_F008_HC_NORMALIZE`, `SM120_F008_Q8_KERNEL` et `SM120_F008_W4A16`. Le binaire F007 conservé reste le repli.
 
 | Ablation courte, contexte 10 IDs | Référence | Variante | Preuve et portée |
 |---|---:|---:|---|

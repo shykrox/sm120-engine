@@ -1,0 +1,25 @@
+{
+  "base_commit": "ddaba6c7c346402a198d206280325d770d878baa",
+  "gpu": "2 x NVIDIA RTX 5080 SM120",
+  "combined_flags": [
+    "SM120_F008_ROUTER",
+    "SM120_F008_HC_NORMALIZE",
+    "SM120_F008_Q8_KERNEL",
+    "SM120_F008_W4A16"
+  ],
+  "exit_status": {
+    "all-fault-f006-resident-transaction": 0,
+    "all-fault-f006-error-recovery": 0,
+    "all-fault-error-recovery": 0,
+    "all-fault-f007-error-recovery": 0,
+    "combined-f007-resident-transaction": 0,
+    "combined-f007-hc-error-recovery": 0,
+    "memcheck-f008-router": 0,
+    "memcheck-q8-device": 0,
+    "memcheck-f008-w4a16": 0
+  },
+  "counter_access": "ERR_NVGPUCTRPERM",
+  "ncu_returncode": 1,
+  "recovery_injection_backend_uses_combined_flags": true,
+  "note": "F007 remains experimental; numerical parity is scoped to the tested histories."
+}
