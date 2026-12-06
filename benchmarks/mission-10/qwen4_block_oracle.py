@@ -2,10 +2,12 @@
 """Independently replay the Feyd89 first-block attention and FFN entry on CPU."""
 
 import argparse
+from contextlib import ExitStack
 import hashlib
 import json
 import os
 import struct
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -179,15 +181,44 @@ def compare(expected, actual):
     return stats
 
 
+def compare_complete_block(pack_path, expected, actual, positions):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from engine.tests.qwen4_experts_oracle import Pack, reference
+
+    result = {}
+    for index in positions:
+        if not 0 <= index < len(expected):
+            raise ValueError(f"position {index} outside trace")
+        start = expected[index]
+        observed = actual[index]
+        with ExitStack() as stack:
+            moe = reference(Pack(pack_path, stack), 0, start["ffn_input"])
+        hidden = start["embedding"].size
+        wide = start["attention_residual"].reshape(-1, hidden)
+        final = bf16(wide + np.outer(start["ffn_inject"], moe["output"])).ravel()
+        keys = ("logits", "shared_logit", "shared_weight", "output")
+        ref = {key: moe[key] for key in keys} | {"block_output": final}
+        got = {key: observed["moe"][key] for key in keys} | {"block_output": observed["block_output"]}
+        got_ids = observed["moe"]["expert_ids"]
+        result[str(index)] = {"expert_ids_cpp": got_ids, "expert_ids_oracle": moe["expert_ids"],
+                              "expert_overlap": len(set(got_ids) & set(moe["expert_ids"])),
+                              "comparison": compare([ref], [got])}
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pack", type=Path)
     parser.add_argument("trace", type=Path, nargs="?")
     parser.add_argument("--prompt")
+    parser.add_argument("--moe-positions", type=int, nargs="+",
+                        help="Compare the full block at selected positions of a block-forward trace.")
     args = parser.parse_args()
     run = json.loads(args.trace.read_text()) if args.trace else None
     if not run and args.prompt is None:
         parser.error("supply a trace or --prompt")
+    if args.moe_positions and not run:
+        parser.error("--moe-positions requires a block-forward trace")
     with args.pack.open("rb") as file:
         pack = Feyd89(file)
         result = {"artifact_id": pack.artifact.hex(), "directory_sha256": pack.header_sha256}
@@ -203,11 +234,19 @@ def main():
         if run:
             if ids != run["token_ids"] or len(ids) != len(run["tokens"]) or not ids:
                 raise ValueError("trace and oracle token sequences must match")
-            result["comparison"] = compare(list(evaluate(pack, ids)), run["tokens"])
+            expected = list(evaluate(pack, ids))
+            result["comparison"] = compare(expected, run["tokens"])
+            if args.moe_positions:
+                result["complete_block"] = compare_complete_block(args.pack, expected, run["tokens"],
+                                                                  args.moe_positions)
     print(json.dumps(result, indent=2, allow_nan=False))
     if run and (result["comparison"]["embedding"]["max_abs"] != 0 or
                 any(item["relative_l2"] > 0.02 for item in result["comparison"].values())):
         raise SystemExit("oracle tolerance exceeded")
+    if any(item["expert_overlap"] != len(item["expert_ids_oracle"]) or
+           item["comparison"]["block_output"]["relative_l2"] > 0.02
+           for item in result.get("complete_block", {}).values()):
+        raise SystemExit("complete block oracle tolerance exceeded")
 
 
 if __name__ == "__main__":
