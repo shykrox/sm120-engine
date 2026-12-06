@@ -124,7 +124,7 @@ void require_exact(std::span<const float> expected, std::span<const float> actua
 enum class Projection { serial, batched, grouped };
 
 void examine(unsigned tokens, const Fixture& fixture, const Buffer<unsigned char>& banks,
-             const Buffer<Qwen4RoutedMatrix>& matrices, const Buffer<float>& sigmoid) {
+             const Buffer<Qwen4RoutedMatrix>& matrices, const Buffer<float>& sigmoid, bool check_only) {
     constexpr unsigned threads = grouped::warp_size * grouped::warps;
     const unsigned routes = tokens * top_k;
     const auto ids_host = std::span{fixture.experts}.first(routes);
@@ -191,6 +191,12 @@ void examine(unsigned tokens, const Fixture& fixture, const Buffer<unsigned char
         require_exact(expected_output, output.download(), "routed output");
     }
 
+    if (check_only) {
+        std::cout << "tokens=" << tokens << " exact_values="
+                  << expected_gate_up.size() + expected_down.size() + expected_output.size() << " PASS\n";
+        return;
+    }
+
     constexpr unsigned runs = 3, repetitions = 20;
     constexpr std::array variants{Projection::serial, Projection::batched, Projection::grouped};
     std::array<std::array<float, runs>, variants.size()> us{};
@@ -217,7 +223,7 @@ void examine(unsigned tokens, const Fixture& fixture, const Buffer<unsigned char
               << expected_gate_up.size() + expected_down.size() + expected_output.size() << '\n';
 }
 
-void exercise(Qwen4Weights& pack, unsigned layer, int device) {
+void exercise(Qwen4Weights& pack, unsigned layer, int device, bool check_only) {
     check(cudaSetDevice(device), "select grouped W4A16 probe device");
     Qwen4Experts source(pack, layer);
     const auto fixture = make_fixture(source, device, 64);
@@ -235,12 +241,12 @@ void exercise(Qwen4Weights& pack, unsigned layer, int device) {
     sigmoid.upload(table);
     std::cout << "gpu=" << device << " layer=" << layer << " packed_bytes=" << planes.bytes.size() << '\n';
     for (const auto tokens : {16, 32, 64})
-        examine(tokens, fixture, banks, matrices, sigmoid);
+        examine(tokens, fixture, banks, matrices, sigmoid, check_only);
 }
 }
 
 int main(int argc, char** argv) try {
-    if (argc != 2)
+    if (argc != 2 && !(argc == 3 && std::string_view(argv[2]) == "--check-only"))
         return 2;
     check_dispatch();
     if (std::string_view(argv[1]) == "--host-check") {
@@ -253,8 +259,8 @@ int main(int argc, char** argv) try {
         config.at("num_experts").integer() != expert_count || config.at("num_experts_per_tok").integer() != top_k ||
         config.at("num_hidden_layers").integer() != 40)
         throw std::runtime_error("unexpected Feyd89 expert geometry");
-    exercise(pack, 0, 0);
-    exercise(pack, 39, 1);
+    exercise(pack, 0, 0, argc == 3);
+    exercise(pack, 39, 1, argc == 3);
     return 0;
 } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';
