@@ -32,6 +32,14 @@ def main():
                           'logits_count': len(data['last_logits']), 'logits_sha256_f32le': digest(data['last_logits']),
                           'decode_median_ms': statistics.median(data['decode_ms']), 'decode_ms': data['decode_ms'],
                           'prefill_ms': data['prefill_ms'], 'load_ms': data['load_ms']}
+                manifest_file = directory / f'{config}-{context}-{run}' / 'manifest.json'
+                if manifest_file.exists():
+                    manifest = json.loads(manifest_file.read_text())
+                    sample['binary_sha256'] = manifest.get('binary_sha256')
+                    gpu_samples = [item['gpu'] for item in manifest.get('samples', []) if len(item.get('gpu', [])) >= 2]
+                    if gpu_samples:
+                        sample['peak_gpu_mib'] = [max(float(gpu[i]['memory.used [MiB]']) for gpu in gpu_samples) for i in range(2)]
+                        sample['median_gpu_power_watts'] = [statistics.median(float(gpu[i]['power.draw [W]']) for gpu in gpu_samples) for i in range(2)]
                 if config == 'baseline':
                     baseline.append(data)
                 elif len(baseline) >= run:
