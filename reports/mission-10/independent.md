@@ -1,6 +1,6 @@
 # Validation indépendante CPU
 
-Un agent natif distinct a recompilé le moteur avec le dépôt monté en lecture seule et l'image CUDA épinglée. Les 11 cas CLI, quatre fixtures MoE, 18 cas transactionnels synthétiques et le refus d'une progression incomplète sur un rang passent. Le vrai GDN Feyd89 retrouve les 2 195 456 octets attendus après acceptation de 0, 2 et 4 propositions. Le prochain passage retrouve la convolution, la récurrence, le résidu et l'entrée FFN de l'exécution sans spéculation.
+Un agent natif distinct a recompilé le moteur avec le dépôt monté en lecture seule et l'image CUDA épinglée. Les 11 cas CLI, quatre fixtures MoE, 18 cas transactionnels synthétiques et le refus d'une progression incomplète sur un rang passent. Le vrai GDN Feyd89 retrouve les 2 195 456 octets attendus après acceptation de 0, 2 et 4 propositions. Le prochain passage retrouve la convolution, la récurrence, l'entrée FFN, le routage et le résidu final de l'exécution sans spéculation.
 
 Sur le bloc intégré et les dix vrais IDs de l'oracle, la section JSON `complete_block` est reproduite exactement, avec les mêmes ensembles top-8. Les maxima L2 relatifs valent 0,025752 % pour le routeur, 0,336635 % pour la sortie MoE et 0,396162 % pour le résidu final. Sur l'ensemble du JSON, un écart scalaire de 2,93 × 10⁻¹⁷ reste au L2 relatif de la norme GDN lors du rejeu OpenBLAS à un thread. Les empreintes et l'erreur absolue maximale correspondent. Les tests MoE de deux positions à entrée imposée donnent les mêmes BF16 et un écart routé FP32 d'au plus 6,16 × 10⁻⁸.
 
