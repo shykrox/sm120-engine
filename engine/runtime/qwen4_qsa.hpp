@@ -5,6 +5,10 @@
 #include <charconv>
 #include <numeric>
 
+#ifdef SM120_QWEN4_CUDA
+#include "../backends/qwen4_qsa_cuda.hpp"
+#endif
+
 namespace sm120 {
 
 struct Qwen4QsaTrace {
@@ -29,6 +33,10 @@ class Qwen4Qsa {
     std::vector<KvEntry> cache_;
     std::vector<std::vector<float>> pooled_keys_;
     std::vector<float> pending_index_sum_;
+#ifdef SM120_QWEN4_CUDA
+    std::unique_ptr<Qwen4CudaQsaCache> cuda_cache_;
+    size_t cuda_position_ = 0;
+#endif
 
     static size_t dimension(const detail::Json& config, const char* name, size_t limit) {
         const size_t value = config.at(name).integer();
@@ -242,7 +250,7 @@ class Qwen4Qsa {
     }
 
     std::vector<float> advance(std::span<const float> mixed_input, Qwen4QsaTrace* trace) {
-        const size_t position = cache_.size();
+        const size_t position = size();
         if (mixed_input.size() != hidden_ || position >= max_positions_)
             throw std::runtime_error("invalid Qwen4 QSA input width or context length");
         if (!std::all_of(mixed_input.begin(), mixed_input.end(), [](float v) { return std::isfinite(v); }))
@@ -279,8 +287,18 @@ class Qwen4Qsa {
                 for (float& v : row) v = fp16(v);
             }
         }
-        const auto selected = select(index_query, pooled, visible, trace);
-        const auto attended = attend(query, current, selected);
+        std::vector<size_t> selected;
+        std::vector<float> attended;
+#ifdef SM120_QWEN4_CUDA
+        if (cuda_cache_) {
+            attended = cuda_cache_->attend(position, query, current.key, current.value, index_query, pooled,
+                                           trace ? &selected : nullptr, trace ? &trace->block_scores : nullptr);
+        } else
+#endif
+        {
+            selected = select(index_query, pooled, visible, trace);
+            attended = attend(query, current, selected);
+        }
         auto gated = attended;
         for (size_t i = 0; i < gated.size(); ++i)
             gated[i] = bf16(gated[i] / (1.0f + std::exp(-gate[i])));
@@ -300,10 +318,17 @@ class Qwen4Qsa {
         }
 
         // Publish the K/V and index state only after the output succeeds.
-        if (!pooled.empty() && pooled_keys_.size() == pooled_keys_.capacity())
-            pooled_keys_.reserve(pooled_keys_.size() * 2 + 1);
-        cache_.push_back(std::move(current));
-        if (!pooled.empty()) pooled_keys_.push_back(std::move(pooled));
+#ifdef SM120_QWEN4_CUDA
+        if (cuda_cache_) {
+            ++cuda_position_;
+        } else
+#endif
+        {
+            if (!pooled.empty() && pooled_keys_.size() == pooled_keys_.capacity())
+                pooled_keys_.reserve(pooled_keys_.size() * 2 + 1);
+            cache_.push_back(std::move(current));
+            if (!pooled.empty()) pooled_keys_.push_back(std::move(pooled));
+        }
         std::ranges::copy(index_sum, pending_index_sum_.begin());
         return output;
     }
@@ -346,12 +371,37 @@ public:
         pending_index_sum_.resize(index_dim_);
     }
 
-    size_t size() const noexcept { return cache_.size(); }
+#ifdef SM120_QWEN4_CUDA
+    void use_cuda_cache(int device, size_t capacity) {
+        if (size() || cuda_cache_)
+            throw std::logic_error("CUDA QSA placement must precede inference");
+        if (!capacity || capacity > max_positions_)
+            throw std::invalid_argument("invalid CUDA QSA cache capacity");
+        const Qwen4CudaQsaCache::Shape shape{capacity, heads_, kv_heads_, head_dim_, index_heads_,
+                                            index_dim_, block_size_, block_budget_, attention_split_width()};
+        cuda_cache_ = std::make_unique<Qwen4CudaQsaCache>(device, shape);
+        max_positions_ = capacity;
+    }
+#endif
+
+    size_t size() const noexcept {
+#ifdef SM120_QWEN4_CUDA
+        if (cuda_cache_)
+            return cuda_position_;
+#endif
+        return cache_.size();
+    }
 
     // Pair truncation with the pending sum restored by the sequence journal.
     void truncate(size_t prefix) {
-        if (prefix > cache_.size())
+        if (prefix > size())
             throw std::out_of_range("Qwen4 QSA cannot extend cache by truncation");
+#ifdef SM120_QWEN4_CUDA
+        if (cuda_cache_) {
+            cuda_position_ = prefix;
+            return;
+        }
+#endif
         cache_.resize(prefix);
         pooled_keys_.resize(prefix / block_size_);
     }
