@@ -72,7 +72,7 @@ $(BUILD)/test-qwen4-transaction: tests/qwen4_transaction.cpp memory/state_transa
 test-qwen4-qsa: $(BUILD)/test-qwen4-qsa
 	python3 -B tests/qwen4_qsa_test.py $<
 
-$(BUILD)/test-qwen4-qsa: tests/qwen4_qsa_probe.cpp $(wildcard runtime/qwen4_qsa.hpp) model_formats/qwen4_weights.hpp model_formats/model.hpp
+$(BUILD)/test-qwen4-qsa: tests/qwen4_qsa_probe.cpp runtime/qwen4_qsa.hpp model_formats/qwen4_weights.hpp model_formats/model.hpp
 	mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) $< -o $@
 
