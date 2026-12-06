@@ -12,6 +12,7 @@ class Qwen4Weights;
 
 class Qwen4CudaDense {
     friend class Qwen4CudaShared;
+    friend class Qwen4CudaQsaProjections;
     struct Storage;
     std::unique_ptr<Storage> weights_;
 
@@ -30,6 +31,24 @@ public:
         std::span<const Qwen4DeviceActivation> outputs);
     static std::vector<std::vector<float>> forward_group(
         std::span<const Qwen4CudaDense* const> matrices, std::span<const float> activation, size_t tokens = 1);
+};
+
+// Shards Q and gate by head rows. K/V and the indexer stay on the QSA cache owner.
+// Like the unsharded QSA projections, this workspace has one submitting sequence.
+class Qwen4CudaQsaProjections {
+    struct Storage;
+    std::unique_ptr<Storage> weights_;
+
+public:
+    Qwen4CudaQsaProjections(Qwen4Weights& pack, size_t layer, int owner, size_t hidden,
+                            size_t heads, size_t head_dim, size_t kv_width,
+                            size_t index_heads, size_t index_dim);
+    ~Qwen4CudaQsaProjections();
+    int device() const noexcept;
+    void synchronize() const noexcept;
+    void wait_for_consumer(Qwen4DeviceActivation consumer) const;
+    std::vector<Qwen4DeviceActivation> project_device(Qwen4DeviceActivation input, bool index_query) const;
+    std::vector<std::vector<float>> forward(std::span<const float> input, size_t tokens, bool index_query) const;
 };
 
 class Qwen4SharedFfn {

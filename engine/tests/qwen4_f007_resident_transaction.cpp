@@ -3,14 +3,16 @@
 #include <array>
 #include <iostream>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 
 static constexpr size_t depth = 40;
 static constexpr size_t gdn_state_bytes = 30 * 32 * 128 * 128 * sizeof(float);
 
 static std::vector<std::vector<float>> run(sm120::Qwen4Weights& pack, sm120::Qwen4CudaExperts& rank0,
-                                           sm120::Qwen4CudaExperts& rank1, bool speculative, bool capture) {
-    sm120::Qwen4CpuGraph graph(pack, depth, &rank0, &rank1, true, true, true, true);
+                                           sm120::Qwen4CudaExperts& rank1, bool speculative, bool capture,
+                                           bool qsa_tp2) {
+    sm120::Qwen4CpuGraph graph(pack, depth, &rank0, &rank1, true, true, true, true, qsa_tp2);
     graph.use_cuda_recurrence_tp2(true);
     graph.use_cuda_hc_tp2(true);
     graph.use_cuda_device_route(capture, true);
@@ -88,8 +90,9 @@ static std::vector<std::vector<float>> run(sm120::Qwen4Weights& pack, sm120::Qwe
 }
 
 int main(int argc, char** argv) {
-    if (argc != 2)
+    if (argc < 2 || argc > 3 || (argc == 3 && std::string_view(argv[2]) != "--qsa-tp2"))
         return 2;
+    const bool qsa_tp2 = argc == 3;
     sm120::Qwen4Weights pack(argv[1], sm120::Qwen4Weights::Tensor::embedding);
     if (pack.configuration().at("num_hidden_layers").integer() != depth)
         throw std::runtime_error("F007 rollback requires a 40-layer Qwen4 pack");
@@ -99,8 +102,8 @@ int main(int argc, char** argv) {
     sm120::Qwen4CudaExperts rank0(pack, 0, placement[0], true);
     sm120::Qwen4CudaExperts rank1(pack, 1, placement[1], true);
     for (const bool capture : {false, true}) {
-        const auto expected = run(pack, rank0, rank1, false, capture);
-        const auto actual = run(pack, rank0, rank1, true, capture);
+        const auto expected = run(pack, rank0, rank1, false, capture, false);
+        const auto actual = run(pack, rank0, rank1, true, capture, qsa_tp2);
         if (actual != expected)
             throw std::runtime_error("Qwen4 resident rollback changed accepted-only residuals");
         std::cout << actual.size() << " residuals exact after rollback, chunk and decode, capture="

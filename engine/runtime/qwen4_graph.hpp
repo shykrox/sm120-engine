@@ -24,10 +24,11 @@ class Qwen4Graph {
         std::unique_ptr<Qwen4RouteProjector> router;
 #endif
 
-        Layer(Qwen4Weights& pack, size_t index, int dense_device, bool gpu_shared, bool gpu_router)
+        Layer(Qwen4Weights& pack, size_t index, int dense_device, bool gpu_shared, bool gpu_router,
+              bool qsa_tp2)
             : block(pack, index, dense_device), experts(pack, index) {
             if (!block.is_gdn())
-                qsa = std::make_unique<Qsa>(pack, index, dense_device);
+                qsa = std::make_unique<Qsa>(pack, index, dense_device, qsa_tp2);
 #ifdef SM120_QWEN4_CUDA
             if (gpu_shared)
                 shared = std::make_unique<Qwen4CudaShared>(pack, index, static_cast<int>(index % 2));
@@ -84,7 +85,8 @@ public:
     Qwen4Graph& operator=(const Qwen4Graph&) = delete;
 
     Qwen4Graph(Qwen4Weights& pack, size_t depth, Qwen4Nvfp4Projection* expert_projection = nullptr,
-               Qwen4Nvfp4Projection* peer_projection = nullptr, bool gpu_dense = false, bool gpu_shared = false, bool gpu_router = false, bool gpu_ple = false)
+               Qwen4Nvfp4Projection* peer_projection = nullptr, bool gpu_dense = false, bool gpu_shared = false,
+               bool gpu_router = false, bool gpu_ple = false, bool qsa_tp2 = false)
         : expert_projection_{expert_projection, peer_projection ? peer_projection : expert_projection} {
 #ifdef SM120_QWEN4_CUDA
         cuda_dense_ = gpu_dense;
@@ -108,7 +110,8 @@ public:
         }
         layers_.reserve(depth);
         for (size_t layer = 0; layer < depth; ++layer)
-            layers_.push_back(std::make_unique<Layer>(pack, layer, gpu_dense ? int(layer % 2) : -1, gpu_shared, gpu_router));
+            layers_.push_back(std::make_unique<Layer>(pack, layer, gpu_dense ? int(layer % 2) : -1,
+                                                       gpu_shared, gpu_router, qsa_tp2));
     }
 
 #ifdef SM120_QWEN4_CUDA

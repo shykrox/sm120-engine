@@ -236,6 +236,12 @@ class Qwen4EmbeddingTest(unittest.TestCase):
         self.assertFalse(result.stdout)
         self.assertIn("provide at least one Qwen4 input token ID", result.stderr)
 
+    def test_tp2_qsa_requires_cuda_executable(self):
+        result = self.run_cli("generate-f011-qsa-tp2", self.entry, "1", "0")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(result.stdout)
+        self.assertIn("use sm120-qwen4-cuda for CUDA generation", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

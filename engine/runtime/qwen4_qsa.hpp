@@ -29,6 +29,7 @@ class Qwen4Qsa {
     std::vector<std::vector<float>> pooled_keys_;
     std::vector<float> pending_index_sum_;
 #ifdef SM120_QWEN4_CUDA
+    std::unique_ptr<Qwen4CudaQsaProjections> projections_tp2_;
     std::unique_ptr<Qwen4CudaQsaCache> cuda_cache_;
     size_t cuda_position_ = 0;
     bool resident_ = false, pending_index_host_current_ = true;
@@ -246,6 +247,17 @@ class Qwen4Qsa {
         return output;
     }
 
+    std::vector<std::vector<float>> project_input(std::span<const float> input, size_t tokens,
+                                                   bool need_index_query) const {
+#ifdef SM120_QWEN4_CUDA
+        if (projections_tp2_)
+            return projections_tp2_->forward(input, tokens, need_index_query);
+#endif
+        const std::array weights{&query_, &key_, &value_, &gate_, &index_key_, &index_query_};
+        return Qwen4DenseMatrix::forward_group(
+            std::span(weights).first(need_index_query ? weights.size() : weights.size() - 1), input, tokens);
+    }
+
     std::vector<float> advance(std::span<const float> mixed_input, Qwen4QsaTrace* trace,
                                std::vector<std::vector<float>> projections = {}) {
 #ifdef SM120_QWEN4_CUDA
@@ -260,11 +272,8 @@ class Qwen4Qsa {
         const bool need_index_query = trace || visible / block_size_ > block_budget_;
         std::vector<float> query, gate, index_key, index_query;
         KvEntry current;
-        if (projections.empty() && grouped_q8_) {
-            const std::array weights{&query_, &key_, &value_, &gate_, &index_key_, &index_query_};
-            projections = Qwen4DenseMatrix::forward_group(
-                std::span(weights).first(need_index_query ? weights.size() : weights.size() - 1), mixed_input);
-        }
+        if (projections.empty() && grouped_q8_)
+            projections = project_input(mixed_input, 1, need_index_query);
         if (!projections.empty()) {
             query = std::move(projections[0]);
             current = {std::move(projections[1]), std::move(projections[2])};
@@ -359,7 +368,14 @@ class Qwen4Qsa {
     }
 
 public:
-    Qwen4Qsa(Qwen4Weights& pack, size_t layer, int dense_device = -1) : hidden_(pack.hidden_size()) {
+    Qwen4Qsa(Qwen4Weights& pack, size_t layer, int dense_device = -1, bool projections_tp2 = false)
+        : hidden_(pack.hidden_size()) {
+        if (projections_tp2 && dense_device < 0)
+            throw std::invalid_argument("QSA TP2 requires CUDA dense weights");
+#ifndef SM120_QWEN4_CUDA
+        if (projections_tp2)
+            throw std::invalid_argument("this executable has no CUDA QSA TP2 backend");
+#endif
         const auto& config = pack.configuration();
         const auto& layers = config.at("layer_types");
         if (layers.type != detail::Json::array || layer >= layers.list.size() ||
@@ -382,13 +398,22 @@ public:
 
         const std::string base = "text/layers/" + std::to_string(layer) + "/attention/";
         const size_t query_width = heads_ * head_dim_, kv_width = kv_heads_ * head_dim_;
-        query_ = Qwen4DenseMatrix(pack, base + "query", query_width, hidden_, dense_device);
-        key_ = Qwen4DenseMatrix(pack, base + "key", kv_width, hidden_, dense_device);
-        gate_ = Qwen4DenseMatrix(pack, base + "gate", query_width, hidden_, dense_device);
-        value_ = Qwen4DenseMatrix(pack, base + "value", kv_width, hidden_, dense_device);
+#ifdef SM120_QWEN4_CUDA
+        if (projections_tp2) {
+            projections_tp2_ = std::make_unique<Qwen4CudaQsaProjections>(
+                pack, layer, dense_device, hidden_, heads_, head_dim_, kv_width, index_heads_, index_dim_);
+            grouped_q8_ = true;
+        } else
+#endif
+        {
+            query_ = Qwen4DenseMatrix(pack, base + "query", query_width, hidden_, dense_device);
+            key_ = Qwen4DenseMatrix(pack, base + "key", kv_width, hidden_, dense_device);
+            gate_ = Qwen4DenseMatrix(pack, base + "gate", query_width, hidden_, dense_device);
+            value_ = Qwen4DenseMatrix(pack, base + "value", kv_width, hidden_, dense_device);
+            index_query_ = Qwen4DenseMatrix(pack, base + "indexer_query", index_heads_ * index_dim_, hidden_, dense_device);
+            index_key_ = Qwen4DenseMatrix(pack, base + "indexer_key", index_dim_, hidden_, dense_device);
+        }
         output_ = Qwen4DenseMatrix(pack, base + "output", hidden_, query_width, dense_device);
-        index_query_ = Qwen4DenseMatrix(pack, base + "indexer_query", index_heads_ * index_dim_, hidden_, dense_device);
-        index_key_ = Qwen4DenseMatrix(pack, base + "indexer_key", index_dim_, hidden_, dense_device);
         query_norm_ = pack.dense(base + "query_norm", std::array{head_dim_}, "bf16");
         key_norm_ = pack.dense(base + "key_norm", std::array{head_dim_}, "bf16");
         index_query_norm_ = pack.dense(base + "indexer_query_norm", std::array{index_dim_}, "bf16");
@@ -402,6 +427,8 @@ public:
             throw std::logic_error("CUDA QSA placement must precede inference");
         if (!capacity || capacity > max_positions_)
             throw std::invalid_argument("invalid CUDA QSA cache capacity");
+        if (projections_tp2_ && (!resident || device != projections_tp2_->device()))
+            throw std::invalid_argument("QSA TP2 requires a resident cache on the projection owner");
         const Qwen4CudaQsaCache::Shape shape{capacity, heads_, kv_heads_, head_dim_, index_heads_,
                                             index_dim_, block_size_, block_budget_, attention_split_width()};
         auto cache = std::make_unique<Qwen4CudaQsaCache>(device, shape);
@@ -427,14 +454,19 @@ public:
         const std::array weights{&query_, &key_, &value_, &gate_, &index_key_, &index_query_};
         const bool sparse = (position + 1) / block_size_ > block_budget_;
         try {
-            const auto projections = Qwen4DenseMatrix::project_device_group(
-                std::span(weights).first(sparse ? weights.size() : weights.size() - 1), input);
+            const auto projections = projections_tp2_
+                ? projections_tp2_->project_device(input, sparse)
+                : Qwen4DenseMatrix::project_device_group(
+                    std::span(weights).first(sparse ? weights.size() : weights.size() - 1), input);
             const auto gated = cuda_cache_->attend_device(position, projections
 #ifdef SM120_F007_QSA_TRACE
                                                           , capture
 #endif
             );
-            query_.wait_device_consumer(gated);
+            if (projections_tp2_)
+                projections_tp2_->wait_for_consumer(gated);
+            else
+                query_.wait_device_consumer(gated);
             const std::array output_weights{&output_};
             const auto output = Qwen4DenseMatrix::project_device_group(output_weights, gated).front();
             cuda_cache_->wait_for_consumer(output);
@@ -475,7 +507,10 @@ public:
 
     void synchronize_device() noexcept {
         if (resident_) {
-            query_.synchronize_device();
+            if (projections_tp2_)
+                projections_tp2_->synchronize();
+            else
+                query_.synchronize_device();
             cuda_cache_->synchronize();
             output_.synchronize_device();
         }
@@ -530,10 +565,8 @@ public:
                 result.insert(result.end(), row.begin(), row.end());
             return result;
         }();
-        const std::array weights{&query_, &key_, &value_, &gate_, &index_key_, &index_query_};
         const bool need_index_query = (size() + input.size()) / block_size_ > block_budget_;
-        auto projections = Qwen4DenseMatrix::forward_group(
-            std::span(weights).first(need_index_query ? weights.size() : weights.size() - 1), flattened, input.size());
+        auto projections = project_input(flattened, input.size(), need_index_query);
         std::vector<std::vector<float>> output;
         output.reserve(input.size());
         for (size_t i = 0; i < input.size(); ++i) {

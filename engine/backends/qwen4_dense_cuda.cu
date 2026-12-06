@@ -415,6 +415,197 @@ std::vector<std::vector<float>> Qwen4CudaDense::forward_group(
     return result;
 }
 
+struct Qwen4CudaQsaProjections::Storage {
+    // Keep the projection order expected by Qwen4CudaQsaCache.
+    enum Projection : size_t { query, key, value, gate, index_key, index_query, count };
+    static constexpr std::array sharded{query, gate};
+
+    int owner, peer;
+    size_t hidden, query_rows, owner_rows;
+    std::array<std::unique_ptr<Qwen4CudaDense>, count> local;
+    std::array<std::unique_ptr<Qwen4CudaDense>, sharded.size()> remote;
+    float* gathered = nullptr;
+
+    Storage(int owner, size_t hidden, size_t heads, size_t head_dim)
+        : owner(owner), peer(owner ^ 1), hidden(hidden), query_rows(heads * head_dim),
+          owner_rows(heads / 2 * head_dim) {
+        if ((owner != 0 && owner != 1) || heads < 2)
+            throw std::invalid_argument("QSA TP2 requires owner 0 or 1 and at least two query heads");
+    }
+
+    void synchronize() const noexcept {
+        if (local[query])
+            local[query]->synchronize();
+        if (remote[0])
+            remote[0]->synchronize();
+    }
+
+    ~Storage() {
+        synchronize();
+        if (!gathered)
+            return;
+        int previous;
+        if (cudaGetDevice(&previous) == cudaSuccess && cudaSetDevice(owner) == cudaSuccess) {
+            cudaFree(gathered);
+            cudaSetDevice(previous);
+        }
+    }
+};
+
+Qwen4CudaQsaProjections::Qwen4CudaQsaProjections(
+    Qwen4Weights& pack, size_t layer, int owner, size_t hidden, size_t heads, size_t head_dim,
+    size_t kv_width, size_t index_heads, size_t index_dim)
+    : weights_(std::make_unique<Storage>(owner, hidden, heads, head_dim)) {
+    auto& w = *weights_;
+    for (const int device : {w.owner, w.peer}) {
+        const DeviceScope current(device);
+        int access = 0;
+        const int other = device ^ 1;
+        check(cudaDeviceCanAccessPeer(&access, device, other), "query QSA TP2 peer access");
+        if (!access)
+            throw std::runtime_error("QSA TP2 requires bidirectional GPU P2P");
+        const auto status = cudaDeviceEnablePeerAccess(other, 0);
+        if (status == cudaErrorPeerAccessAlreadyEnabled)
+            cudaGetLastError();
+        else
+            check(status, "enable QSA TP2 peer access");
+    }
+
+    const std::string base = "text/layers/" + std::to_string(layer) + "/attention/";
+    constexpr std::array names{"query", "key", "value", "gate", "indexer_key", "indexer_query"};
+    const std::array rows{w.query_rows, kv_width, kv_width, w.query_rows, index_dim, index_heads * index_dim};
+    for (size_t i = 0; i < names.size(); ++i) {
+        const auto weights = pack.packed_q8_rows(base + names[i], rows[i], hidden);
+        const auto create = [&](int device, size_t first, size_t count) {
+            return std::make_unique<Qwen4CudaDense>(
+                device, count, hidden, weights.code_stride, weights.scale_stride,
+                std::span(weights.codes).subspan(first * weights.code_stride, count * weights.code_stride),
+                std::span(weights.scales).subspan(first * weights.scale_stride, count * weights.scale_stride));
+        };
+        if (i == Storage::query || i == Storage::gate) {
+            const size_t shard_index = i == Storage::query ? 0 : 1;
+            w.local[i] = create(w.owner, 0, w.owner_rows);
+            w.remote[shard_index] = create(w.peer, w.owner_rows, w.query_rows - w.owner_rows);
+        } else {
+            w.local[i] = create(w.owner, 0, rows[i]);
+        }
+    }
+    const DeviceScope current(w.owner);
+    check(cudaMalloc(&w.gathered, Storage::sharded.size() * w.query_rows * sizeof(float)),
+          "allocate QSA TP2 gathered projections");
+    const auto& local = *w.local[Storage::query]->weights_;
+    check(cudaEventRecord(local.output_ready, local.stream), "initialize QSA TP2 owner event");
+}
+
+Qwen4CudaQsaProjections::~Qwen4CudaQsaProjections() = default;
+
+int Qwen4CudaQsaProjections::device() const noexcept {
+    return weights_->owner;
+}
+
+void Qwen4CudaQsaProjections::synchronize() const noexcept {
+    weights_->synchronize();
+}
+
+void Qwen4CudaQsaProjections::wait_for_consumer(Qwen4DeviceActivation consumer) const {
+    weights_->local[Storage::query]->wait_for_consumer(consumer);
+}
+
+std::vector<Qwen4DeviceActivation> Qwen4CudaQsaProjections::project_device(
+    Qwen4DeviceActivation input, bool index_query) const {
+    const auto& w = *weights_;
+    if (input.device != w.owner || input.size != w.hidden || !input.data || !input.ready)
+        throw std::invalid_argument("invalid QSA TP2 device activation");
+    const auto& local = *w.local[Storage::query]->weights_;
+    const auto& remote = *w.remote[0]->weights_;
+    const size_t count = index_query ? Storage::count : Storage::index_query;
+    std::vector<Qwen4DeviceActivation> output(count);
+    const auto launch = [](const Qwen4CudaDense::Storage& shard, const float* activation, float* result,
+                           cudaStream_t stream) {
+        launch_q8(shard.codes, shard.scales, activation, result, shard.rows, shard.columns,
+                  shard.code_stride, shard.scale_stride, 1, stream);
+        check(cudaGetLastError(), "launch QSA TP2 Q8 projection");
+    };
+    try {
+        {
+            qwen4_profile::Scope phase("qsa-tp2-peer-submit");
+            const DeviceScope current(w.peer);
+            // The latest owner event covers its reads from the preceding peer output.
+            check(cudaStreamWaitEvent(remote.stream, local.output_ready, 0), "protect QSA TP2 peer output");
+            check(cudaStreamWaitEvent(remote.stream, static_cast<cudaEvent_t>(input.ready), 0),
+                  "wait for QSA TP2 peer input");
+            {
+                qwen4_profile::Scope copy("qsa-tp2-input-copy-submit");
+                check(cudaMemcpyPeerAsync(remote.input, w.peer, input.data, w.owner,
+                                          input.size * sizeof(float), remote.stream),
+                      "copy QSA TP2 peer input");
+            }
+            for (const auto& shard : w.remote)
+                launch(*shard->weights_, remote.input, shard->weights_->output, remote.stream);
+            check(cudaEventRecord(remote.output_ready, remote.stream), "publish QSA TP2 peer halves");
+        }
+        {
+            qwen4_profile::Scope phase("qsa-tp2-owner-submit");
+            const DeviceScope current(w.owner);
+            check(cudaStreamWaitEvent(local.stream, static_cast<cudaEvent_t>(input.ready), 0),
+                  "wait for QSA TP2 owner input");
+            for (size_t i = 0; i < count; ++i) {
+                const auto& shard = *w.local[i]->weights_;
+                float* result = shard.output;
+                size_t rows = shard.rows;
+                if (i == Storage::query || i == Storage::gate) {
+                    result = w.gathered + (i == Storage::gate ? w.query_rows : 0);
+                    rows = w.query_rows;
+                }
+                launch(shard, input.data, result, local.stream);
+                output[i] = {result, rows, w.owner, local.output_ready};
+            }
+            {
+                qwen4_profile::Scope copy("qsa-tp2-gather-submit");
+                check(cudaStreamWaitEvent(local.stream, remote.output_ready, 0), "wait for QSA TP2 peer halves");
+                for (size_t i = 0; i < w.remote.size(); ++i) {
+                    const auto& source = *w.remote[i]->weights_;
+                    float* destination = w.gathered + i * w.query_rows + w.owner_rows;
+                    check(cudaMemcpyPeerAsync(destination, w.owner, source.output, w.peer,
+                                              source.rows * sizeof(float), local.stream),
+                          "gather QSA TP2 peer rows");
+                }
+            }
+            check(cudaEventRecord(local.output_ready, local.stream), "publish QSA TP2 projections");
+        }
+    } catch (...) {
+        w.synchronize();
+        throw;
+    }
+    return output;
+}
+
+std::vector<std::vector<float>> Qwen4CudaQsaProjections::forward(
+    std::span<const float> input, size_t tokens, bool index_query) const {
+    const auto& w = *weights_;
+    std::array<const Qwen4CudaDense*, Storage::count> local;
+    std::ranges::transform(w.local, local.begin(), [](const auto& matrix) { return matrix.get(); });
+    const std::array<const Qwen4CudaDense*, Storage::sharded.size()> remote{w.remote[0].get(), w.remote[1].get()};
+    auto output = Qwen4CudaDense::forward_group(
+        std::span(local).first(index_query ? Storage::count : Storage::index_query), input, tokens);
+    const auto peer = Qwen4CudaDense::forward_group(remote, input, tokens);
+    const size_t peer_rows = w.query_rows - w.owner_rows;
+    for (size_t i = 0; i < peer.size(); ++i) {
+        auto& heads = output[Storage::sharded[i]];
+        std::vector<float> gathered;
+        gathered.reserve(tokens * w.query_rows);
+        // The grouped kernel emits token-major rows on each rank.
+        for (size_t token = 0; token < tokens; ++token) {
+            const auto first = std::span(heads).subspan(token * w.owner_rows, w.owner_rows);
+            const auto last = std::span(peer[i]).subspan(token * peer_rows, peer_rows);
+            gathered.insert(gathered.end(), first.begin(), first.end());
+            gathered.insert(gathered.end(), last.begin(), last.end());
+        }
+        heads = std::move(gathered);
+    }
+    return output;
+}
+
 struct Qwen4CudaShared::Storage {
     std::unique_ptr<Qwen4CudaDense> gate, up, down;
 

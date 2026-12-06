@@ -182,7 +182,8 @@ static int run_graph(std::string_view operation, int argc, char** argv) {
     const bool detailed = operation == "graph-trace";
     const bool probe = operation == "graph-probe" || detailed;
     const bool no_graph = operation == "generate-f001-nograph";
-    const bool resident_head = operation == "generate-f009-head";
+    const bool qsa_tp2 = operation == "generate-f011-qsa-tp2";
+    const bool resident_head = qsa_tp2 || operation == "generate-f009-head";
     const bool qsa_device = resident_head || operation == "generate-f007-device";
     const bool gdn_device = qsa_device || operation == "generate-f006-device";
     const bool gdn_aligned = gdn_device || operation == "generate-f006-aligned";
@@ -297,7 +298,7 @@ static int run_graph(std::string_view operation, int argc, char** argv) {
              .routed = routed, .greedy = greedy, .router = router, .fast_hc = fast_hc, .ple = ple,
              .device_route = device_route, .route_graph = route_graph, .grouped_q8 = grouped_q8,
              .native_w4a4 = native_w4a4, .resident_residual = resident_residual, .gdn_aligned = gdn_aligned, .gdn_device = gdn_device, .qsa_device = qsa_device,
-             .resident_head = resident_head, .prefill_chunk = prefill_chunk});
+             .resident_head = resident_head, .qsa_tp2 = qsa_tp2, .prefill_chunk = prefill_chunk});
         mode.prefill_chunk = prefill_chunk;
         const auto result = sm120::qwen4_generate(pack, ids, parameter, mode);
         std::cout << "{\"backend\":\"" << (resident ? operation.substr(9) : gpu_experts ? "cpu+cuda-gdn+w4a16+q6-head-tp2" :
@@ -346,7 +347,8 @@ int main(int argc, char** argv) try {
         operation == "generate-m12-fast" || operation == "generate-m12-ple" ||
         operation == "generate-m13-device-route" || operation == "generate-m13-route-graph" ||
         operation == "generate-m13-grouped" || operation == "generate-m13-w4a4" ||
-        operation == "generate-f009-head" || operation == "generate-f007-device" || operation == "generate-f006-device" ||
+        operation == "generate-f011-qsa-tp2" || operation == "generate-f009-head" ||
+        operation == "generate-f007-device" || operation == "generate-f006-device" ||
         operation == "generate-f006-aligned" || operation == "generate-f001-nograph" ||
         operation == "generate-m13-residual" || operation == "generate-m13-residual-w4a4" ||
         (operation.starts_with("generate-m13-") && m13_ablation(operation.substr(13))) ||
@@ -363,6 +365,7 @@ int main(int argc, char** argv) try {
         (operation == "router-probe" && argc != 4))
         throw std::runtime_error(
             "Usage: sm120-qwen4 generate PACK.ninfer NEW_TOKENS TOKEN_ID [TOKEN_ID ...]\n"
+            "       sm120-qwen4-cuda generate-f011-qsa-tp2 PACK.ninfer NEW_TOKENS [--prefill-chunk SIZE] TOKEN_ID [TOKEN_ID ...]\n"
             "       sm120-qwen4 forward PACK.ninfer TOKEN_ID [TOKEN_ID ...]\n"
             "       sm120-qwen4 trace-m13 PACK.ninfer MODE FIRST_POSITION TOKEN_ID [TOKEN_ID ...]\n"
             "       sm120-qwen4 graph-probe PACK.ninfer DEPTH TOKEN_ID [TOKEN_ID ...]\n"

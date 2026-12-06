@@ -8,6 +8,8 @@
 
 namespace {
 
+int peer_copies_before_failure = -1;
+
 void check(cudaError_t status) {
     if (status != cudaSuccess)
         throw std::runtime_error(cudaGetErrorString(status));
@@ -25,16 +27,34 @@ struct Activation {
 
 } // namespace
 
+extern "C" cudaError_t __real_cudaMemcpyPeerAsync(void*, int, const void*, int, size_t, cudaStream_t);
+
+extern "C" cudaError_t __wrap_cudaMemcpyPeerAsync(void* destination, int destination_device, const void* source,
+                                                  int source_device, size_t bytes, cudaStream_t stream) {
+    if (peer_copies_before_failure >= 0 && peer_copies_before_failure-- == 0)
+        return cudaErrorInvalidValue;
+    return __real_cudaMemcpyPeerAsync(destination, destination_device, source, source_device, bytes, stream);
+}
+
 int main(int argc, char** argv) try {
-    if (argc < 2 || argc > 3 || (argc == 3 && std::string_view(argv[2]) != "--quick"))
+    if (argc < 2)
         return 2;
-    const bool quick = argc == 3;
+    bool quick = false, tp2 = false;
+    for (int i = 2; i < argc; ++i) {
+        const std::string_view option(argv[i]);
+        if (option == "--quick" && !quick)
+            quick = true;
+        else if (option == "--tp2" && !tp2)
+            tp2 = true;
+        else
+            return 2;
+    }
     sm120::Qwen4Weights pack(argv[1], sm120::Qwen4Weights::Tensor::embedding);
     constexpr size_t layer = 3;
     const size_t end = quick ? 8 : 2060;
     for (const int device : {0, 1}) {
         check(cudaSetDevice(device));
-        sm120::Qwen4Qsa reference(pack, layer, device), resident(pack, layer, device);
+        sm120::Qwen4Qsa reference(pack, layer, device), resident(pack, layer, device, tp2);
         reference.use_grouped_q8();
         reference.use_cuda_cache(device, end);
         resident.use_grouped_q8();
@@ -62,10 +82,22 @@ int main(int argc, char** argv) try {
                 throw std::runtime_error("resident QSA differs on device " + std::to_string(device) +
                                          " at position " + std::to_string(position));
         };
+        if (tp2) {
+            // Fail the second gather after both ranks were submitted and the first copy was queued.
+            peer_copies_before_failure = 2;
+            bool rejected = false;
+            try {
+                run_resident(embedding(0));
+            } catch (const std::runtime_error& error) {
+                rejected = std::string_view(error.what()).starts_with("gather QSA TP2 peer rows");
+            }
+            if (!rejected || resident.size() != 0 || peer_copies_before_failure != -1)
+                throw std::runtime_error("QSA TP2 did not reject a failed gather without changing position");
+        }
         std::vector<std::byte> pending_before_publication;
         std::vector<float> published_output, last_output;
         for (size_t position = 0; position < end;) {
-            if (position == 2049) {
+            if (position == 2049 || (tp2 && position == 2)) {
                 const std::array batch{embedding(position), embedding(position + 1)};
                 const auto outputs = resident.forward_chunk(batch);
                 for (size_t j = 0; j < batch.size(); ++j)
@@ -142,7 +174,7 @@ int main(int argc, char** argv) try {
             throw std::runtime_error("resident QSA swallowed a non-finite activation");
         resident.truncate(end - 1);
         compare(end - 1, run_resident(embedding(end - 1)), last_output);
-        std::cout << "device " << device << ": " << end
+        std::cout << "device " << device << (tp2 ? " QSA TP2 projections: " : ": ") << end
                   << (quick ? " position outputs exact and nonfinite replay PASS\n"
                             : " position outputs exact, with hybrid transitions and sparse rollback PASS\n");
     }

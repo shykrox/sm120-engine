@@ -99,6 +99,7 @@ struct Qwen4GpuMode {
     bool gdn_device = false;
     bool qsa_device = false;
     bool resident_head = false;
+    bool qsa_tp2 = false;
     size_t prefill_chunk = 1;
 };
 
@@ -122,6 +123,13 @@ Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>& 
     if (trace && mode.prefill_chunk != 1)
         throw std::invalid_argument("Qwen4 layer traces require the single-token prefill path");
 
+    if (mode.qsa_tp2 && (!mode.resident_residual || !mode.qsa || !mode.qsa_device || !mode.dense))
+        throw std::invalid_argument("QSA TP2 requires resident residuals, QSA and CUDA dense weights");
+#ifndef SM120_QWEN4_CUDA
+    if (mode.qsa_tp2)
+        throw std::invalid_argument("this executable has no CUDA QSA TP2 backend");
+#endif
+
     [[maybe_unused]] qwen4_profile::Run profiler;
     qwen4_profile::at("load");
     const auto started = Clock::now();
@@ -140,7 +148,8 @@ Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>& 
         experts0 = std::make_unique<Qwen4CudaExperts>(pack, 0);
         experts1 = std::make_unique<Qwen4CudaExperts>(pack, 1);
     }
-    Qwen4CpuGraph graph(pack, depth, experts0.get(), experts1.get(), mode.dense, mode.shared, mode.router, mode.ple);
+    Qwen4CpuGraph graph(pack, depth, experts0.get(), experts1.get(),
+                        mode.dense, mode.shared, mode.router, mode.ple, mode.qsa_tp2);
 #else
     Qwen4CpuGraph graph(pack, depth);
 #endif
