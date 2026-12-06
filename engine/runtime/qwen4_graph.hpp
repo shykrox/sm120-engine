@@ -23,6 +23,7 @@ class Qwen4Graph {
 
     std::vector<std::unique_ptr<Layer>> layers_;
     std::unique_ptr<Ple> ple_;
+    Qwen4Nvfp4Projection* expert_projection_;
     size_t ple_layer_ = 0;
     size_t position_ = 0;
     bool failed_ = false;
@@ -30,7 +31,8 @@ class Qwen4Graph {
     size_t total_layers_ = 0;
 
 public:
-    Qwen4Graph(Qwen4Weights& pack, size_t depth) {
+    Qwen4Graph(Qwen4Weights& pack, size_t depth, Qwen4Nvfp4Projection* expert_projection = nullptr)
+        : expert_projection_(expert_projection) {
         const auto& config = pack.configuration();
         total_layers_ = config.at("num_hidden_layers").integer();
         max_positions_ = config.at("max_position_embeddings").integer();
@@ -107,7 +109,7 @@ public:
             auto trace = layer.block.step_residual(std::move(residual), [&layer](auto input) {
                 return layer.qsa->forward(input);
             });
-            auto moe = layer.experts.forward(trace.ffn_input);
+            auto moe = layer.experts.forward(trace.ffn_input, expert_projection_);
             residual = std::move(trace.attention_residual);
             layer.block.combine(residual, trace.ffn_inject, moe.output);
             observe(index, trace, moe, residual);
