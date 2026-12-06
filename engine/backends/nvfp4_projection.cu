@@ -1,4 +1,5 @@
 #include "nvfp4_projection.hpp"
+#include "nvfp4_pack.cuh"
 #include "fouroversix.cuh"
 #include "../model_formats/packed_v1.hpp"
 
@@ -30,10 +31,10 @@ namespace {
 constexpr std::size_t mib = 1024 * 1024;
 constexpr std::size_t workspace_bytes = 16 * mib;
 constexpr std::size_t free_reserve = 256 * mib;
-constexpr std::size_t row_tile = 128;
-constexpr std::size_t column_tile = 64;
-constexpr std::size_t group_width = 16;
-constexpr std::size_t scale_tile_bytes = row_tile * column_tile / group_width;
+using nvfp4_cuda::row_tile;
+using nvfp4_cuda::column_tile;
+using nvfp4_cuda::group_width;
+using nvfp4_cuda::scale_tile_bytes;
 constexpr int device = 0;
 
 void cuda_check(cudaError_t status, const char* operation) {
@@ -130,41 +131,11 @@ float tensor_scale(const Vector& values) {
     return scale;
 }
 
-__global__ void pack(std::uint8_t* payload, std::uint8_t* scales, const float* source,
-                     std::size_t rows, std::size_t width, float tensor_scale, bool round_bf16) {
-    const std::size_t index = std::size_t(blockIdx.x) * blockDim.x + threadIdx.x;
-    const std::size_t groups_per_row = width / group_width;
-    if (index >= rows * groups_per_row) return;
-
-    const std::size_t row = index / groups_per_row;
-    const std::size_t group = index % groups_per_row;
-    const std::size_t base = index * group_width;
-    float values[group_width];
-    float maximum = 0.0f;
-#pragma unroll
-    for (std::size_t i = 0; i < group_width; ++i) {
-        float value = source[base + i];
-        if (round_bf16) value = __bfloat162float(__float2bfloat16_rn(value));
-        values[i] = value / tensor_scale;
-        maximum = fmaxf(maximum, fabsf(values[i]));
-    }
-    const __nv_fp8_e4m3 scale(maximum / 6.0f);
-    const float rounded_scale = float(scale);
-    const float inverse_scale = rounded_scale > 0.0f ? 1.0f / rounded_scale : 0.0f;
-    const std::size_t tile = (row / row_tile) * (width / column_tile) + group / 4;
-    const std::size_t within_tile = (row % 32) * 16 + (row % row_tile / 32) * 4 + group % 4;
-    scales[tile * scale_tile_bytes + within_tile] = scale.__x;
-#pragma unroll
-    for (std::size_t i = 0; i < group_width; i += 2)
-        payload[(base + i) / 2] = __nv_fp4x2_e2m1(make_float2(values[i] * inverse_scale,
-                                                           values[i + 1] * inverse_scale)).__x;
-}
-
 void pack_rows(void* payload, void* scales, const void* source,
                std::size_t rows, std::size_t width, float scale, bool round_bf16 = false) {
     constexpr unsigned threads = 128;
     const auto blocks = static_cast<unsigned>((rows * (width / group_width) + threads - 1) / threads);
-    pack<<<blocks, threads>>>(static_cast<std::uint8_t*>(payload), static_cast<std::uint8_t*>(scales),
+    nvfp4_cuda::pack<<<blocks, threads>>>(static_cast<std::uint8_t*>(payload), static_cast<std::uint8_t*>(scales),
                              static_cast<const float*>(source), rows, width, scale, round_bf16);
     CUDA(cudaGetLastError());
 }
