@@ -1,0 +1,1233 @@
+{
+  "binary_sources": "8609cf5",
+  "run_sources": "2ddc5df",
+  "binary_sha256": "f5e65ad5626a14c7f70750e413aefdad80717c19c97eff9834c99563ed394f05",
+  "draft_revision": "e1c737a13c34ba1e1f0f739e02af0bf082fe8080",
+  "draft_safetensors_sha256": "1f09e73a47ed19c933848d6956ba41d99b233454cd29dd5f27c7d8cec59b4765",
+  "draft_config_sha256": "e32d63fa6d37d4bd5262e0230ebbecc1acedde7b481ac8aaad449826e91a4eb6",
+  "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+  "contexts": {
+    "short": {
+      "fixture": {
+        "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/short-m06-ids.json",
+        "size": 153,
+        "sha256": "a55468a3c0f1f5d0272df72b9c73c4cf68f310b9402b63973e9268291fe9407f"
+      },
+      "qualification": {
+        "prompt_length": 32,
+        "ordered_candidates_match": true,
+        "oracle_trajectory_match": true,
+        "qualification": {
+          "scan": {
+            "generated_ids": [
+              155,
+              239,
+              284,
+              220,
+              17,
+              155,
+              239,
+              284,
+              220,
+              17,
+              155,
+              239,
+              284,
+              220,
+              17,
+              155,
+              239,
+              284,
+              220,
+              17,
+              155,
+              239,
+              284,
+              220
+            ],
+            "native_sequential_match": true,
+            "cycles": 6,
+            "accepted_proposals": 17,
+            "attempted_proposals": 37,
+            "acceptance_fraction": 0.4594594594594595,
+            "logical_position": 55,
+            "conditioned_rows": 52,
+            "all_block_argmax_checked": false
+          },
+          "tiled": {
+            "generated_ids": [
+              155,
+              239,
+              284,
+              220,
+              17,
+              155,
+              239,
+              284,
+              220,
+              17,
+              155,
+              239,
+              284,
+              220,
+              17,
+              155,
+              239,
+              284,
+              220,
+              17,
+              155,
+              239,
+              284,
+              220
+            ],
+            "native_sequential_match": true,
+            "cycles": 6,
+            "accepted_proposals": 17,
+            "attempted_proposals": 37,
+            "acceptance_fraction": 0.4594594594594595,
+            "logical_position": 55,
+            "conditioned_rows": 52,
+            "all_block_argmax_checked": false
+          },
+          "oracle": {
+            "generated_ids": [
+              155,
+              239,
+              284,
+              220,
+              17,
+              155,
+              239,
+              284,
+              220,
+              17,
+              155,
+              239,
+              284,
+              220,
+              17,
+              155,
+              239,
+              284,
+              220,
+              17,
+              155,
+              239,
+              284,
+              220
+            ],
+            "native_sequential_match": true,
+            "cycles": 6,
+            "accepted_proposals": 17,
+            "attempted_proposals": 37,
+            "acceptance_fraction": 0.4594594594594595,
+            "logical_position": 55,
+            "conditioned_rows": 52,
+            "all_block_argmax_checked": true
+          }
+        },
+        "timings": {
+          "greedy": {
+            "prefill_ms": 73.954017,
+            "decode_ms": 258.161057,
+            "confirmed_decode_ms_per_token": 11.224393782608697,
+            "first_draft_ms": null,
+            "later_draft_median_ms": null,
+            "first_verify_ms": null,
+            "later_verify_median_ms": null,
+            "oracle_ms": 0
+          },
+          "scan": {
+            "prefill_ms": 70.944635,
+            "decode_ms": 212.46176400000002,
+            "confirmed_decode_ms_per_token": 9.237468000000002,
+            "first_draft_ms": 81.931139,
+            "later_draft_median_ms": 4.956671,
+            "first_verify_ms": 16.466025,
+            "later_verify_median_ms": 16.221472,
+            "oracle_ms": 0
+          },
+          "tiled": {
+            "prefill_ms": 66.903979,
+            "decode_ms": 204.03607699999998,
+            "confirmed_decode_ms_per_token": 8.871133782608695,
+            "first_draft_ms": 76.416872,
+            "later_draft_median_ms": 4.518089,
+            "first_verify_ms": 16.563079,
+            "later_verify_median_ms": 16.282768,
+            "oracle_ms": 0
+          },
+          "oracle": {
+            "prefill_ms": 66.684474,
+            "decode_ms": 206.316099,
+            "confirmed_decode_ms_per_token": 8.970265173913043,
+            "first_draft_ms": 78.375783,
+            "later_draft_median_ms": 4.568936,
+            "first_verify_ms": 16.413936,
+            "later_verify_median_ms": 16.259644,
+            "oracle_ms": 492.37258199999997
+          }
+        }
+      },
+      "cycles": [
+        {
+          "before": 32,
+          "after": 33,
+          "accepted": 0,
+          "committed": 0,
+          "verified_proposals": 7
+        },
+        {
+          "before": 33,
+          "after": 34,
+          "accepted": 0,
+          "committed": 0,
+          "verified_proposals": 7
+        },
+        {
+          "before": 34,
+          "after": 39,
+          "accepted": 4,
+          "committed": 4,
+          "verified_proposals": 7
+        },
+        {
+          "before": 39,
+          "after": 47,
+          "accepted": 7,
+          "committed": 7,
+          "verified_proposals": 7
+        },
+        {
+          "before": 47,
+          "after": 52,
+          "accepted": 4,
+          "committed": 4,
+          "verified_proposals": 7
+        },
+        {
+          "before": 52,
+          "after": 55,
+          "accepted": 2,
+          "committed": 2,
+          "verified_proposals": 2
+        }
+      ],
+      "qualification_runs": {
+        "greedy": {
+          "result": {
+            "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/short-greedy.json",
+            "size": 1332,
+            "sha256": "d7ec2cb4087c7db79974ae9e8940a188c64d0a6c119c13d511a2512135953496"
+          },
+          "manifest": {
+            "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/short-greedy.manifest.json",
+            "size": 25451,
+            "sha256": "ec200a34fc5666f457809d435e1c0df716b807be49725e49ce76b94c5560a927"
+          },
+          "prefill_ms": 73.954017,
+          "decode_ms": 258.161057,
+          "first_draft_ms": null,
+          "later_draft_median_ms": null,
+          "peak_observed_gpu_mib": [
+            8431,
+            9615
+          ],
+          "container": "m03-cuda-69510fe9c14f",
+          "container_removed": true,
+          "returncode": 0
+        },
+        "scan": {
+          "result": {
+            "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/short-scan.json",
+            "size": 5579,
+            "sha256": "1cac1d303577d6182aca349782f0cac68eeec96a1723e173b0cf65a55fbaa213"
+          },
+          "manifest": {
+            "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/short-scan.manifest.json",
+            "size": 25807,
+            "sha256": "cb3e2c999071df3e4982d0fab8c806f7afb4bc481e425198db14a3864e14da41"
+          },
+          "prefill_ms": 70.944635,
+          "decode_ms": 212.461764,
+          "first_draft_ms": 81.931139,
+          "later_draft_median_ms": 4.956671,
+          "peak_observed_gpu_mib": [
+            8427,
+            11935
+          ],
+          "container": "m03-cuda-234a42832f3d",
+          "container_removed": true,
+          "returncode": 0
+        },
+        "tiled": {
+          "result": {
+            "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/short-tiled.json",
+            "size": 5580,
+            "sha256": "5d7674210a6e3b21ab91c1e596212c27600475c2b93331382198bafe42823b29"
+          },
+          "manifest": {
+            "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/short-tiled.manifest.json",
+            "size": 25837,
+            "sha256": "d9338669f50ef9c2274acad667e3b0b88b725f196fd973b013d5a0a1ec024826"
+          },
+          "prefill_ms": 66.903979,
+          "decode_ms": 204.036077,
+          "first_draft_ms": 76.416872,
+          "later_draft_median_ms": 4.518089,
+          "peak_observed_gpu_mib": [
+            8427,
+            11935
+          ],
+          "container": "m03-cuda-b82fcc648646",
+          "container_removed": true,
+          "returncode": 0
+        },
+        "oracle": {
+          "result": {
+            "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/short-oracle.json",
+            "size": 5955,
+            "sha256": "7e8e6051254a2835e07103005102eb68bc199b169ef1f6869e49d4dc8f4b98fc"
+          },
+          "manifest": {
+            "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/short-oracle.manifest.json",
+            "size": 27985,
+            "sha256": "eab23501f69486b88e38ffee2245c17a3ef05a396baf7b2794dfa0b6431cf5cc"
+          },
+          "prefill_ms": 66.684474,
+          "decode_ms": 206.31609899999998,
+          "first_draft_ms": 78.375783,
+          "later_draft_median_ms": 4.568936,
+          "peak_observed_gpu_mib": [
+            8429,
+            11937
+          ],
+          "container": "m03-cuda-c66f0ea4cffb",
+          "container_removed": true,
+          "returncode": 0
+        }
+      },
+      "timed_runs": {
+        "scan": [
+          {
+            "result": {
+              "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/short-timed-scan-1.json",
+              "size": 2593,
+              "sha256": "bb8404aae47bbbe57c6226d587d46fe0d5e066c350db9c8bdadfef28d0c35584"
+            },
+            "manifest": {
+              "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/short-timed-scan-1.manifest.json",
+              "size": 25752,
+              "sha256": "00f4830f9d890ed1848040e1565d06e4944374cc553d49b4dbf44d6895f71fd8"
+            },
+            "prefill_ms": 72.912052,
+            "decode_ms": 216.840165,
+            "first_draft_ms": 84.595617,
+            "later_draft_median_ms": 4.929659,
+            "peak_observed_gpu_mib": [
+              8361,
+              11353
+            ],
+            "container": "m03-cuda-11a5e8b392b5",
+            "container_removed": true,
+            "returncode": 0
+          },
+          {
+            "result": {
+              "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/short-timed-scan-2.json",
+              "size": 2594,
+              "sha256": "c1f9799e503b6dd8fd7d98150050904495804dd33c740c4cd0a649f9268996f6"
+            },
+            "manifest": {
+              "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/short-timed-scan-2.manifest.json",
+              "size": 25786,
+              "sha256": "066e3f6a25970ec9430021e1c38b7c83ace51f0fe185361b1f42e2fb237523b3"
+            },
+            "prefill_ms": 67.589489,
+            "decode_ms": 206.19196,
+            "first_draft_ms": 75.854006,
+            "later_draft_median_ms": 4.931512,
+            "peak_observed_gpu_mib": [
+              8425,
+              10487
+            ],
+            "container": "m03-cuda-edc3dec3c1a1",
+            "container_removed": true,
+            "returncode": 0
+          },
+          {
+            "result": {
+              "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/short-timed-scan-3.json",
+              "size": 2594,
+              "sha256": "73fe958e5e2a73ddd74f98e57ef2c1c8d6a38ba4b769dd80c9d4b53f332cec02"
+            },
+            "manifest": {
+              "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/short-timed-scan-3.manifest.json",
+              "size": 25784,
+              "sha256": "56e773e631997fb1d96a72d017fbc743e2081a79699fca1656b4891464571638"
+            },
+            "prefill_ms": 67.079082,
+            "decode_ms": 209.74344000000002,
+            "first_draft_ms": 78.800948,
+            "later_draft_median_ms": 4.95105,
+            "peak_observed_gpu_mib": [
+              8425,
+              10745
+            ],
+            "container": "m03-cuda-62575593e307",
+            "container_removed": true,
+            "returncode": 0
+          }
+        ],
+        "tiled": [
+          {
+            "result": {
+              "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/short-timed-tiled-1.json",
+              "size": 2596,
+              "sha256": "037b63173d33bd955b8b866f8edb3f2692494dc8150b8edfac76ff6d2629f7d7"
+            },
+            "manifest": {
+              "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/short-timed-tiled-1.manifest.json",
+              "size": 21582,
+              "sha256": "513a78d6ccb902032e4ab55a6ea86b78171f71719079e40e732f1aa73c05f48c"
+            },
+            "prefill_ms": 59.492178,
+            "decode_ms": 193.209926,
+            "first_draft_ms": 66.733617,
+            "later_draft_median_ms": 4.499985,
+            "peak_observed_gpu_mib": [
+              8427,
+              11935
+            ],
+            "container": "m03-cuda-88704c6e6392",
+            "container_removed": true,
+            "returncode": 0
+          },
+          {
+            "result": {
+              "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/short-timed-tiled-2.json",
+              "size": 2593,
+              "sha256": "53bda6f4efec8e3b08e91300b76e750b9aba4116bfdc8d6911fb2bd7420b6995"
+            },
+            "manifest": {
+              "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/short-timed-tiled-2.manifest.json",
+              "size": 25814,
+              "sha256": "fce6661423cad936f71c922b91ebdfee8bdc58ef19741895368bb5e84fb4c20e"
+            },
+            "prefill_ms": 67.803394,
+            "decode_ms": 208.259077,
+            "first_draft_ms": 80.312522,
+            "later_draft_median_ms": 4.540532,
+            "peak_observed_gpu_mib": [
+              8427,
+              11935
+            ],
+            "container": "m03-cuda-327259327b2c",
+            "container_removed": true,
+            "returncode": 0
+          },
+          {
+            "result": {
+              "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/short-timed-tiled-3.json",
+              "size": 2593,
+              "sha256": "4b43cadaf4f97caa0756bc5d7f48345c22bcc54fa8e3ac24824f4fd63c01b7b1"
+            },
+            "manifest": {
+              "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/short-timed-tiled-3.manifest.json",
+              "size": 25813,
+              "sha256": "cbd429b44a79f1360fab6ef13297bfc2fd92af96e2a0fc423b838d281c0f5c50"
+            },
+            "prefill_ms": 69.356967,
+            "decode_ms": 204.963583,
+            "first_draft_ms": 77.11801,
+            "later_draft_median_ms": 4.522968,
+            "peak_observed_gpu_mib": [
+              8361,
+              10777
+            ],
+            "container": "m03-cuda-45367e2b5e1b",
+            "container_removed": true,
+            "returncode": 0
+          }
+        ]
+      },
+      "timed_medians": {
+        "scan": {
+          "prefill_ms": 67.589489,
+          "decode_ms": 209.74344000000002,
+          "first_draft_ms": 78.800948,
+          "later_draft_median_ms": 4.931512
+        },
+        "tiled": {
+          "prefill_ms": 67.803394,
+          "decode_ms": 204.963583,
+          "first_draft_ms": 77.11801,
+          "later_draft_median_ms": 4.522968
+        }
+      }
+    },
+    "long": {
+      "fixture": {
+        "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/long-natural-ids.json",
+        "size": 23480,
+        "sha256": "374942cc20e1a188560eca20766d3822e0eae3166856393f9223c59f0e46d996"
+      },
+      "qualification": {
+        "prompt_length": 4096,
+        "ordered_candidates_match": true,
+        "oracle_trajectory_match": true,
+        "qualification": {
+          "scan": {
+            "generated_ids": [
+              23220,
+              220,
+              15,
+              21,
+              271,
+              33,
+              6576,
+              1528,
+              3412,
+              14,
+              2728,
+              12,
+              15,
+              21,
+              12,
+              71909,
+              4265,
+              409,
+              220,
+              18,
+              64,
+              15,
+              66,
+              21,
+              23,
+              68,
+              13,
+              1967,
+              5812,
+              281,
+              19,
+              17,
+              1788,
+              2697,
+              963,
+              1346,
+              7654,
+              56188,
+              1257,
+              963,
+              3740,
+              4942,
+              9753,
+              512,
+              26486,
+              96318,
+              11,
+              3958
+            ],
+            "native_sequential_match": true,
+            "cycles": 20,
+            "accepted_proposals": 27,
+            "attempted_proposals": 130,
+            "acceptance_fraction": 0.2076923076923077,
+            "logical_position": 4143,
+            "conditioned_rows": 2092,
+            "all_block_argmax_checked": false
+          },
+          "tiled": {
+            "generated_ids": [
+              23220,
+              220,
+              15,
+              21,
+              271,
+              33,
+              6576,
+              1528,
+              3412,
+              14,
+              2728,
+              12,
+              15,
+              21,
+              12,
+              71909,
+              4265,
+              409,
+              220,
+              18,
+              64,
+              15,
+              66,
+              21,
+              23,
+              68,
+              13,
+              1967,
+              5812,
+              281,
+              19,
+              17,
+              1788,
+              2697,
+              963,
+              1346,
+              7654,
+              56188,
+              1257,
+              963,
+              3740,
+              4942,
+              9753,
+              512,
+              26486,
+              96318,
+              11,
+              3958
+            ],
+            "native_sequential_match": true,
+            "cycles": 20,
+            "accepted_proposals": 27,
+            "attempted_proposals": 130,
+            "acceptance_fraction": 0.2076923076923077,
+            "logical_position": 4143,
+            "conditioned_rows": 2092,
+            "all_block_argmax_checked": false
+          },
+          "oracle": {
+            "generated_ids": [
+              23220,
+              220,
+              15,
+              21,
+              271,
+              33,
+              6576,
+              1528,
+              3412,
+              14,
+              2728,
+              12,
+              15,
+              21,
+              12,
+              71909,
+              4265,
+              409,
+              220,
+              18,
+              64,
+              15,
+              66,
+              21,
+              23,
+              68,
+              13,
+              1967,
+              5812,
+              281,
+              19,
+              17,
+              1788,
+              2697,
+              963,
+              1346,
+              7654,
+              56188,
+              1257,
+              963,
+              3740,
+              4942,
+              9753,
+              512,
+              26486,
+              96318,
+              11,
+              3958
+            ],
+            "native_sequential_match": true,
+            "cycles": 20,
+            "accepted_proposals": 27,
+            "attempted_proposals": 130,
+            "acceptance_fraction": 0.2076923076923077,
+            "logical_position": 4143,
+            "conditioned_rows": 2092,
+            "all_block_argmax_checked": true
+          }
+        },
+        "timings": {
+          "greedy": {
+            "prefill_ms": 2142.47256,
+            "decode_ms": 573.932087,
+            "confirmed_decode_ms_per_token": 12.211321,
+            "first_draft_ms": null,
+            "later_draft_median_ms": null,
+            "first_verify_ms": null,
+            "later_verify_median_ms": null,
+            "oracle_ms": 0
+          },
+          "scan": {
+            "prefill_ms": 2143.3737,
+            "decode_ms": 698.76413,
+            "confirmed_decode_ms_per_token": 14.867321914893617,
+            "first_draft_ms": 92.94265,
+            "later_draft_median_ms": 9.388957,
+            "first_verify_ms": 21.576016,
+            "later_verify_median_ms": 21.260759,
+            "oracle_ms": 0
+          },
+          "tiled": {
+            "prefill_ms": 2145.71926,
+            "decode_ms": 691.156048,
+            "confirmed_decode_ms_per_token": 14.705447829787236,
+            "first_draft_ms": 90.82589,
+            "later_draft_median_ms": 8.962419,
+            "first_verify_ms": 21.609128,
+            "later_verify_median_ms": 21.360788,
+            "oracle_ms": 0
+          },
+          "oracle": {
+            "prefill_ms": 2147.41986,
+            "decode_ms": 691.826011,
+            "confirmed_decode_ms_per_token": 14.719702361702128,
+            "first_draft_ms": 92.633023,
+            "later_draft_median_ms": 8.997135,
+            "first_verify_ms": 21.428857,
+            "later_verify_median_ms": 21.259727,
+            "oracle_ms": 1858.129194
+          }
+        }
+      },
+      "cycles": [
+        {
+          "before": 4096,
+          "after": 4104,
+          "accepted": 7,
+          "committed": 7,
+          "verified_proposals": 7
+        },
+        {
+          "before": 4104,
+          "after": 4111,
+          "accepted": 6,
+          "committed": 6,
+          "verified_proposals": 7
+        },
+        {
+          "before": 4111,
+          "after": 4114,
+          "accepted": 2,
+          "committed": 2,
+          "verified_proposals": 7
+        },
+        {
+          "before": 4114,
+          "after": 4115,
+          "accepted": 0,
+          "committed": 0,
+          "verified_proposals": 7
+        },
+        {
+          "before": 4115,
+          "after": 4117,
+          "accepted": 1,
+          "committed": 1,
+          "verified_proposals": 7
+        },
+        {
+          "before": 4117,
+          "after": 4118,
+          "accepted": 0,
+          "committed": 0,
+          "verified_proposals": 7
+        },
+        {
+          "before": 4118,
+          "after": 4119,
+          "accepted": 0,
+          "committed": 0,
+          "verified_proposals": 7
+        },
+        {
+          "before": 4119,
+          "after": 4120,
+          "accepted": 0,
+          "committed": 0,
+          "verified_proposals": 7
+        },
+        {
+          "before": 4120,
+          "after": 4121,
+          "accepted": 0,
+          "committed": 0,
+          "verified_proposals": 7
+        },
+        {
+          "before": 4121,
+          "after": 4123,
+          "accepted": 1,
+          "committed": 1,
+          "verified_proposals": 7
+        },
+        {
+          "before": 4123,
+          "after": 4124,
+          "accepted": 0,
+          "committed": 0,
+          "verified_proposals": 7
+        },
+        {
+          "before": 4124,
+          "after": 4125,
+          "accepted": 0,
+          "committed": 0,
+          "verified_proposals": 7
+        },
+        {
+          "before": 4125,
+          "after": 4128,
+          "accepted": 2,
+          "committed": 2,
+          "verified_proposals": 7
+        },
+        {
+          "before": 4128,
+          "after": 4129,
+          "accepted": 0,
+          "committed": 0,
+          "verified_proposals": 7
+        },
+        {
+          "before": 4129,
+          "after": 4131,
+          "accepted": 1,
+          "committed": 1,
+          "verified_proposals": 7
+        },
+        {
+          "before": 4131,
+          "after": 4132,
+          "accepted": 0,
+          "committed": 0,
+          "verified_proposals": 7
+        },
+        {
+          "before": 4132,
+          "after": 4134,
+          "accepted": 1,
+          "committed": 1,
+          "verified_proposals": 7
+        },
+        {
+          "before": 4134,
+          "after": 4139,
+          "accepted": 4,
+          "committed": 4,
+          "verified_proposals": 7
+        },
+        {
+          "before": 4139,
+          "after": 4141,
+          "accepted": 1,
+          "committed": 1,
+          "verified_proposals": 3
+        },
+        {
+          "before": 4141,
+          "after": 4143,
+          "accepted": 1,
+          "committed": 1,
+          "verified_proposals": 1
+        }
+      ],
+      "qualification_runs": {
+        "greedy": {
+          "result": {
+            "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/long-greedy.json",
+            "size": 1693,
+            "sha256": "1a2ff1fbf480814501634ffd9a22df68a76af7b81f86f1b68c169bfd89962de9"
+          },
+          "manifest": {
+            "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/long-greedy.manifest.json",
+            "size": 55586,
+            "sha256": "0c549c497a7a2e0dc8dd5c3fff7124656b2f6e10192a09b6835dcc7bdfc1b71e"
+          },
+          "prefill_ms": 2142.47256,
+          "decode_ms": 573.932087,
+          "first_draft_ms": null,
+          "later_draft_median_ms": null,
+          "peak_observed_gpu_mib": [
+            9177,
+            10367
+          ],
+          "container": "m03-cuda-b0ad264025ca",
+          "container_removed": true,
+          "returncode": 0
+        },
+        "scan": {
+          "result": {
+            "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/long-scan.json",
+            "size": 15670,
+            "sha256": "ad0a95a7fb9da2130958238010e9c12e0c1deff1305e908d3b37d131b82cf9fb"
+          },
+          "manifest": {
+            "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/long-scan.manifest.json",
+            "size": 57804,
+            "sha256": "21cce732c9637fa98ff9f5708c6c571640a8700d3e01b9e2f5d5e76e2d8a0dfb"
+          },
+          "prefill_ms": 2143.3737,
+          "decode_ms": 698.76413,
+          "first_draft_ms": 92.94265,
+          "later_draft_median_ms": 9.388957,
+          "peak_observed_gpu_mib": [
+            9185,
+            12833
+          ],
+          "container": "m03-cuda-bbe65785dcab",
+          "container_removed": true,
+          "returncode": 0
+        },
+        "tiled": {
+          "result": {
+            "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/long-tiled.json",
+            "size": 15670,
+            "sha256": "6a8158f1b5260af3bf3d78c8e6faa1dda1ab50596eaaef8927304ffd46fd383a"
+          },
+          "manifest": {
+            "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/long-tiled.manifest.json",
+            "size": 57833,
+            "sha256": "90eed12e0525c564fc611abf566dd57b53e1dca478bc7c9a8d36a98571d413d3"
+          },
+          "prefill_ms": 2145.71926,
+          "decode_ms": 691.1560479999999,
+          "first_draft_ms": 90.82589,
+          "later_draft_median_ms": 8.962419,
+          "peak_observed_gpu_mib": [
+            9185,
+            12833
+          ],
+          "container": "m03-cuda-502d50da4a76",
+          "container_removed": true,
+          "returncode": 0
+        },
+        "oracle": {
+          "result": {
+            "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/long-oracle.json",
+            "size": 16912,
+            "sha256": "ff2dd3573c392959bb52df4678b68efb65c74f728593891f7dbbf67299829123"
+          },
+          "manifest": {
+            "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/long-oracle.manifest.json",
+            "size": 66345,
+            "sha256": "dc0fad8164ad99923965c8067c34b2de1aaa3071ccf8a8c300ca6e0405d8fbca"
+          },
+          "prefill_ms": 2147.41986,
+          "decode_ms": 691.826011,
+          "first_draft_ms": 92.633023,
+          "later_draft_median_ms": 8.997135,
+          "peak_observed_gpu_mib": [
+            9185,
+            12833
+          ],
+          "container": "m03-cuda-f6fc19147d20",
+          "container_removed": true,
+          "returncode": 0
+        }
+      },
+      "timed_runs": {
+        "scan": [
+          {
+            "result": {
+              "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/long-timed-scan-1.json",
+              "size": 6095,
+              "sha256": "4fe3589edb260a420973ec370ab8eecf4d8ccec90f2e518266fda80c7c652c4a"
+            },
+            "manifest": {
+              "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/long-timed-scan-1.manifest.json",
+              "size": 57776,
+              "sha256": "83435b52667dd4d8dd1ce72f9cc5d8e4fa822a992254ee1d2dd35e2687238df6"
+            },
+            "prefill_ms": 2141.59168,
+            "decode_ms": 703.899728,
+            "first_draft_ms": 97.052356,
+            "later_draft_median_ms": 9.370292,
+            "peak_observed_gpu_mib": [
+              9185,
+              12833
+            ],
+            "container": "m03-cuda-0e810e5ffa9f",
+            "container_removed": true,
+            "returncode": 0
+          },
+          {
+            "result": {
+              "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/long-timed-scan-2.json",
+              "size": 6092,
+              "sha256": "3dd2ba376d5e2a0a1f3d5c3d8b4570fba45fdf1f83668b69387a9ad862909a6a"
+            },
+            "manifest": {
+              "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/long-timed-scan-2.manifest.json",
+              "size": 57781,
+              "sha256": "d714f615f4210013eee9f3d4bb3048c4514197e1fb803407ec7448e4c80c858e"
+            },
+            "prefill_ms": 2144.16565,
+            "decode_ms": 697.421422,
+            "first_draft_ms": 91.417861,
+            "later_draft_median_ms": 9.38521,
+            "peak_observed_gpu_mib": [
+              9185,
+              12833
+            ],
+            "container": "m03-cuda-2adc9813e2eb",
+            "container_removed": true,
+            "returncode": 0
+          }
+        ],
+        "tiled": [
+          {
+            "result": {
+              "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/long-timed-tiled-1.json",
+              "size": 6090,
+              "sha256": "ea432b44265dccbc8dbbbc198960bf26a5147e659618a9eeec573ec921a2817c"
+            },
+            "manifest": {
+              "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/long-timed-tiled-1.manifest.json",
+              "size": 57809,
+              "sha256": "5b4ecf6bd49151a2887727e0e887d42b38754cf6c164564b6c2f9853ebd816e1"
+            },
+            "prefill_ms": 2141.4222,
+            "decode_ms": 692.195755,
+            "first_draft_ms": 93.66598,
+            "later_draft_median_ms": 8.961047,
+            "peak_observed_gpu_mib": [
+              9185,
+              12833
+            ],
+            "container": "m03-cuda-a17a46b23a90",
+            "container_removed": true,
+            "returncode": 0
+          },
+          {
+            "result": {
+              "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/long-timed-tiled-2.json",
+              "size": 6095,
+              "sha256": "09e0358c833bc43b175ed32e5da90e55f2482eeed00077cc17baec708d224ea3"
+            },
+            "manifest": {
+              "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/long-timed-tiled-2.manifest.json",
+              "size": 57811,
+              "sha256": "6d3297056343bd676cf047bac18d8f7877cb7d0cbccd9f493f61011e9e12fd52"
+            },
+            "prefill_ms": 2143.11312,
+            "decode_ms": 694.530016,
+            "first_draft_ms": 95.370269,
+            "later_draft_median_ms": 8.946068,
+            "peak_observed_gpu_mib": [
+              9185,
+              12833
+            ],
+            "container": "m03-cuda-8d6916bbcec7",
+            "container_removed": true,
+            "returncode": 0
+          }
+        ]
+      },
+      "timed_medians": {
+        "scan": {
+          "prefill_ms": 2142.878665,
+          "decode_ms": 700.660575,
+          "first_draft_ms": 94.2351085,
+          "later_draft_median_ms": 9.377751
+        },
+        "tiled": {
+          "prefill_ms": 2142.26766,
+          "decode_ms": 693.3628855,
+          "first_draft_ms": 94.5181245,
+          "later_draft_median_ms": 8.9535575
+        }
+      }
+    }
+  },
+  "nsight": {
+    "scan": {
+      "manifest": {
+        "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/profile-scan/manifest.json",
+        "size": 39272,
+        "sha256": "d7bb2b29fd3a6d8323c84b5637104f1d5011225f51ac96bdf17c4b87e78fa511"
+      },
+      "trace": {
+        "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/profile-scan/tp2.nsys-rep",
+        "size": 2278457,
+        "sha256": "48842491f2451d428a9a2d411902648b695ba7c7b5ce62e74e2ee22939ec825a"
+      },
+      "sqlite": {
+        "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/profile-scan/tp2.sqlite",
+        "size": 5681152,
+        "sha256": "43c42d2f281b3693435d5cf0452892873d27340d33cbf646fd0ddc5ad171dfd3"
+      },
+      "kernel_report": {
+        "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/profile-scan/kernels.csv",
+        "size": 8210,
+        "sha256": "d3ea54af8e7ddf636a5657dd34c31ddbd133360860d08d0a7edbec8ee645054e"
+      },
+      "container": "m07-profile-05e79ebc917f",
+      "container_removed": true,
+      "returncode": 0,
+      "draft_first_wall_ms": 77.831131,
+      "rank": 1,
+      "device_id": 1,
+      "stream_id": 23,
+      "unit": "GPU kernel µs",
+      "cycle_phases": [
+        {
+          "conditioner": 339.941,
+          "backbone": 2640.577,
+          "vocab_head": 1363.473,
+          "selector_projection": 5.344,
+          "top_k": 476.934,
+          "select_path": 15.872
+        },
+        {
+          "conditioner": 321.444,
+          "backbone": 2638.338,
+          "vocab_head": 1364.593,
+          "selector_projection": 5.248,
+          "top_k": 478.918,
+          "select_path": 15.68
+        },
+        {
+          "conditioner": 321.348,
+          "backbone": 2641.569,
+          "vocab_head": 1364.689,
+          "selector_projection": 5.12,
+          "top_k": 478.822,
+          "select_path": 16.224
+        },
+        {
+          "conditioner": 330.692,
+          "backbone": 2652.481,
+          "vocab_head": 1364.433,
+          "selector_projection": 5.248,
+          "top_k": 478.31,
+          "select_path": 15.776
+        },
+        {
+          "conditioner": 331.205,
+          "backbone": 2669.439,
+          "vocab_head": 1364.017,
+          "selector_projection": 5.408,
+          "top_k": 477.99,
+          "select_path": 15.809
+        },
+        {
+          "conditioner": 329.892,
+          "backbone": 2680.386,
+          "vocab_head": 1364.401,
+          "selector_projection": 5.024,
+          "top_k": 477.574,
+          "select_path": 15.808
+        }
+      ],
+      "phase_medians": {
+        "conditioner": 330.29200000000003,
+        "backbone": 2647.025,
+        "vocab_head": 1364.417,
+        "selector_projection": 5.248,
+        "top_k": 478.15,
+        "select_path": 15.808499999999999
+      }
+    },
+    "tiled": {
+      "manifest": {
+        "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/profile-tiled/manifest.json",
+        "size": 39396,
+        "sha256": "05f86b8e8bdd7530df203238460ddd57e3689dc88d38a5dc3fa375e6877a45fd"
+      },
+      "trace": {
+        "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/profile-tiled/tp2.nsys-rep",
+        "size": 2281537,
+        "sha256": "c5c2ed98fa04694e5e2fa05306c9814df73a81b14d76b31744f27ba43348dc4e"
+      },
+      "sqlite": {
+        "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/profile-tiled/tp2.sqlite",
+        "size": 5681152,
+        "sha256": "4f3e924251218fe0d2e2f93198ba751ae1e384fd957b09a3f8c850bf2e5dd44b"
+      },
+      "kernel_report": {
+        "path": "engine/build/m08-dflash/engine/build/m08-dflash-results/profile-tiled/kernels.csv",
+        "size": 8339,
+        "sha256": "15ca9f7ea8e4c12ad6d70da42bbe8db9ef62837d16311342c9598cf17e6e4da2"
+      },
+      "container": "m07-profile-5732dedf1a78",
+      "container_removed": true,
+      "returncode": 0,
+      "draft_first_wall_ms": 75.878052,
+      "rank": 1,
+      "device_id": 1,
+      "stream_id": 23,
+      "unit": "GPU kernel µs",
+      "cycle_phases": [
+        {
+          "conditioner": 345.636,
+          "backbone": 2644.162,
+          "vocab_head": 1364.561,
+          "selector_projection": 5.472,
+          "top_k": 54.529,
+          "select_path": 15.744
+        },
+        {
+          "conditioner": 320.1,
+          "backbone": 2636.609,
+          "vocab_head": 1364.017,
+          "selector_projection": 5.12,
+          "top_k": 54.625,
+          "select_path": 15.616
+        },
+        {
+          "conditioner": 320.868,
+          "backbone": 2638.944,
+          "vocab_head": 1366.737,
+          "selector_projection": 5.184,
+          "top_k": 54.657,
+          "select_path": 15.872
+        },
+        {
+          "conditioner": 329.06,
+          "backbone": 2649.185,
+          "vocab_head": 1363.345,
+          "selector_projection": 5.024,
+          "top_k": 54.433,
+          "select_path": 15.712
+        },
+        {
+          "conditioner": 331.076,
+          "backbone": 2666.946,
+          "vocab_head": 1363.441,
+          "selector_projection": 5.28,
+          "top_k": 54.817,
+          "select_path": 15.712
+        },
+        {
+          "conditioner": 330.052,
+          "backbone": 2682.881,
+          "vocab_head": 1363.281,
+          "selector_projection": 5.312,
+          "top_k": 54.625,
+          "select_path": 15.808
+        }
+      ],
+      "phase_medians": {
+        "conditioner": 329.55600000000004,
+        "backbone": 2646.6735,
+        "vocab_head": 1363.729,
+        "selector_projection": 5.232,
+        "top_k": 54.625,
+        "select_path": 15.728
+      }
+    }
+  }
+}
