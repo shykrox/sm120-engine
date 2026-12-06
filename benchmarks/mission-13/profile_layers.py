@@ -27,6 +27,12 @@ def main():
                                WHERE start>=? AND end<=?""", (begin, end)).fetchall()
         kernels = db.execute("""SELECT start,end,correlationId,graphNodeId FROM CUPTI_ACTIVITY_KIND_KERNEL
                                 WHERE start>=? AND end<=?""", (begin, end)).fetchall()
+        graph_table = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE name='CUPTI_ACTIVITY_KIND_GRAPH_TRACE'"
+        ).fetchone()
+        graphs = (db.execute("SELECT start,end,deviceId FROM CUPTI_ACTIVITY_KIND_GRAPH_TRACE WHERE start>=? AND end<=?",
+                             (begin, end)).fetchall() if graph_table else [])
+
 
     ranges = {}
     for start, stop, name in rows:
@@ -62,6 +68,8 @@ def main():
         if node:
             totals["graph_node_kernels"] += 1
     totals["device_kernels"] = len(kernels)
+    totals["device_graph_activities"] = len(graphs)
+    totals["device_graph_ns"] = sum(end - start for start, end, _ in graphs)
     totals["device_copies"] = len(copies)
     totals["unmatched_copies"] = unmatched_copies
     print(json.dumps({"position_index": args.position, "layer_count": len(layers),

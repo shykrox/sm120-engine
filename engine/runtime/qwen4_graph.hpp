@@ -50,6 +50,7 @@ class Qwen4Graph {
     bool failed_ = false;
 #ifdef SM120_QWEN4_CUDA
     size_t transaction_revision_ = 0;
+    bool cuda_dense_ = false;
     bool device_route_ = false, route_graph_ = false, resident_residual_ = false;
 #endif
     size_t max_positions_ = 0;
@@ -84,6 +85,9 @@ public:
     Qwen4Graph(Qwen4Weights& pack, size_t depth, Qwen4Nvfp4Projection* expert_projection = nullptr,
                Qwen4Nvfp4Projection* peer_projection = nullptr, bool gpu_dense = false, bool gpu_shared = false, bool gpu_router = false, bool gpu_ple = false)
         : expert_projection_{expert_projection, peer_projection ? peer_projection : expert_projection} {
+#ifdef SM120_QWEN4_CUDA
+        cuda_dense_ = gpu_dense;
+#endif
         const auto& config = pack.configuration();
         total_layers_ = config.at("num_hidden_layers").integer();
         max_positions_ = config.at("max_position_embeddings").integer();
@@ -199,6 +203,8 @@ public:
             if (!device || !device->runs_routed_on_device() || !layers_[i]->shared || !layers_[i]->router)
                 throw std::invalid_argument("CUDA device routing requires resident experts, a CUDA router and a shared expert");
         }
+        if (grouped_q8 && !cuda_dense_)
+            throw std::invalid_argument("Qwen4 grouped projections require CUDA dense weights");
         if (grouped_q8)
             for (auto& layer : layers_) {
                 layer->block.use_grouped_q8();

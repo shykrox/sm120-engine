@@ -164,3 +164,10 @@ $(BUILD)/qwen4-gpu-prefill-test.o: tests/qwen4_prefill.cpp $(wildcard runtime/qw
 
 $(BUILD)/test-qwen4-gpu-prefill: $(BUILD)/qwen4-gpu-prefill-test.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o
 	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@
+
+$(BUILD)/qwen4-qsa-batch-test.o: tests/qwen4_qsa_batch.cpp runtime/qwen4_qsa.hpp runtime/qwen4_dense.hpp model_formats/qwen4_weights.hpp
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -DSM120_QWEN4_CUDA -c $< -o $@
+
+$(BUILD)/test-qwen4-qsa-batch: $(BUILD)/qwen4-qsa-batch-test.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o
+	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -o $@
