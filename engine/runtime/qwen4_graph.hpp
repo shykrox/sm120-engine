@@ -416,7 +416,11 @@ public:
                 if (layer.block.uses_cuda_gdn_device()) {
                     qwen4_profile::Scope phase("gdn");
                     const auto input = residual.mix_device(false);
-                    const auto attention = layer.block.resident_gdn_device(input);
+                    const auto attention = layer.block.resident_gdn_device(input
+#ifdef SM120_F007_GDN_ALPHA_TRACE
+                                                                          , position_, index
+#endif
+                    );
                     const auto consumed = residual.combine_device(attention);
                     layer.block.finish_gdn_device(consumed);
                 } else {

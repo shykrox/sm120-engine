@@ -7,6 +7,9 @@
 #ifdef SM120_F006_VALIDATE
 #include <iostream>
 #endif
+#ifdef SM120_F007_GDN_ALPHA_TRACE
+#include <cstdio>
+#endif
 
 #ifdef SM120_QWEN4_CUDA
 #include "../backends/qwen4_gdn_cuda.hpp"
@@ -429,7 +432,11 @@ public:
             cuda_prepare_->restore(conv_history_);
     }
 
-    Qwen4DeviceActivation resident_gdn_device(Qwen4DeviceActivation input) {
+    Qwen4DeviceActivation resident_gdn_device(Qwen4DeviceActivation input
+#ifdef SM120_F007_GDN_ALPHA_TRACE
+                                             , size_t position, size_t layer
+#endif
+    ) {
         if (!cuda_prepare_ || !cuda_gdn_)
             throw std::logic_error("Qwen4 GDN device path is not configured");
         const std::array weights{&a_, &b_, &query_, &key_, &value_, &z_};
@@ -452,6 +459,28 @@ public:
         std::ranges::transform(diagnostic.gdn_decay, alpha.begin(), [](float x) { return std::exp(x); });
 #endif
         const auto prepared = cuda_prepare_->prepare(std::span(projections).first(5));
+#ifdef SM120_F007_GDN_ALPHA_TRACE
+#ifndef SM120_F006_VALIDATE
+#error "SM120_F007_GDN_ALPHA_TRACE requires SM120_F006_VALIDATE"
+#endif
+        const auto device_trace = cuda_prepare_->alpha_trace();
+        const auto bits = [](float x) { return std::bit_cast<uint32_t>(x); };
+        for (size_t head = 0; head < value_heads_; ++head) {
+            const auto cpu = qwen4_gdn_alpha_host_trace(host[0][head], a_log_[head], dt_bias_[head]);
+            const auto& gpu = device_trace[head];
+            if (bits(cpu.decay) != bits(diagnostic.gdn_decay[head]) || bits(cpu.alpha) != bits(alpha[head]))
+                throw std::logic_error("F007 GDN host trace does not match the F006 host oracle");
+            std::fprintf(stderr, "F007_GDN_ALPHA,%zu,%zu,%d,%zu,%08x,%08x,%08x"
+                         ",%08x,%08x,%08x,%08x,%08x,%08x,%08x"
+                         ",%08x,%08x,%08x,%08x,%08x,%08x,%08x\n",
+                         position, layer, input.device, head,
+                         bits(host[0][head]), bits(a_log_[head]), bits(dt_bias_[head]),
+                         bits(cpu.control), bits(cpu.inner_exp), bits(cpu.correction), bits(cpu.softplus),
+                         bits(cpu.scale), bits(cpu.decay), bits(cpu.alpha),
+                         bits(gpu.control), bits(gpu.inner_exp), bits(gpu.correction), bits(gpu.softplus),
+                         bits(gpu.scale), bits(gpu.decay), bits(gpu.alpha));
+        }
+#endif
 #ifdef SM120_F006_VALIDATE
         const std::array views{prepared.q, prepared.k, prepared.v, prepared.alpha, prepared.beta};
         const auto actual = Qwen4CudaDense::read_device_group(views);

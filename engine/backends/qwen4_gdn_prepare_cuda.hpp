@@ -1,6 +1,9 @@
 #pragma once
 
 #include "qwen4_hc_cuda.hpp"
+#ifdef SM120_F007_GDN_ALPHA_TRACE
+#include "qwen4_gdn_alpha_trace.hpp"
+#endif
 
 namespace sm120 {
 
@@ -23,6 +26,9 @@ public:
     // share one event. The caller must wait for consumers before reusing the inputs
     // or this object, or before destroying any of the associated owners.
     Qwen4CudaGdnPrepared prepare(std::span<const Qwen4DeviceActivation> projections);
+#ifdef SM120_F007_GDN_ALPHA_TRACE
+    std::vector<Qwen4GdnAlphaTrace> alpha_trace() const;
+#endif
     // Order subsequent preparation after a previously enqueued output consumer.
     void wait_for_consumer(Qwen4DeviceActivation consumer);
     // Drain queued preparation work before unwinding a token that failed to enqueue.

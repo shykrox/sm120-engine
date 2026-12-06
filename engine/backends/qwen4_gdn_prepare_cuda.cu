@@ -77,14 +77,23 @@ __global__ void convolve(const float* q, const float* k, const float* v,
 __global__ void normalize_and_control(float* qk, const float* a, const float* b,
                                       const float* a_scale, const float* dt_bias,
                                       float* alpha, float* beta,
+#ifdef SM120_F007_GDN_ALPHA_TRACE
+                                      Qwen4GdnAlphaTrace* alpha_trace,
+#endif
                                       size_t key_heads, size_t key_dim, size_t value_heads) {
     if (blockIdx.x == 2 * key_heads) {
         const size_t head = threadIdx.x;
         if (head < value_heads) {
             const float control = a[head] + dt_bias[head];
-            const float correction = static_cast<float>(log1p(double(exp_fp32(-fabsf(control)))));
+            const float inner_exp = exp_fp32(-fabsf(control));
+            const float correction = static_cast<float>(log1p(double(inner_exp)));
             const float softplus = (control < 0.0f ? 0.0f : control) + correction;
-            alpha[head] = exp_fp32(a_scale[head] * softplus);
+            const float scale = a_scale[head];
+            const float decay = scale * softplus;
+            alpha[head] = exp_fp32(decay);
+#ifdef SM120_F007_GDN_ALPHA_TRACE
+            alpha_trace[head] = {control, inner_exp, correction, softplus, scale, decay, alpha[head]};
+#endif
             beta[head] = sigmoid(b[head]);
         }
         return;
@@ -109,6 +118,9 @@ struct Qwen4CudaGdnPrepare::Storage {
     int device;
     size_t key_heads, key_dim, value_width, value_heads, taps;
     float *weights = nullptr, *controls = nullptr, *history = nullptr, *output = nullptr;
+#ifdef SM120_F007_GDN_ALPHA_TRACE
+    Qwen4GdnAlphaTrace* alpha_trace = nullptr;
+#endif
     cudaStream_t stream = nullptr;
     cudaEvent_t ready = nullptr;
 
@@ -133,6 +145,9 @@ struct Qwen4CudaGdnPrepare::Storage {
         if (stream)
             cudaStreamDestroy(stream);
         cudaFree(output);
+#ifdef SM120_F007_GDN_ALPHA_TRACE
+        cudaFree(alpha_trace);
+#endif
         cudaFree(history);
         cudaFree(controls);
         cudaFree(weights);
@@ -162,6 +177,10 @@ Qwen4CudaGdnPrepare::Qwen4CudaGdnPrepare(int device, size_t key_heads, size_t ke
         check(cudaMalloc(&w.history, w.history_size() * sizeof(float)), "allocate CUDA GDN convolution history");
     check(cudaMalloc(&w.output, (w.channels() + 2 * w.value_heads) * sizeof(float)),
           "allocate CUDA GDN prepared output");
+#ifdef SM120_F007_GDN_ALPHA_TRACE
+    check(cudaMalloc(&w.alpha_trace, w.value_heads * sizeof(Qwen4GdnAlphaTrace)),
+          "allocate CUDA GDN alpha trace");
+#endif
     check(cudaStreamCreateWithFlags(&w.stream, cudaStreamNonBlocking), "create CUDA GDN preparation stream");
     check(cudaEventCreateWithFlags(&w.ready, cudaEventDisableTiming), "create CUDA GDN preparation event");
     try {
@@ -206,7 +225,11 @@ Qwen4CudaGdnPrepared Qwen4CudaGdnPrepare::prepare(std::span<const Qwen4DeviceAct
         check(cudaGetLastError(), "launch CUDA GDN convolution");
         normalize_and_control<<<2 * w.key_heads + 1, 64, 0, w.stream>>>(
             w.output, projections[0].data, projections[1].data, w.controls, w.controls + w.value_heads,
-            alpha, beta, w.key_heads, w.key_dim, w.value_heads);
+            alpha, beta,
+#ifdef SM120_F007_GDN_ALPHA_TRACE
+            w.alpha_trace,
+#endif
+            w.key_heads, w.key_dim, w.value_heads);
         check(cudaGetLastError(), "launch CUDA GDN normalization and control");
         check(cudaEventRecord(w.ready, w.stream), "publish CUDA GDN prepared output");
     } catch (...) {
@@ -219,6 +242,18 @@ Qwen4CudaGdnPrepared Qwen4CudaGdnPrepare::prepare(std::span<const Qwen4DeviceAct
     return {view(w.output, w.keys()), view(w.output + w.keys(), w.keys()),
             view(w.output + 2 * w.keys(), w.value_width), view(alpha, w.value_heads), view(beta, w.value_heads)};
 }
+
+#ifdef SM120_F007_GDN_ALPHA_TRACE
+std::vector<Qwen4GdnAlphaTrace> Qwen4CudaGdnPrepare::alpha_trace() const {
+    const auto& w = *storage_;
+    DeviceScope current(w.device);
+    std::vector<Qwen4GdnAlphaTrace> result(w.value_heads);
+    check(cudaMemcpyAsync(result.data(), w.alpha_trace, result.size() * sizeof(Qwen4GdnAlphaTrace),
+                          cudaMemcpyDeviceToHost, w.stream), "read CUDA GDN alpha trace");
+    check(cudaStreamSynchronize(w.stream), "complete CUDA GDN alpha trace");
+    return result;
+}
+#endif
 
 void Qwen4CudaGdnPrepare::wait_for_consumer(Qwen4DeviceActivation consumer) {
     const auto& w = *storage_;
