@@ -695,7 +695,10 @@ Qwen4DeviceActivation Qwen4CudaExperts::project_device_output(
         try {
             cached.status = enqueue();
         } catch (...) {
-            cudaStreamEndCapture(w.stream, &graph);
+            // EndCapture detaches both streams even if a failed submission left the
+            // shared branch unjoined. Clear its cleanup error before a later retry.
+            if (cudaStreamEndCapture(w.stream, &graph) != cudaSuccess)
+                cudaGetLastError();
             if (graph)
                 cudaGraphDestroy(graph);
             throw;
