@@ -1,0 +1,453 @@
+#pragma once
+
+#include "kernels.cuh"
+#include "tp2_block.cuh"
+#include "../speculative/dflash2_config.hpp"
+
+#include <cublas_v2.h>
+#include <array>
+#include <climits>
+#include <memory>
+#include <span>
+#include <utility>
+
+namespace sm120::resident::dflash2 {
+
+using speculative::DFlash2Config;
+
+inline void check(cudaError_t status, const char* operation) {
+    if (status != cudaSuccess)
+        throw std::runtime_error(std::string(operation) + ": " + cudaGetErrorString(status));
+}
+
+inline void check(cublasStatus_t status, const char* operation) {
+    if (status != CUBLAS_STATUS_SUCCESS)
+        throw std::runtime_error(std::string(operation) + ": cuBLAS " + std::to_string(int(status)));
+}
+
+inline unsigned grid(std::size_t n, unsigned lanes = block) { return unsigned((n + lanes - 1) / lanes); }
+
+__device__ float rounded(float value) { return __bfloat162float(__float2bfloat16_rn(value)); }
+
+__global__ void capture(const float* residual, BF16* features, size_t position, size_t slot,
+                        size_t hidden, size_t feature_width, size_t rows) {
+    const size_t channel = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
+    if (channel < hidden) {
+        const size_t row = (position + blockIdx.y) % rows;
+        features[row * feature_width + slot * hidden + channel] =
+            __float2bfloat16_rn(residual[blockIdx.y * hidden + channel]);
+    }
+}
+
+__global__ void embed(const BF16* table, BF16* residual, size_t hidden, int anchor, int mask) {
+    const size_t channel = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
+    if (channel < hidden)
+        residual[blockIdx.y * hidden + channel] = table[size_t(blockIdx.y ? mask : anchor) * hidden + channel];
+}
+
+__device__ float rms_scale(const BF16* input, size_t width, float epsilon, float* work) {
+    float sum = 0;
+    for (size_t i = threadIdx.x; i < width; i += block) {
+        const float x = __bfloat162float(input[i]);
+        sum = fmaf(x, x, sum);
+    }
+    return rsqrtf(block_reduce(sum, work) / float(width) + epsilon);
+}
+
+__global__ void normalize(const BF16* input, const BF16* weight, BF16* output,
+                          size_t width, float epsilon, BF16* residual = nullptr) {
+    __shared__ float work[block / warp];
+    const size_t offset = size_t(blockIdx.x) * width;
+    input += offset;
+    output += offset;
+    if (residual) {
+        residual += offset;
+        for (size_t i = threadIdx.x; i < width; i += block)
+            residual[i] = __float2bfloat16_rn(__bfloat162float(residual[i]) + __bfloat162float(input[i]));
+        __syncthreads();
+        input = residual;
+    }
+    const float inverse = rms_scale(input, width, epsilon, work);
+    for (size_t i = threadIdx.x; i < width; i += block)
+        output[i] = __float2bfloat16_rn(__bfloat162float(input[i]) * inverse * __bfloat162float(weight[i]));
+}
+
+__global__ void convolve(const BF16* input, const BF16* delta, const BF16* base, BF16* output,
+                         size_t hidden, size_t taps, size_t group, size_t side) {
+    const size_t channel = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
+    if (channel >= hidden) return;
+    const size_t row = blockIdx.y, groups = hidden / group;
+    delta += ((row * 2 + side) * taps) * groups + channel / group;
+    base += side * taps * hidden + channel;
+    float value = 0;
+    for (size_t tap = 0; tap < taps && tap <= row; ++tap) {
+        const float coefficient = __bfloat162float(base[tap * hidden]) + __bfloat162float(delta[tap * groups]);
+        value = fmaf(coefficient, __bfloat162float(input[(row - tap) * hidden + channel]), value);
+    }
+    output[row * hidden + channel] = __float2bfloat16_rn(value);
+}
+
+__global__ void normalize_rotate(const BF16* input, const BF16* weight, BF16* output,
+                                 const float2* coefficients, size_t dim, float epsilon,
+                                 size_t position, size_t ring) {
+    const size_t row = blockIdx.y, head = blockIdx.x, width = size_t(gridDim.x) * dim;
+    input += row * width + head * dim;
+    output += ((position + row) % ring) * width + head * dim;
+    coefficients += row * (dim / 2);
+    __shared__ float work[block / warp];
+    const float inverse = rms_scale(input, dim, epsilon, work);
+    const size_t i = threadIdx.x;
+    if (i < dim / 2) {
+        const float a = rounded(__bfloat162float(input[i]) * inverse * __bfloat162float(weight[i]));
+        const float b = rounded(__bfloat162float(input[i + dim / 2]) * inverse * __bfloat162float(weight[i + dim / 2]));
+        const float2 cs = coefficients[i];
+        output[i] = __float2bfloat16_rn(a * cs.x - b * cs.y);
+        output[i + dim / 2] = __float2bfloat16_rn(b * cs.x + a * cs.y);
+    }
+}
+
+__global__ void copy_to_ring(const BF16* input, BF16* output, size_t width, size_t position, size_t ring) {
+    const size_t channel = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
+    if (channel < width)
+        output[((position + blockIdx.y) % ring) * width + channel] = input[blockIdx.y * width + channel];
+}
+
+__global__ void attention_scores(const BF16* queries, const BF16* keys, float* out, size_t dim,
+                                 size_t kv_heads, size_t ratio, size_t base, size_t len,
+                                 size_t ring, size_t position, size_t left_window) {
+    const size_t token = size_t(blockIdx.x) * warps + threadIdx.x / warp;
+    if (token >= len) return;
+    const size_t slot = blockIdx.z, head = blockIdx.y, lane = threadIdx.x % warp;
+    const size_t key_position = base + token;
+    float score = -CUDART_INF_F;
+    if (key_position + left_window >= position + slot) {
+        const BF16* query = queries + (slot * gridDim.y + head) * dim;
+        const BF16* key = keys + ((key_position % ring) * kv_heads + head / ratio) * dim;
+        float dot = 0;
+        for (size_t i = lane; i < dim; i += warp)
+            dot = fmaf(__bfloat162float(query[i]), __bfloat162float(key[i]), dot);
+        score = warp_reduce(dot) * rsqrtf(float(dim));
+    }
+    if (!lane) out[(slot * gridDim.y + head) * len + token] = score;
+}
+
+__global__ void attention_values(const float* scores, const BF16* values, BF16* out, size_t dim,
+                                 size_t kv_heads, size_t ratio, size_t base, size_t len, size_t ring) {
+    const size_t row = blockIdx.x, head = row % (kv_heads * ratio), channel = threadIdx.x;
+    if (channel >= dim) return;
+    const float* prob = scores + row * len;
+    const size_t offset = head / ratio * dim + channel;
+    float sum = 0;
+    for (size_t token = 0; token < len; ++token) {
+        const size_t idx = ((base + token) % ring) * kv_heads * dim + offset;
+        sum = fmaf(prob[token], __bfloat162float(values[idx]), sum);
+    }
+    out[row * dim + channel] = __float2bfloat16_rn(sum);
+}
+
+__global__ void swiglu(BF16* gate, const BF16* up, size_t length) {
+    const size_t i = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
+    if (i >= length) return;
+    const float g = __bfloat162float(gate[i]);
+    gate[i] = __float2bfloat16_rn((g / (1.0f + expf(-g))) * __bfloat162float(up[i]));
+}
+
+__global__ void top_candidates(const BF16* logits, int* ids, float* unary, int vocab, int top_k) {
+    __shared__ float scores[block];
+    __shared__ int indices[block];
+    logits += size_t(blockIdx.x) * vocab;
+    float previous = CUDART_INF_F;
+    int previous_id = -1;
+    for (int k = 0; k < top_k; ++k) {
+        float best = -CUDART_INF_F;
+        int best_id = INT_MAX;
+        for (int id = threadIdx.x; id < vocab; id += block) {
+            const float score = __bfloat162float(logits[id]);
+            if (isfinite(score) && better(previous, previous_id, score, id) && better(score, id, best, best_id)) {
+                best = score;
+                best_id = id;
+            }
+        }
+        scores[threadIdx.x] = best;
+        indices[threadIdx.x] = best_id;
+        __syncthreads();
+        for (unsigned stride = block / 2; stride; stride /= 2) {
+            const unsigned i = threadIdx.x, j = i + stride;
+            if (i < stride && better(scores[j], indices[j], scores[i], indices[i])) {
+                scores[i] = scores[j];
+                indices[i] = indices[j];
+            }
+            __syncthreads();
+        }
+        previous = scores[0];
+        previous_id = indices[0];
+        if (threadIdx.x == 0) {
+            const size_t offset = size_t(blockIdx.x) * top_k + k;
+            ids[offset] = previous_id == INT_MAX ? -1 : previous_id;
+            unary[offset] = previous;
+        }
+        __syncthreads();
+    }
+}
+
+// A greedy walk needs only the outgoing scores for the predecessor it selected.
+__global__ void select_path(const BF16* hidden, const BF16* predecessor, const BF16* successor,
+                            const int* ids, const float* unary, int* result, int anchor,
+                            size_t rank, int top_k, size_t slots) {
+    __shared__ float scores[32];
+    __shared__ int next;
+    const int candidate = threadIdx.x / warp, lane = threadIdx.x % warp;
+    int previous = anchor;
+    for (size_t slot = 0; slot < slots; ++slot) {
+        const size_t offset = slot * top_k + candidate;
+        const int id = ids[offset];
+        float dot = 0;
+        if (previous >= 0 && id >= 0) {
+            for (size_t i = lane; i < rank; i += warp) {
+                const float interaction = rounded(__bfloat162float(predecessor[previous * rank + i]) *
+                                                  __bfloat162float(hidden[slot * rank + i]));
+                dot = fmaf(interaction, __bfloat162float(successor[id * rank + i]), dot);
+            }
+            dot = rounded(warp_reduce(dot));
+        }
+        if (lane == 0) scores[candidate] = previous >= 0 && id >= 0 ? unary[offset] + dot : -CUDART_INF_F;
+        __syncthreads();
+        if (threadIdx.x == 0) {
+            float best = -CUDART_INF_F;
+            next = -1;
+            for (int k = 0; k < top_k; ++k) {
+                if (scores[k] > best) {
+                    best = scores[k];
+                    next = ids[slot * top_k + k];
+                }
+            }
+            result[slot] = next;
+        }
+        __syncthreads();
+        previous = next;
+        __syncthreads();
+    }
+}
+
+struct Proposal {
+    std::vector<int> tokens;
+    std::vector<int> candidates;
+};
+
+template<class Rank> class Runtime {
+    template<class T> using Device = decltype(std::declval<Rank&>().template allocate<T>(1));
+    struct Convolution { Device<BF16> base, projection; };
+    struct Layer {
+        Device<BF16> pre, post, q, k, v, o, qnorm, knorm, gate, up, down, keys, values;
+        Convolution attention_conv, mlp_conv;
+    };
+    struct BlasDeleter {
+        void operator()(std::remove_pointer_t<cublasHandle_t>* handle) const noexcept { cublasDestroy(handle); }
+    };
+
+    const DFlash2Config c;
+    Rank& rank;
+    const size_t block_rows, ring, feature_width, kv_width, delta_width;
+    const cudaStream_t stream;
+    std::unique_ptr<std::remove_pointer_t<cublasHandle_t>, BlasDeleter> blas;
+    size_t materialized = 0, conditioned_rows = 0;
+    std::vector<Layer> layers;
+    Device<BF16> conditioner, hidden_norm, final_norm, projection, predecessor, successor;
+    Device<BF16> captures, context, residual, norm, conv, update, delta, query, rotated, key, value;
+    Device<BF16> gate, up, logits, selector_hidden;
+    Device<float> frequency, scores, unary;
+    Device<float2> coefficients;
+    Device<int> candidate_ids, predictions;
+
+    template<class T> Device<T> allocate(size_t count) { return rank.template allocate<T>(count); }
+
+    void project(const BF16* input, const BF16* weight, BF16* output,
+                 size_t count, size_t rows, size_t width) const {
+        const float alpha = 1, beta = 0;
+        check(cublasGemmEx(blas.get(), CUBLAS_OP_T, CUBLAS_OP_N, int(rows), int(count), int(width),
+                           &alpha, weight, CUDA_R_16BF, int(width), input, CUDA_R_16BF, int(width),
+                           &beta, output, CUDA_R_16BF, int(rows), CUBLAS_COMPUTE_32F,
+                           CUBLAS_GEMM_DEFAULT_TENSOR_OP), "project DFlash2 BF16 matrix");
+    }
+
+    void positions(size_t from, size_t count) const {
+        rope_coefficients_block<<<dim3(grid(c.dim / 2), count), block, 0, stream>>>(
+            frequency.get(), coefficients.get(), c.dim / 2, from);
+    }
+
+    void write_kv(const Layer& layer, const BF16* input, size_t from, size_t count) const {
+        project(input, layer.k.get(), key.get(), count, kv_width, c.hidden);
+        project(input, layer.v.get(), value.get(), count, kv_width, c.hidden);
+        normalize_rotate<<<dim3(c.kv_heads, count), block, 0, stream>>>(
+            key.get(), layer.knorm.get(), layer.keys.get(), coefficients.get(), c.dim, c.epsilon, from, ring);
+        copy_to_ring<<<dim3(grid(kv_width), count), block, 0, stream>>>(
+            value.get(), layer.values.get(), kv_width, from, ring);
+    }
+
+    void condition(size_t position) {
+        // Rows after the logical end may contain target scratch from rejected proposals.
+        for (size_t start = std::max(materialized, c.prefix_start(position)); start < position;) {
+            const size_t slot = start % ring;
+            const size_t count = std::min({block_rows, ring - slot, position - start});
+            project(captures.get() + slot * feature_width, conditioner.get(), context.get(),
+                    count, c.hidden, feature_width);
+            normalize<<<count, block, 0, stream>>>(context.get(), hidden_norm.get(), context.get(), c.hidden, c.epsilon);
+            positions(start, count);
+            for (const auto& layer : layers) write_kv(layer, context.get(), start, count);
+            conditioned_rows += count;
+            start += count;
+        }
+        materialized = position;
+    }
+
+    void apply_conv(const Convolution& params, const BF16* input, BF16* out, size_t side) {
+        if (side == 0)
+            project(input, params.projection.get(), delta.get(), c.block_size, delta_width, c.hidden);
+        convolve<<<dim3(grid(c.hidden), c.block_size), block, 0, stream>>>(
+            input, delta.get(), params.base.get(), out, c.hidden, c.taps, c.group, side);
+    }
+
+public:
+    Runtime(Rank& device, const Model& model, DFlash2Config config, size_t capacity)
+        : c(std::move(config)), rank(device), block_rows(std::max(size_t(64), c.block_size)),
+          ring(std::min(capacity, c.window) + c.block_size), feature_width(c.hidden * c.boundaries.size()),
+          kv_width(c.kv_heads * c.dim), delta_width(2 * c.taps * (c.hidden / c.group)), stream(rank.stream) {
+        rank.select();
+        cublasHandle_t handle = nullptr;
+        check(cublasCreate(&handle), "create DFlash2 cuBLAS handle");
+        blas.reset(handle);
+        check(cublasSetStream(handle, stream), "bind DFlash2 cuBLAS stream");
+        std::vector<unsigned char> staging(2 * 1024 * 1024);
+        const auto load = [&](const std::string& name, const std::vector<size_t>& shape) {
+            return rank.load(model, name, shape, staging);
+        };
+        conditioner = load("fc.weight", {c.hidden, feature_width});
+        hidden_norm = load("hidden_norm.weight", {c.hidden});
+        final_norm = load("norm.weight", {c.hidden});
+        projection = load("candidate_selector.hidden_projection.weight", {c.rank, c.hidden});
+        predecessor = load("candidate_selector.predecessor_codebook", {c.vocab, c.rank});
+        successor = load("candidate_selector.successor_codebook", {c.vocab, c.rank});
+        layers.resize(c.layers);
+        for (size_t i = 0; i < c.layers; ++i) {
+            const auto prefix = "layers." + std::to_string(i) + ".";
+            auto& layer = layers[i];
+            layer.pre = load(prefix + "input_layernorm.weight", {c.hidden});
+            layer.post = load(prefix + "post_attention_layernorm.weight", {c.hidden});
+            layer.q = load(prefix + "self_attn.q_proj.weight", {c.hidden, c.hidden});
+            layer.k = load(prefix + "self_attn.k_proj.weight", {kv_width, c.hidden});
+            layer.v = load(prefix + "self_attn.v_proj.weight", {kv_width, c.hidden});
+            layer.o = load(prefix + "self_attn.o_proj.weight", {c.hidden, c.hidden});
+            layer.qnorm = load(prefix + "self_attn.q_norm.weight", {c.dim});
+            layer.knorm = load(prefix + "self_attn.k_norm.weight", {c.dim});
+            layer.gate = load(prefix + "mlp.gate_proj.weight", {c.intermediate, c.hidden});
+            layer.up = load(prefix + "mlp.up_proj.weight", {c.intermediate, c.hidden});
+            layer.down = load(prefix + "mlp.down_proj.weight", {c.hidden, c.intermediate});
+            const auto convolution = [&](const std::string& name) {
+                return Convolution{load(prefix + name + ".base_kernel", {2, c.taps, c.hidden}),
+                    load(prefix + name + ".kernel_projection.weight", {delta_width, c.hidden})};
+            };
+            layer.attention_conv = convolution("attention_conv");
+            layer.mlp_conv = convolution("mlp_conv");
+            layer.keys = allocate<BF16>(ring * kv_width);
+            layer.values = allocate<BF16>(ring * kv_width);
+        }
+        captures = allocate<BF16>(ring * feature_width);
+        context = allocate<BF16>(block_rows * c.hidden);
+        residual = allocate<BF16>(c.block_size * c.hidden);
+        norm = allocate<BF16>(c.block_size * c.hidden);
+        conv = allocate<BF16>(c.block_size * c.hidden);
+        update = allocate<BF16>(c.block_size * c.hidden);
+        delta = allocate<BF16>(c.block_size * delta_width);
+        query = allocate<BF16>(c.block_size * c.hidden);
+        rotated = allocate<BF16>(c.block_size * c.hidden);
+        key = allocate<BF16>(block_rows * kv_width);
+        value = allocate<BF16>(block_rows * kv_width);
+        gate = allocate<BF16>(c.block_size * c.intermediate);
+        up = allocate<BF16>(c.block_size * c.intermediate);
+        logits = allocate<BF16>((c.block_size - 1) * c.vocab);
+        selector_hidden = allocate<BF16>((c.block_size - 1) * c.rank);
+        frequency = allocate<float>(c.dim / 2);
+        scores = allocate<float>(c.block_size * c.heads * ring);
+        unary = allocate<float>((c.block_size - 1) * c.top_k);
+        coefficients = allocate<float2>(block_rows * (c.dim / 2));
+        candidate_ids = allocate<int>((c.block_size - 1) * c.top_k);
+        predictions = allocate<int>(c.block_size - 1);
+        rope_frequencies<<<grid(c.dim / 2), block, 0, stream>>>(frequency.get(), c.dim / 2, c.theta);
+        check(cudaGetLastError(), "initialize DFlash2 RoPE");
+    }
+
+    ~Runtime() {
+        (void)cudaSetDevice(rank.id);
+        (void)cudaStreamSynchronize(stream);
+    }
+
+    size_t block_size() const { return c.block_size; }
+    size_t top_k() const { return c.top_k; }
+    size_t conditioned() const { return conditioned_rows; }
+
+    void capture_boundary(size_t boundary, size_t position, const float* hidden, size_t count = 1) {
+        const auto capture_slot = std::lower_bound(c.boundaries.begin(), c.boundaries.end(), boundary);
+        if (capture_slot == c.boundaries.end() || *capture_slot != boundary) return;
+        capture<<<dim3(grid(c.hidden), count), block, 0, stream>>>(
+            hidden, captures.get(), position, size_t(capture_slot - c.boundaries.begin()), c.hidden, feature_width, ring);
+        check(cudaGetLastError(), "capture DFlash2 target boundary");
+    }
+
+    Proposal propose(int anchor, size_t position, bool trace) {
+        rank.select();
+        condition(position);
+        const size_t count = c.block_size, slots = count - 1;
+        const size_t base = c.prefix_start(position), length = position - base + count;
+        embed<<<dim3(grid(c.hidden), count), block, 0, stream>>>(
+            rank.embedding.get(), residual.get(), c.hidden, anchor, int(c.mask_token));
+        positions(position, count);
+        normalize<<<count, block, 0, stream>>>(residual.get(), layers.front().pre.get(), norm.get(), c.hidden, c.epsilon);
+        for (size_t i = 0; i < layers.size(); ++i) {
+            const auto& layer = layers[i];
+            apply_conv(layer.attention_conv, norm.get(), conv.get(), 0);
+            project(conv.get(), layer.q.get(), query.get(), count, c.hidden, c.hidden);
+            normalize_rotate<<<dim3(c.heads, count), block, 0, stream>>>(
+                query.get(), layer.qnorm.get(), rotated.get(), coefficients.get(), c.dim, c.epsilon, 0, count);
+            write_kv(layer, conv.get(), position, count);
+            attention_scores<<<dim3(grid(length, warps), c.heads, count), warp * warps, 0, stream>>>(
+                rotated.get(), layer.keys.get(), scores.get(), c.dim, c.kv_heads, c.heads / c.kv_heads,
+                base, length, ring, position, c.window - 1);
+            sm120::resident::softmax<<<count * c.heads, block, 0, stream>>>(scores.get(), length);
+            attention_values<<<count * c.heads, block, 0, stream>>>(
+                scores.get(), layer.values.get(), conv.get(), c.dim, c.kv_heads, c.heads / c.kv_heads, base, length, ring);
+            project(conv.get(), layer.o.get(), update.get(), count, c.hidden, c.hidden);
+            apply_conv(layer.attention_conv, update.get(), conv.get(), 1);
+            normalize<<<count, block, 0, stream>>>(
+                conv.get(), layer.post.get(), norm.get(), c.hidden, c.epsilon, residual.get());
+            apply_conv(layer.mlp_conv, norm.get(), conv.get(), 0);
+            project(conv.get(), layer.gate.get(), gate.get(), count, c.intermediate, c.hidden);
+            project(conv.get(), layer.up.get(), up.get(), count, c.intermediate, c.hidden);
+            swiglu<<<grid(count * c.intermediate), block, 0, stream>>>(gate.get(), up.get(), count * c.intermediate);
+            project(gate.get(), layer.down.get(), update.get(), count, c.hidden, c.intermediate);
+            apply_conv(layer.mlp_conv, update.get(), conv.get(), 1);
+            const auto* weight = i + 1 == layers.size() ? final_norm.get() : layers[i + 1].pre.get();
+            normalize<<<count, block, 0, stream>>>(conv.get(), weight, norm.get(), c.hidden, c.epsilon, residual.get());
+        }
+        const auto* hidden = norm.get() + c.hidden;
+        project(hidden, rank.head ? rank.head.get() : rank.embedding.get(), logits.get(), slots, c.vocab, c.hidden);
+        project(hidden, projection.get(), selector_hidden.get(), slots, c.rank, c.hidden);
+        top_candidates<<<slots, block, 0, stream>>>(logits.get(), candidate_ids.get(), unary.get(), int(c.vocab), int(c.top_k));
+        select_path<<<1, c.top_k * warp, 0, stream>>>(selector_hidden.get(), predecessor.get(), successor.get(),
+            candidate_ids.get(), unary.get(), predictions.get(), anchor, c.rank, int(c.top_k), slots);
+        check(cudaGetLastError(), "launch DFlash2 backbone and selector");
+        check(cudaStreamSynchronize(stream), "complete DFlash2 draft proposal");
+        Proposal result{std::vector<int>(slots), {}};
+        check(cudaMemcpy(result.tokens.data(), predictions.get(), slots * sizeof(int), cudaMemcpyDeviceToHost),
+              "return DFlash2 proposal IDs");
+        if (std::any_of(result.tokens.begin(), result.tokens.end(), [](int id) { return id < 0; }))
+            throw std::runtime_error("DFlash2 selector produced a non-finite score");
+        if (trace) {
+            result.candidates.resize(slots * c.top_k);
+            check(cudaMemcpy(result.candidates.data(), candidate_ids.get(), result.candidates.size() * sizeof(int),
+                             cudaMemcpyDeviceToHost), "return DFlash2 candidate IDs");
+        }
+        return result;
+    }
+};
+
+} // namespace sm120::resident::dflash2

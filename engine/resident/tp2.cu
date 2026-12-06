@@ -1,4 +1,5 @@
 #include "kernels.cuh"
+#include "dflash2.cuh"
 #include "tp2_block.cuh"
 #include "tp2_slice.hpp"
 #include "../model_formats/model.hpp"
@@ -452,6 +453,7 @@ class TP2 {
     bool pending_verification = false;
     size_t pending_position = 0, pending_count = 0;
     Rank first{0}, second{1};
+    std::unique_ptr<dflash2::Runtime<Rank>> draft;
 #ifdef SM120_TP2_NCCL
     NcclPair nccl;
 
@@ -557,6 +559,19 @@ public:
         if (cudaSetDevice(second.id) == cudaSuccess) cudaStreamSynchronize(second.stream);
     }
 
+    void enable_dflash2(const Model& model, dflash2::DFlash2Config config) {
+        draft = std::make_unique<dflash2::Runtime<Rank>>(second, model, std::move(config), capacity);
+    }
+
+    dflash2::Proposal propose_dflash2(int anchor, bool trace) {
+        if (!draft || pending_verification || anchor < 0 || size_t(anchor) >= c.vocab)
+            throw std::runtime_error("Invalid DFlash2 proposal request");
+        return draft->propose(anchor, position, trace);
+    }
+
+    size_t cursor() const { return position; }
+    size_t conditioned_rows() const { return draft ? draft->conditioned() : 0; }
+
     int step(int input, bool predict, std::span<float> output = {}) {
         if (pending_verification || input < 0 || size_t(input) >= c.vocab || position >= capacity ||
             (!output.empty() && (!predict || output.size() != c.vocab)))
@@ -567,6 +582,7 @@ public:
 #ifdef SM120_TP2_NCCL
             if (use_nccl) {
                 layer_nccl(i);
+                if (draft) draft->capture_boundary(i + 1, position, second.residual.get());
                 continue;
             }
 #endif
@@ -592,6 +608,7 @@ public:
             first.reduce(second.mlp_ready, first.mlp_partial.get(), second.mlp_partial.get(), c.hidden);
             second.select();
             second.reduce(first.mlp_ready, second.mlp_partial.get(), first.mlp_partial.get(), c.hidden);
+            if (draft) draft->capture_boundary(i + 1, position, second.residual.get());
         }
         int result = -1;
         if (predict) {
@@ -629,6 +646,7 @@ public:
 #ifdef SM120_TP2_NCCL
             if (use_nccl) {
                 layer_nccl_block(i, base_position, count, a, b);
+                if (draft) draft->capture_boundary(i + 1, base_position, b.residual.get(), count);
                 continue;
             }
 #endif
@@ -656,6 +674,7 @@ public:
             second.select();
             second.reduce_block(first.mlp_ready, b.residual.get(), b.mlp_partial.get(),
                                 a.mlp_partial.get(), c.hidden, count);
+            if (draft) draft->capture_boundary(i + 1, base_position, b.residual.get(), count);
         }
         second.predict_block(c, count, b);
         first.select();
@@ -751,7 +770,8 @@ public:
 
 constexpr std::string_view usage =
     "Usage: sm120-tp2 MODEL --ids ID[,ID...] [--generate N | --verify-ids ID[,ID...] [--verify-sequential]] [--fused-projections] "
-    "[--collective p2p|nccl] [--logits] [--timings]";
+    "[--collective p2p|nccl] [--logits] [--timings] "
+    "[--dflash2 DRAFT [--dflash2-trace] [--verify-sequential]]";
 
 size_t natural(std::string_view value) {
     size_t n = 0;
@@ -794,6 +814,8 @@ int run(int argc, char** argv) {
     if (argc < 2) throw std::runtime_error(std::string(usage));
     std::vector<size_t> ids, verify_ids;
     size_t count = 1;
+    std::optional<std::filesystem::path> draft_path;
+    bool draft_trace = false;
     bool show_logits = false, timings = false, fused = false, use_nccl = false;
     bool verify_requested = false, verify_sequential = false, generate_requested = false;
     for (int i = 2; i < argc; ++i) {
@@ -803,12 +825,15 @@ int run(int argc, char** argv) {
         if (flag == "--fused-projections") { fused = true; continue; }
         if (flag == "--timings") { timings = true; continue; }
         if (flag == "--verify-sequential") { verify_sequential = true; continue; }
-        if (flag != "--ids" && flag != "--generate" && flag != "--verify-ids" && flag != "--collective")
+        if (flag == "--dflash2-trace") { draft_trace = true; continue; }
+        if (flag != "--ids" && flag != "--generate" && flag != "--verify-ids" && flag != "--collective" &&
+            flag != "--dflash2")
             throw std::runtime_error("Unknown option: " + std::string(flag));
         if (++i == argc) throw std::runtime_error("Missing option value: " + std::string(flag));
         if (flag == "--ids") ids = parse_ids(argv[i]);
         else if (flag == "--generate") { count = natural(argv[i]); generate_requested = true; }
         else if (flag == "--verify-ids") { verify_ids = parse_ids(argv[i]); verify_requested = true; }
+        else if (flag == "--dflash2") draft_path = argv[i];
         else {
             const std::string_view name(argv[i]);
             if (name != "p2p" && name != "nccl") throw std::runtime_error("Unknown TP2 collective: " + std::string(name));
@@ -818,8 +843,11 @@ int run(int argc, char** argv) {
     if (ids.empty()) throw std::runtime_error("A nonempty prompt is required");
     if (verify_requested && (verify_ids.empty() || generate_requested || show_logits))
         throw std::runtime_error("--verify-ids requires a nonempty proposal list and cannot be combined with --generate or --logits");
-    if (verify_sequential && !verify_requested)
-        throw std::runtime_error("--verify-sequential requires --verify-ids");
+    if (verify_sequential && !verify_requested && !draft_path)
+        throw std::runtime_error("--verify-sequential requires --verify-ids or --dflash2");
+    if (draft_path && (verify_requested || show_logits))
+        throw std::runtime_error("--dflash2 cannot be combined with --verify-ids or --logits");
+    if (draft_trace && !draft_path) throw std::runtime_error("--dflash2-trace requires --dflash2");
 #ifndef SM120_TP2_NCCL
     if (use_nccl) throw std::runtime_error("NCCL is available in the optional sm120-tp2-nccl binary");
 #endif
@@ -842,7 +870,14 @@ int run(int argc, char** argv) {
     const int additional_eos_token = c.vocab == 151936 ? 151643 : -1;
     const auto is_eos = [&](int id) { return id == eos_token || id == additional_eos_token; };
     const size_t runtime_capacity = ids.size() + (verify_requested ? verify_ids.size() : count);
+    std::optional<Model> draft_model;
+    std::optional<dflash2::DFlash2Config> draft_config;
+    if (draft_path) {
+        draft_model.emplace(*draft_path, ModelKind::dflash2);
+        draft_config = dflash2::DFlash2Config::read(draft_model->config, c.hidden, c.vocab, c.layers);
+    }
     TP2 runtime(model, c, runtime_capacity, fused, use_nccl);
+    if (draft_model) runtime.enable_dflash2(*draft_model, *draft_config);
     const auto loaded = Clock::now();
     std::vector<float> logits(show_logits ? c.vocab : 0);
     for (size_t i = 0; i + 1 < ids.size(); ++i) runtime.step(int(ids[i]), false);
@@ -861,7 +896,49 @@ int run(int argc, char** argv) {
     auto verify_started = Clock::now(), verify_finished = verify_started;
     auto oracle_started = verify_started, oracle_finished = verify_started;
     bool stopped_on_seed_eos = false;
-    if (verify_requested) {
+    struct DraftCycle {
+        size_t before, after, accepted, committed;
+        int anchor;
+        std::vector<int> proposed, candidates, target;
+        double draft_ms, target_ms, oracle_ms;
+    };
+    std::vector<DraftCycle> draft_cycles;
+    if (draft_path) {
+        if (count) generated.push_back(token);
+        while (generated.size() < count && !is_eos(token)) {
+            const size_t remaining = count - generated.size();
+            if (remaining == 1) {
+                const auto before = Clock::now();
+                token = runtime.step(token, true);
+                intervals.push_back(ms(before, Clock::now()));
+                generated.push_back(token);
+                break;
+            }
+            const auto draft_start = Clock::now();
+            auto proposed = runtime.propose_dflash2(token, draft_trace);
+            const auto draft_end = Clock::now();
+            const size_t available = std::min(proposed.tokens.size(), remaining - 1);
+            std::vector<int> block_inputs{token};
+            block_inputs.insert(block_inputs.end(), proposed.tokens.begin(), proposed.tokens.begin() + available);
+            const auto before = runtime.cursor();
+            const auto target_start = Clock::now();
+            auto targets = runtime.verify_block(block_inputs);
+            const auto target_end = Clock::now();
+            const auto decided = sm120::speculative::m06::decide_greedy_block(
+                std::span(block_inputs).subspan(1), std::span(targets).subspan(1), targets.front(),
+                eos_token, additional_eos_token);
+            const auto oracle_start = Clock::now();
+            if (verify_sequential) runtime.compare_block_sequential(block_inputs, targets);
+            const auto oracle_end = Clock::now();
+            runtime.commit_verified(1 + decided.committed);
+            draft_cycles.push_back({before, runtime.cursor(), decided.accepted, decided.committed, token,
+                std::move(proposed.tokens), std::move(proposed.candidates), std::move(targets),
+                ms(draft_start, draft_end), ms(target_start, target_end), ms(oracle_start, oracle_end)});
+            generated.insert(generated.end(), decided.emitted.begin(), decided.emitted.end());
+            if (decided.stopped_on_eos) break;
+            token = decided.next_token;
+        }
+    } else if (verify_requested) {
         std::vector<int> proposals;
         proposals.reserve(verify_ids.size());
         for (const size_t id : verify_ids) proposals.push_back(int(id));
@@ -914,6 +991,38 @@ int run(int argc, char** argv) {
                   << ",\"committed_proposals\":" << decision->committed
                   << ",\"stopped_on_eos\":" << (decision->stopped_on_eos ? "true" : "false")
                   << ",\"logical_rollback_position\":" << ids.size() + decision->committed << "},";
+    }
+    if (draft_config) {
+        std::cout << "\"dflash2\":{\"rank\":1,\"block_size\":" << draft_config->block_size
+                  << ",\"conditioned_rows\":" << runtime.conditioned_rows()
+                  << ",\"capture_boundaries\":";
+        array(draft_config->boundaries);
+        std::cout << ",\"cycles\":[";
+        for (size_t i = 0; i < draft_cycles.size(); ++i) {
+            const auto& cycle = draft_cycles[i];
+            if (i) std::cout << ',';
+            std::cout << "{\"anchor\":" << cycle.anchor << ",\"before\":" << cycle.before
+                      << ",\"after\":" << cycle.after << ",\"accepted_proposals\":" << cycle.accepted
+                      << ",\"committed_proposals\":" << cycle.committed << ",\"proposed_ids\":";
+            array(cycle.proposed);
+            std::cout << ",\"target_after_input_ids\":";
+            array(cycle.target);
+            if (draft_trace) {
+                std::cout << ",\"candidate_ids\":[";
+                for (size_t slot = 0; slot < cycle.proposed.size(); ++slot) {
+                    if (slot) std::cout << ',';
+                    array(std::span(cycle.candidates).subspan(slot * draft_config->top_k, draft_config->top_k));
+                }
+                std::cout << ']';
+            }
+            if (timings) std::cout << ",\"draft_ms\":" << cycle.draft_ms << ",\"target_ms\":" << cycle.target_ms;
+            if (verify_sequential) {
+                std::cout << ",\"sequential_oracle\":\"passed\"";
+                if (timings) std::cout << ",\"sequential_oracle_ms\":" << cycle.oracle_ms;
+            }
+            std::cout << '}';
+        }
+        std::cout << "]},";
     }
     if (show_logits) std::cout << "],";
     std::cout << "\"generated_ids\":";

@@ -7,13 +7,13 @@ NVCCFLAGS ?= -O3 -std=c++20 -arch=sm_120 -Xcompiler=-Wall,-Wextra,-fopenmp
 all: $(BUILD)/sm120-tp2
 nccl: $(BUILD)/sm120-tp2-nccl
 
-$(BUILD)/sm120-tp2: tp2.cu tp2_block.cuh tp2_slice.hpp kernels.cuh ../runtime/qwen.hpp ../model_formats/model.hpp ../speculative/m06_greedy_block.hpp
+$(BUILD)/sm120-tp2: tp2.cu dflash2.cuh ../speculative/dflash2_config.hpp tp2_block.cuh tp2_slice.hpp kernels.cuh ../runtime/qwen.hpp ../model_formats/model.hpp ../speculative/m06_greedy_block.hpp
 	mkdir -p $(BUILD)
-	$(NVCC) $(NVCCFLAGS) $< -o $@
+	$(NVCC) $(NVCCFLAGS) $< -lcublas -o $@
 
-$(BUILD)/sm120-tp2-nccl: tp2.cu tp2_block.cuh tp2_slice.hpp kernels.cuh ../runtime/qwen.hpp ../model_formats/model.hpp ../speculative/m06_greedy_block.hpp
+$(BUILD)/sm120-tp2-nccl: tp2.cu dflash2.cuh ../speculative/dflash2_config.hpp tp2_block.cuh tp2_slice.hpp kernels.cuh ../runtime/qwen.hpp ../model_formats/model.hpp ../speculative/m06_greedy_block.hpp
 	mkdir -p $(BUILD)
-	$(NVCC) $(NVCCFLAGS) -DSM120_TP2_NCCL $< -lnccl -o $@
+	$(NVCC) $(NVCCFLAGS) -DSM120_TP2_NCCL $< -lnccl -lcublas -o $@
 
 $(BUILD)/test-tp2-slice: tp2_slice_test.cpp tp2_slice.hpp
 	mkdir -p $(BUILD)
@@ -37,3 +37,13 @@ test: all test-slice
 test-nccl: nccl
 	$(BUILD)/sm120-tp2-nccl --help
 	! $(BUILD)/sm120-tp2-nccl missing --ids 155 --collective unsupported
+
+.PHONY: test-dflash2-config
+test-dflash2-config: $(BUILD)/test-dflash2-config
+	$(BUILD)/test-dflash2-config $(DFLASH2_CONFIG)
+
+DFLASH2_CONFIG ?= ../checkpoints/Qwen3-8B-DFLASH2/config.json
+
+$(BUILD)/test-dflash2-config: ../speculative/dflash2_test.cpp ../speculative/dflash2_config.hpp ../model_formats/model.hpp
+	mkdir -p $(BUILD)
+	$(CXX) -O2 -std=c++20 -Wall -Wextra -Wpedantic $< -o $@

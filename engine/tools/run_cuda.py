@@ -24,12 +24,25 @@ def main():
     modes.add_argument("--tp2-nccl", action="store_true")
     modes.add_argument("--modelopt", metavar="CHECKPOINT_NAME")
     parser.add_argument("--manifest", type=Path, default=ROOT / "engine/build/cuda-manifest.json")
+    parser.add_argument("--checkpoint-root", type=Path, default=ROOT / "engine/checkpoints")
     options, forward = parser.parse_known_args()
     if "--cuda-head" in forward and (not options.modelopt or "--fp32-head" in forward):
         parser.error("--cuda-head requires --modelopt and conflicts with --fp32-head")
     if "--fouroversix" in forward and (options.modelopt or options.resident or options.tp2 or
                                       options.tp2_nccl or "--nvfp4" not in forward):
         parser.error("--fouroversix requires the dynamic --nvfp4 backend")
+    checkpoint_root = options.checkpoint_root.resolve()
+    if not checkpoint_root.is_dir():
+        parser.error("--checkpoint-root must be a directory")
+    if "--dflash2" in forward:
+        position = forward.index("--dflash2")
+        if (not (options.tp2 or options.tp2_nccl) or forward.count("--dflash2") != 1 or
+                position + 1 >= len(forward)):
+            parser.error("--dflash2 requires TP2 and one draft directory under /src/checkpoints")
+        draft = Path(forward[position + 1])
+        if (draft.parent != Path("/src/checkpoints") or draft.name in ("", ".", "..") or
+                (checkpoint_root / draft.name).is_symlink() or not (checkpoint_root / draft.name).is_dir()):
+            parser.error("--dflash2 requires a named draft directory directly under /src/checkpoints")
     pack_verification = None
     checkpoint = "/src/checkpoints/Qwen3-8B"
     if options.modelopt:
@@ -37,7 +50,7 @@ def main():
         if (name_path.name != options.modelopt or name_path.name in ("", ".", "..") or
                 {"--packed", "--nvfp4", "--cuda"}.intersection(forward)):
             parser.error("--modelopt requires one compiled checkpoint name and selects the backend")
-        path = ROOT / "engine/checkpoints" / name_path
+        path = checkpoint_root / name_path
         if path.is_symlink():
             parser.error("ModelOpt checkpoint directory must not be a symlink")
         pack_verification = json.loads(subprocess.check_output([
@@ -52,7 +65,7 @@ def main():
         relative = Path(forward[position + 1])
         if relative.parent != Path("/src/checkpoints") or relative.name in ("", ".", ".."):
             parser.error("Use a named directory directly under /src/checkpoints")
-        path = ROOT / "engine/checkpoints" / relative.name
+        path = checkpoint_root / relative.name
         if path.is_symlink():
             parser.error("Packed directory must not be a symlink")
         pack_verification = json.loads(subprocess.check_output([
@@ -66,10 +79,13 @@ def main():
     elif options.tp2_nccl:
         binary_name = "sm120-tp2-nccl"
     backend = ["--cuda"] if binary_name == "sm120-cuda" and "--nvfp4" not in forward else []
+    checkpoint_mount = []
+    if checkpoint_root != (ROOT / "engine/checkpoints").resolve():
+        checkpoint_mount = ["-v", f"{checkpoint_root}:/src/checkpoints:ro"]
     args = ["podman", "run", "--rm", "--name", name, "--pull=never", "--network=none",
             "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
             "--device", "nvidia.com/gpu=all", "--memory=42g", "--env", "OMP_NUM_THREADS=4",
-            "-v", f"{ROOT / 'engine'}:/src:ro,z", "--entrypoint", f"/src/build/{binary_name}",
+            "-v", f"{ROOT / 'engine'}:/src:ro,z", *checkpoint_mount, "--entrypoint", f"/src/build/{binary_name}",
             guard.IMAGE, checkpoint, *backend, *forward]
     with (ROOT / "engine/build" / binary_name).open("rb") as binary:
         binary_sha = hashlib.file_digest(binary, "sha256").hexdigest()
