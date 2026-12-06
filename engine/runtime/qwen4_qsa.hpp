@@ -37,6 +37,14 @@ class Qwen4Qsa {
 #ifdef SM120_QWEN4_CUDA
     std::unique_ptr<Qwen4CudaQsaCache> cuda_cache_;
     size_t cuda_position_ = 0;
+    bool resident_ = false, pending_index_host_current_ = true;
+
+    void refresh_pending_index_sum() {
+        if (resident_ && !pending_index_host_current_) {
+            cuda_cache_->read_pending_sum(cuda_position_, pending_index_sum_);
+            pending_index_host_current_ = true;
+        }
+    }
 #endif
 
     static size_t dimension(const detail::Json& config, const char* name, size_t limit) {
@@ -278,6 +286,9 @@ class Qwen4Qsa {
         prepare_attention(current.key, key_norm_, position);
         for (float& v : current.value) v = fp16(v);
 
+#ifdef SM120_QWEN4_CUDA
+        refresh_pending_index_sum();
+#endif
         auto index_sum = pending_index_sum_;
         for (size_t i = 0; i < index_dim_; ++i)
             index_sum[i] += index_key[i];
@@ -304,7 +315,8 @@ class Qwen4Qsa {
 #ifdef SM120_QWEN4_CUDA
         if (cuda_cache_) {
             attended = cuda_cache_->attend(position, query, current.key, current.value, index_query, pooled,
-                                           trace ? &selected : nullptr, trace ? &trace->block_scores : nullptr);
+                                           trace ? &selected : nullptr, trace ? &trace->block_scores : nullptr,
+                                           resident_ ? std::span<const float>(index_key) : std::span<const float>{});
         } else
 #endif
         {
@@ -384,15 +396,64 @@ public:
     }
 
 #ifdef SM120_QWEN4_CUDA
-    void use_cuda_cache(int device, size_t capacity) {
+    void use_cuda_cache(int device, size_t capacity, bool resident = false) {
         if (size() || cuda_cache_)
             throw std::logic_error("CUDA QSA placement must precede inference");
         if (!capacity || capacity > max_positions_)
             throw std::invalid_argument("invalid CUDA QSA cache capacity");
         const Qwen4CudaQsaCache::Shape shape{capacity, heads_, kv_heads_, head_dim_, index_heads_,
                                             index_dim_, block_size_, block_budget_, attention_split_width()};
-        cuda_cache_ = std::make_unique<Qwen4CudaQsaCache>(device, shape);
+        auto cache = std::make_unique<Qwen4CudaQsaCache>(device, shape);
+        if (resident)
+            cache->prepare_device(epsilon_, inverse_frequency_, query_norm_, key_norm_,
+                                  index_query_norm_, index_key_norm_);
+        cuda_cache_ = std::move(cache);
+        resident_ = resident;
         max_positions_ = capacity;
+    }
+
+    bool uses_cuda_device() const noexcept { return resident_; }
+
+    Qwen4DeviceActivation forward_device(Qwen4DeviceActivation input) {
+        const size_t position = size();
+        if (!resident_ || position >= max_positions_)
+            throw std::logic_error("invalid resident Qwen4 QSA position or placement");
+        const std::array weights{&query_, &key_, &value_, &gate_, &index_key_, &index_query_};
+        const bool sparse = (position + 1) / block_size_ > block_budget_;
+        try {
+            const auto projections = Qwen4DenseMatrix::project_device_group(
+                std::span(weights).first(sparse ? weights.size() : weights.size() - 1), input);
+            const auto gated = cuda_cache_->attend_device(position, projections);
+            query_.wait_device_consumer(gated);
+            const std::array output_weights{&output_};
+            const auto output = Qwen4DenseMatrix::project_device_group(output_weights, gated).front();
+            cuda_cache_->wait_for_consumer(output);
+            ++cuda_position_;
+            pending_index_host_current_ = false;
+            return output;
+        } catch (...) {
+            synchronize_device();
+            throw;
+        }
+    }
+
+    void finish_device(Qwen4DeviceActivation consumer) {
+        output_.wait_device_consumer(consumer);
+    }
+
+    void trace_device_selection(Qwen4QsaTrace& trace) {
+        if (!resident_ || !cuda_position_)
+            throw std::logic_error("resident Qwen4 QSA has no selection to trace");
+        trace.position = cuda_position_ - 1;
+        cuda_cache_->read_selection(trace.position, trace.selected, trace.block_scores);
+    }
+
+    void synchronize_device() noexcept {
+        if (resident_) {
+            query_.synchronize_device();
+            cuda_cache_->synchronize();
+            output_.synchronize_device();
+        }
     }
 #endif
 
@@ -411,6 +472,8 @@ public:
 #ifdef SM120_QWEN4_CUDA
         if (cuda_cache_) {
             cuda_position_ = prefix;
+            if (resident_)
+                pending_index_host_current_ = false;
             return;
         }
 #endif
@@ -419,6 +482,9 @@ public:
     }
 
     std::span<std::byte> transaction_state() {
+#ifdef SM120_QWEN4_CUDA
+        refresh_pending_index_sum();
+#endif
         return std::as_writable_bytes(std::span(pending_index_sum_));
     }
 

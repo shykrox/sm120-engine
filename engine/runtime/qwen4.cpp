@@ -182,7 +182,8 @@ static int run_graph(std::string_view operation, int argc, char** argv) {
     const bool detailed = operation == "graph-trace";
     const bool probe = operation == "graph-probe" || detailed;
     const bool no_graph = operation == "generate-f001-nograph";
-    const bool gdn_device = operation == "generate-f006-device";
+    const bool qsa_device = operation == "generate-f007-device";
+    const bool gdn_device = qsa_device || operation == "generate-f006-device";
     const bool gdn_aligned = gdn_device || operation == "generate-f006-aligned";
     const bool resident_residual = gdn_aligned || no_graph || operation == "generate-m13-residual" || operation == "generate-m13-residual-w4a4";
     const bool native_w4a4 = operation == "generate-m13-w4a4" || operation == "generate-m13-residual-w4a4";
@@ -294,7 +295,7 @@ static int run_graph(std::string_view operation, int argc, char** argv) {
              .resident = resident, .hc = hc, .dense = dense, .qsa = qsa, .shared = shared,
              .routed = routed, .greedy = greedy, .router = router, .fast_hc = fast_hc, .ple = ple,
              .device_route = device_route, .route_graph = route_graph, .grouped_q8 = grouped_q8,
-             .native_w4a4 = native_w4a4, .resident_residual = resident_residual, .gdn_aligned = gdn_aligned, .gdn_device = gdn_device,
+             .native_w4a4 = native_w4a4, .resident_residual = resident_residual, .gdn_aligned = gdn_aligned, .gdn_device = gdn_device, .qsa_device = qsa_device,
              .prefill_chunk = prefill_chunk});
         mode.prefill_chunk = prefill_chunk;
         const auto result = sm120::qwen4_generate(pack, ids, parameter, mode);
@@ -344,7 +345,9 @@ int main(int argc, char** argv) try {
         operation == "generate-m12-fast" || operation == "generate-m12-ple" ||
         operation == "generate-m13-device-route" || operation == "generate-m13-route-graph" ||
         operation == "generate-m13-grouped" || operation == "generate-m13-w4a4" ||
-        operation == "generate-f006-device" || operation == "generate-f006-aligned" || operation == "generate-f001-nograph" || operation == "generate-m13-residual" || operation == "generate-m13-residual-w4a4" ||
+        operation == "generate-f007-device" || operation == "generate-f006-device" ||
+        operation == "generate-f006-aligned" || operation == "generate-f001-nograph" ||
+        operation == "generate-m13-residual" || operation == "generate-m13-residual-w4a4" ||
         (operation.starts_with("generate-m13-") && m13_ablation(operation.substr(13))) ||
         operation == "forward" || operation == "graph-probe" || operation == "graph-trace")
         return run_graph(operation, argc, argv);

@@ -44,14 +44,114 @@ size_t ceil_div(size_t size, size_t unit) {
     return (size + unit - 1) / unit;
 }
 
+void decode_selection(std::vector<size_t>& selected, std::span<const unsigned> blocks,
+                      size_t visible, size_t block_size) {
+    if (blocks.empty()) {
+        selected.resize(visible);
+        std::iota(selected.begin(), selected.end(), size_t{0});
+        return;
+    }
+    const size_t tail = visible % block_size;
+    selected.resize(blocks.size() * block_size + tail);
+    auto next = selected.begin();
+    for (const auto block : blocks) {
+        std::iota(next, next + block_size, size_t(block) * block_size);
+        next += block_size;
+    }
+    std::iota(next, selected.end(), visible - tail);
+}
+
+__device__ float round_bf16(float value) {
+    return __bfloat162float(__float2bfloat16_rn(value));
+}
+
+__device__ float round_fp16(float value) {
+    return __half2float(__float2half_rn(value));
+}
+
+enum class RowType { attention, pool, index_query };
+
+// Each lane owns one dimension. Keep the CPU reference's ordered RMS sum
+// and its two rounding points around the text-only rotary transform.
+__global__ void prepare_rows(const float* input, const float* norm, const float* frequencies,
+                             float* output, size_t width, size_t pairs, size_t position,
+                             float epsilon, RowType type, int* invalid) {
+    const size_t row = blockIdx.x, dim = threadIdx.x;
+    input += row * width;
+    output += row * width;
+    __shared__ float inverse;
+    __shared__ float normalized[256];
+    if (dim == 0) {
+        float squares = 0;
+        for (size_t i = 0; i < width; ++i)
+            squares = __fadd_rn(squares, __fmul_rn(input[i], input[i]));
+        inverse = __fdiv_rn(1.0f, __fsqrt_rn(__fadd_rn(__fdiv_rn(squares, float(width)), epsilon)));
+    }
+    __syncthreads();
+    float value = __fmul_rn(input[dim], __fmul_rn(inverse, __fadd_rn(1.0f, norm[dim])));
+    normalized[dim] = type == RowType::attention ? round_bf16(value) : value;
+    __syncthreads();
+    value = normalized[dim];
+    if (dim < 2 * pairs) {
+        const size_t pair = dim < pairs ? dim : dim - pairs;
+        // The angle is formed in FP32 before evaluation, as in the CPU path.
+        const double angle = __fmul_rn(float(position), frequencies[pair]);
+        double sine64, cosine64;
+        sincos(angle, &sine64, &cosine64);
+        const float cosine = float(cosine64), sine = float(sine64);
+        const float other = normalized[dim < pairs ? dim + pairs : pair];
+        const float scaled = __fmul_rn(value, cosine), cross = __fmul_rn(other, sine);
+        value = dim < pairs ? __fsub_rn(scaled, cross) : __fadd_rn(scaled, cross);
+    }
+    if (type != RowType::index_query)
+        value = round_bf16(value);
+    if (type != RowType::attention)
+        value = round_fp16(value);
+    if (!isfinite(value))
+        atomicExch(invalid, 1);
+    output[dim] = value;
+}
+
+// Write only the tentative token. A completed pool can be rebuilt from
+// the four visible raw keys, even after rolling back across a block boundary.
+__global__ void append_index_key(const float* input, float* raw, float* pool, size_t position,
+                                 size_t width, size_t block_size, bool publish, int* invalid) {
+    const size_t dim = threadIdx.x;
+    const float key = input[dim];
+    raw[position * width + dim] = key;
+    if (publish) {
+        float sum = 0.0f;
+        for (size_t i = position + 1 - block_size; i < position; ++i)
+            sum = __fadd_rn(sum, raw[i * width + dim]);
+        sum = __fadd_rn(sum, key);
+        pool[dim] = round_bf16(__fdiv_rn(sum, float(block_size)));
+    }
+    if (!isfinite(key))
+        atomicExch(invalid, 1);
+}
+
+__global__ void gate_output(float* output, const float* gate, size_t size, const int* invalid) {
+    const size_t i = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
+    if (i < size) {
+        if (*invalid) {
+            output[i] = CUDART_NAN_F;
+        } else {
+            const float exponential = float(exp(-double(gate[i])));
+            output[i] = round_bf16(__fdiv_rn(output[i], __fadd_rn(1.0f, exponential)));
+        }
+    }
+}
+
 __global__ void store_token(__nv_bfloat16* keys, __half* values, __half* pools,
                             const float* key, const float* value, const float* pool,
                             size_t position, size_t capacity, size_t kv_width,
-                            size_t pool_position, size_t pool_width) {
+                            size_t pool_position, size_t pool_width, int* invalid) {
     const size_t i = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
     if (i < kv_width) {
         keys[i * capacity + position] = __float2bfloat16_rn(key[i]);
         values[position * kv_width + i] = __float2half_rn(value[i]);
+        if (invalid && !isfinite(__half2float(values[position * kv_width + i])))
+            atomicExch(invalid, 1);
     }
     if (i < pool_width)
         pools[pool_position * pool_width + i] = __float2half_rn(pool[i]);
@@ -188,6 +288,12 @@ struct Qwen4CudaQsaCache::Storage {
     float *query = nullptr, *key = nullptr, *value = nullptr, *index_query = nullptr, *pool = nullptr;
     float *scores = nullptr, *sorted_scores = nullptr, *logits = nullptr;
     float *partial = nullptr, *maxima = nullptr, *sums = nullptr, *output = nullptr;
+    float *raw_index = nullptr, *frequency = nullptr;
+    float *q_norm = nullptr, *k_norm = nullptr, *iq_norm = nullptr, *ik_norm = nullptr;
+    size_t pairs = 0;
+    float epsilon = 0.0f;
+    int* invalid = nullptr;
+    cudaEvent_t ready = nullptr;
 
     Storage(int device, Shape shape) : device(device), shape(shape) {}
 
@@ -200,6 +306,8 @@ struct Qwen4CudaQsaCache::Storage {
         return std::min(shape.capacity, (shape.block_budget + 1) * shape.block_size - 1);
     }
 
+    void enqueue_attention(size_t position, const float* current_value, bool device_input) const;
+
     ~Storage() {
         int previous;
         if (cudaGetDevice(&previous) != cudaSuccess ||
@@ -207,6 +315,11 @@ struct Qwen4CudaQsaCache::Storage {
             return;
         if (stream)
             cudaStreamDestroy(stream);
+        if (ready)
+            cudaEventDestroy(ready);
+        cudaFree(invalid);
+        cudaFree(frequency);
+        cudaFree(raw_index);
         cudaFree(sort_scratch);
         cudaFree(ids);
         cudaFree(arena);
@@ -265,10 +378,221 @@ Qwen4CudaQsaCache::Qwen4CudaQsaCache(int device, Shape s) : storage_(std::make_u
 
 Qwen4CudaQsaCache::~Qwen4CudaQsaCache() = default;
 
+void Qwen4CudaQsaCache::Storage::enqueue_attention(
+    size_t position, const float* current_value, bool device_input) const {
+    const auto& s = shape;
+    const size_t visible = position + 1, complete = visible / s.block_size;
+    const bool sparse = complete > s.block_budget;
+    const bool publish_pool = visible % s.block_size == 0;
+    const size_t pool_width = publish_pool ? s.index_dim : 0;
+    store_token<<<ceil_div(std::max(kv_width(), pool_width), threads), threads, 0, stream>>>(
+        keys, values, pools, key, current_value, pool, position, s.capacity, kv_width(),
+        publish_pool ? complete - 1 : 0, pool_width, device_input ? invalid : nullptr);
+    check(cudaGetLastError(), "store CUDA QSA token and index pool");
+    if (sparse) {
+        score_blocks<<<ceil_div(complete, threads), threads, 0, stream>>>(
+            index_query, pools, scores, ids, complete, s.index_heads, s.index_dim,
+            std::sqrt(static_cast<float>(s.index_dim)));
+        check(cudaGetLastError(), "score CUDA QSA blocks");
+        unsigned* sorted_ids = ids + scored_blocks();
+        size_t bytes = sort_bytes;
+        // Stable score sorting preserves the lower block ID on equal scores.
+        check(cub::DeviceRadixSort::SortPairsDescending(sort_scratch, bytes, scores, sorted_scores,
+                                                       ids, sorted_ids, complete, 0, 32, stream),
+              "sort CUDA QSA block candidates");
+        bytes = sort_bytes;
+        check(cub::DeviceRadixSort::SortKeys(sort_scratch, bytes, sorted_ids, ids, s.block_budget,
+                                            0, 32, stream), "sort retained CUDA QSA blocks by position");
+    }
+
+    const size_t selected = sparse ? s.block_budget * s.block_size + visible % s.block_size : visible;
+    const Selection selection{sparse ? ids : nullptr, s.block_size,
+                              s.block_budget * s.block_size, complete * s.block_size};
+    const size_t splits = ceil_div(selected, s.split_width);
+    const size_t group = s.heads / s.kv_heads;
+    const float scale = 1.0f / std::sqrt(static_cast<float>(s.head_dim));
+    const dim3 logit_grid(ceil_div(selected, threads), s.heads);
+    attention_logits<<<logit_grid, threads, 0, stream>>>(
+        query, keys, logits, selection, selected, s.capacity, s.head_dim, group, scale);
+    check(cudaGetLastError(), "compute CUDA QSA logits");
+    const dim3 split_grid(splits, s.heads);
+    attend_splits<<<split_grid, s.head_dim, 0, stream>>>(
+        logits, values, partial, maxima, sums, selection, selected,
+        s.split_width, s.head_dim, kv_width(), group);
+    check(cudaGetLastError(), "compute CUDA QSA attention splits");
+    merge_splits<<<s.heads, s.head_dim, splits * sizeof(float), stream>>>(
+        partial, maxima, sums, output, splits, s.head_dim);
+    check(cudaGetLastError(), "merge CUDA QSA attention splits");
+}
+
+void Qwen4CudaQsaCache::prepare_device(
+    float epsilon, std::span<const float> frequencies, std::span<const float> query_norm,
+    std::span<const float> key_norm, std::span<const float> index_query_norm,
+    std::span<const float> index_key_norm) {
+    auto& w = *storage_;
+    const auto& s = w.shape;
+    if (w.raw_index || !std::isfinite(epsilon) || epsilon <= 0 ||
+        frequencies.empty() || 2 * frequencies.size() > std::min(s.head_dim, s.index_dim) ||
+        query_norm.size() != s.head_dim || key_norm.size() != s.head_dim ||
+        index_query_norm.size() != s.index_dim || index_key_norm.size() != s.index_dim)
+        throw std::invalid_argument("invalid resident CUDA QSA preparation");
+    const DeviceScope current(w.device);
+    w.pairs = frequencies.size();
+    w.epsilon = epsilon;
+    check(cudaMalloc(&w.raw_index, s.capacity * s.index_dim * sizeof(float)), "allocate CUDA QSA raw index");
+    check(cudaMalloc(&w.frequency, (w.pairs + 2 * (s.head_dim + s.index_dim)) * sizeof(float)),
+          "allocate CUDA QSA norms and rotary frequencies");
+    w.q_norm = w.frequency + w.pairs;
+    w.k_norm = w.q_norm + s.head_dim;
+    w.iq_norm = w.k_norm + s.head_dim;
+    w.ik_norm = w.iq_norm + s.index_dim;
+    const auto upload = [](float* target, std::span<const float> source) {
+        check(cudaMemcpy(target, source.data(), source.size_bytes(), cudaMemcpyHostToDevice),
+              "upload CUDA QSA preparation weights");
+    };
+    upload(w.frequency, frequencies);
+    upload(w.q_norm, query_norm);
+    upload(w.k_norm, key_norm);
+    upload(w.iq_norm, index_query_norm);
+    upload(w.ik_norm, index_key_norm);
+    check(cudaMalloc(&w.invalid, sizeof(int)), "allocate CUDA QSA status");
+    check(cudaEventCreateWithFlags(&w.ready, cudaEventDisableTiming), "create CUDA QSA output event");
+}
+
+Qwen4DeviceActivation Qwen4CudaQsaCache::attend_device(
+    size_t position, std::span<const Qwen4DeviceActivation> projections) {
+    auto& w = *storage_;
+    const auto& s = w.shape;
+    const bool sparse = (position + 1) / s.block_size > s.block_budget;
+    const bool publish_pool = (position + 1) % s.block_size == 0;
+    if (!w.ready || position >= s.capacity || projections.size() != (sparse ? 6 : 5))
+        throw std::invalid_argument("invalid resident CUDA QSA input or position");
+    const size_t widths[]{w.query_width(), w.kv_width(), w.kv_width(), w.query_width(),
+                          s.index_dim, w.index_width()};
+    for (size_t i = 0; i < projections.size(); ++i)
+        if (!projections[i].data || !projections[i].ready || projections[i].device != w.device ||
+            projections[i].size != widths[i])
+            throw std::invalid_argument("invalid resident CUDA QSA projection");
+    const DeviceScope current(w.device);
+    try {
+        for (const auto& projection : projections)
+            check(cudaStreamWaitEvent(w.stream, static_cast<cudaEvent_t>(projection.ready), 0),
+                  "wait for CUDA QSA projection");
+        check(cudaMemsetAsync(w.invalid, 0, sizeof(int), w.stream), "reset CUDA QSA status");
+        prepare_rows<<<s.heads, s.head_dim, 0, w.stream>>>(
+            projections[0].data, w.q_norm, w.frequency, w.query, s.head_dim, w.pairs, position,
+            w.epsilon, RowType::attention, w.invalid);
+        check(cudaGetLastError(), "prepare CUDA QSA query");
+        prepare_rows<<<s.kv_heads, s.head_dim, 0, w.stream>>>(
+            projections[1].data, w.k_norm, w.frequency, w.key, s.head_dim, w.pairs, position,
+            w.epsilon, RowType::attention, w.invalid);
+        check(cudaGetLastError(), "prepare CUDA QSA key");
+        append_index_key<<<1, s.index_dim, 0, w.stream>>>(
+            projections[4].data, w.raw_index, w.pool, position, s.index_dim, s.block_size,
+            publish_pool, w.invalid);
+        check(cudaGetLastError(), "append CUDA QSA raw index key");
+        if (publish_pool) {
+            prepare_rows<<<1, s.index_dim, 0, w.stream>>>(
+                w.pool, w.ik_norm, w.frequency, w.pool, s.index_dim, w.pairs, position + 1 - s.block_size,
+                w.epsilon, RowType::pool, w.invalid);
+            check(cudaGetLastError(), "prepare CUDA QSA index pool");
+        }
+        if (sparse) {
+            prepare_rows<<<s.index_heads, s.index_dim, 0, w.stream>>>(
+                projections[5].data, w.iq_norm, w.frequency, w.index_query, s.index_dim, w.pairs,
+                position, w.epsilon, RowType::index_query, w.invalid);
+            check(cudaGetLastError(), "prepare CUDA QSA index query");
+        }
+        w.enqueue_attention(position, projections[2].data, true);
+        gate_output<<<ceil_div(w.query_width(), threads), threads, 0, w.stream>>>(
+            w.output, projections[3].data, w.query_width(), w.invalid);
+        check(cudaGetLastError(), "gate CUDA QSA attention output");
+        check(cudaEventRecord(w.ready, w.stream), "publish CUDA QSA output");
+    } catch (...) {
+        cudaStreamSynchronize(w.stream);
+        throw;
+    }
+    return {w.output, w.query_width(), w.device, w.ready};
+}
+
+void Qwen4CudaQsaCache::wait_for_consumer(Qwen4DeviceActivation consumer) {
+    const auto& w = *storage_;
+    if (!consumer.ready || consumer.device != w.device)
+        throw std::invalid_argument("CUDA QSA consumer belongs to another device");
+    const DeviceScope current(w.device);
+    check(cudaStreamWaitEvent(w.stream, static_cast<cudaEvent_t>(consumer.ready), 0),
+          "wait for CUDA QSA output consumer");
+}
+
+void Qwen4CudaQsaCache::synchronize() noexcept {
+    const auto& w = *storage_;
+    int previous;
+    if (cudaGetDevice(&previous) != cudaSuccess ||
+        (previous != w.device && cudaSetDevice(w.device) != cudaSuccess))
+        return;
+    cudaStreamSynchronize(w.stream);
+    if (previous != w.device)
+        cudaSetDevice(previous);
+}
+
+void Qwen4CudaQsaCache::read_pending_sum(size_t position, std::span<float> sum) {
+    const auto& w = *storage_;
+    const auto& s = w.shape;
+    if (!w.raw_index || position > s.capacity || sum.size() != s.index_dim)
+        throw std::invalid_argument("invalid CUDA QSA pending index prefix");
+    const size_t count = position % s.block_size;
+    std::ranges::fill(sum, 0.0f);
+    if (!count)
+        return;
+    std::vector<float> rows(count * s.index_dim);
+    const DeviceScope current(w.device);
+    // Keep host memory alive across asynchronous transfer and error handling.
+    try {
+        check(cudaMemcpyAsync(rows.data(), w.raw_index + (position - count) * s.index_dim,
+                              rows.size() * sizeof(float), cudaMemcpyDeviceToHost, w.stream),
+              "read CUDA QSA pending index keys");
+        check(cudaStreamSynchronize(w.stream), "finish reading CUDA QSA pending index keys");
+    } catch (...) {
+        cudaStreamSynchronize(w.stream);
+        throw;
+    }
+    for (size_t i = 0; i < count; ++i)
+        for (size_t dim = 0; dim < s.index_dim; ++dim)
+            sum[dim] += rows[i * s.index_dim + dim];
+}
+
+void Qwen4CudaQsaCache::read_selection(
+    size_t position, std::vector<size_t>& selected, std::vector<float>& scores) {
+    const auto& w = *storage_;
+    const auto& s = w.shape;
+    if (position >= s.capacity)
+        throw std::invalid_argument("invalid CUDA QSA selection position");
+    const size_t visible = position + 1, complete = visible / s.block_size;
+    std::vector<unsigned> selected_blocks;
+    scores.clear();
+    if (complete > s.block_budget) {
+        selected_blocks.resize(s.block_budget);
+        scores.resize(complete);
+        const DeviceScope current(w.device);
+        try {
+            check(cudaMemcpyAsync(selected_blocks.data(), w.ids, selected_blocks.size() * sizeof(unsigned),
+                                  cudaMemcpyDeviceToHost, w.stream), "read CUDA QSA selected blocks");
+            check(cudaMemcpyAsync(scores.data(), w.scores, scores.size() * sizeof(float),
+                                  cudaMemcpyDeviceToHost, w.stream), "read CUDA QSA scores");
+            check(cudaStreamSynchronize(w.stream), "finish reading CUDA QSA selection");
+        } catch (...) {
+            cudaStreamSynchronize(w.stream);
+            throw;
+        }
+    }
+    decode_selection(selected, selected_blocks, visible, s.block_size);
+}
+
 std::vector<float> Qwen4CudaQsaCache::attend(size_t position, std::span<const float> query,
                                             std::span<const float> key, std::span<const float> value,
                                             std::span<const float> index_query, std::span<const float> new_pool,
-                                            std::vector<size_t>* selected_ids, std::vector<float>* block_scores) {
+                                            std::vector<size_t>* selected_ids, std::vector<float>* block_scores,
+                                            std::span<const float> raw_index_key) {
     const auto& w = *storage_;
     const auto& s = w.shape;
     const size_t visible = position + 1, complete = visible / s.block_size;
@@ -276,12 +600,9 @@ std::vector<float> Qwen4CudaQsaCache::attend(size_t position, std::span<const fl
     const bool publish_pool = visible % s.block_size == 0;
     if (position >= s.capacity || query.size() != w.query_width() || key.size() != w.kv_width() ||
         value.size() != w.kv_width() || new_pool.size() != (publish_pool ? s.index_dim : 0) ||
-        (sparse && index_query.size() != w.index_width()))
+        (sparse && index_query.size() != w.index_width()) ||
+        raw_index_key.size() != (w.raw_index ? s.index_dim : 0))
         throw std::invalid_argument("invalid CUDA QSA input shape or context");
-    const size_t selected = sparse ? s.block_budget * s.block_size + visible % s.block_size : visible;
-    const Selection selection{sparse ? w.ids : nullptr, s.block_size,
-                              s.block_budget * s.block_size, complete * s.block_size};
-    const size_t splits = ceil_div(selected, s.split_width);
     std::vector<float> output(w.query_width());
     std::vector<unsigned> selected_blocks(selected_ids && sparse ? s.block_budget : 0);
     if (block_scores)
@@ -297,40 +618,11 @@ std::vector<float> Qwen4CudaQsaCache::attend(size_t position, std::span<const fl
         upload(w.value, value);
         if (publish_pool)
             upload(w.pool, new_pool);
-        store_token<<<ceil_div(std::max(w.kv_width(), new_pool.size()), threads), threads, 0, w.stream>>>(
-            w.keys, w.values, w.pools, w.key, w.value, w.pool, position, s.capacity, w.kv_width(),
-            publish_pool ? complete - 1 : 0, new_pool.size());
-        check(cudaGetLastError(), "store CUDA QSA token and index pool");
-        if (sparse) {
+        if (w.raw_index)
+            upload(w.raw_index + position * s.index_dim, raw_index_key);
+        if (sparse)
             upload(w.index_query, index_query);
-            score_blocks<<<ceil_div(complete, threads), threads, 0, w.stream>>>(
-                w.index_query, w.pools, w.scores, w.ids, complete, s.index_heads, s.index_dim,
-                std::sqrt(static_cast<float>(s.index_dim)));
-            check(cudaGetLastError(), "score CUDA QSA blocks");
-            unsigned* sorted_ids = w.ids + w.scored_blocks();
-            size_t bytes = w.sort_bytes;
-            // Stable score sorting preserves the lower block ID on equal scores.
-            check(cub::DeviceRadixSort::SortPairsDescending(w.sort_scratch, bytes, w.scores, w.sorted_scores,
-                                                           w.ids, sorted_ids, complete, 0, 32, w.stream),
-                  "sort CUDA QSA block candidates");
-            bytes = w.sort_bytes;
-            check(cub::DeviceRadixSort::SortKeys(w.sort_scratch, bytes, sorted_ids, w.ids, s.block_budget,
-                                                0, 32, w.stream), "sort retained CUDA QSA blocks by position");
-        }
-        const size_t group = s.heads / s.kv_heads;
-        const float scale = 1.0f / std::sqrt(static_cast<float>(s.head_dim));
-        const dim3 logit_grid(ceil_div(selected, threads), s.heads);
-        attention_logits<<<logit_grid, threads, 0, w.stream>>>(
-            w.query, w.keys, w.logits, selection, selected, s.capacity, s.head_dim, group, scale);
-        check(cudaGetLastError(), "compute CUDA QSA logits");
-        const dim3 split_grid(splits, s.heads);
-        attend_splits<<<split_grid, s.head_dim, 0, w.stream>>>(
-            w.logits, w.values, w.partial, w.maxima, w.sums, selection, selected,
-            s.split_width, s.head_dim, w.kv_width(), group);
-        check(cudaGetLastError(), "compute CUDA QSA attention splits");
-        merge_splits<<<s.heads, s.head_dim, splits * sizeof(float), w.stream>>>(
-            w.partial, w.maxima, w.sums, w.output, splits, s.head_dim);
-        check(cudaGetLastError(), "merge CUDA QSA attention splits");
+        w.enqueue_attention(position, w.value, false);
         check(cudaMemcpyAsync(output.data(), w.output, output.size() * sizeof(float), cudaMemcpyDeviceToHost,
                               w.stream), "read CUDA QSA attention output");
         if (!selected_blocks.empty())
@@ -344,19 +636,8 @@ std::vector<float> Qwen4CudaQsaCache::attend(size_t position, std::span<const fl
         cudaStreamSynchronize(w.stream);
         throw;
     }
-    if (selected_ids) {
-        selected_ids->resize(selected);
-        if (sparse) {
-            auto next = selected_ids->begin();
-            for (auto block : selected_blocks) {
-                std::iota(next, next + s.block_size, size_t(block) * s.block_size);
-                next += s.block_size;
-            }
-            std::iota(next, selected_ids->end(), complete * s.block_size);
-        } else {
-            std::iota(selected_ids->begin(), selected_ids->end(), size_t{0});
-        }
-    }
+    if (selected_ids)
+        decode_selection(*selected_ids, selected_blocks, visible, s.block_size);
     return output;
 }
 

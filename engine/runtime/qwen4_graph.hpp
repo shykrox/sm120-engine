@@ -116,6 +116,8 @@ public:
             for (auto& layer : layers_) {
                 layer->block.cuda_residual().synchronize();
                 layer->block.synchronize_gdn_device();
+                if (layer->qsa)
+                    layer->qsa->synchronize_device();
             }
         if (device_route_)
             for (size_t i = 0; i < layers_.size(); ++i)
@@ -206,6 +208,8 @@ public:
             for (auto& layer : layers_) {
                 layer->block.cuda_residual().synchronize();
                 layer->block.synchronize_gdn_device();
+                if (layer->qsa)
+                    layer->qsa->synchronize_device();
             }
         failed_ = true;
         for (const auto& item : saved.device_)
@@ -266,14 +270,15 @@ public:
             layers_[i]->block.use_cuda_hc(static_cast<int>(i % 2), fast);
     }
 
-    void use_cuda_qsa_tp2(size_t capacity) {
-        if (position_ || failed_)
+    void use_cuda_qsa_tp2(size_t capacity, bool resident = false) {
+        if (position_ || failed_ || (resident && (!resident_residual_ || !cuda_dense_)))
             throw std::logic_error("CUDA QSA placement must precede inference");
         ++transaction_revision_;
         size_t ordinal = 0;
-        for (auto& layer : layers_)
-            if (layer->qsa)
-                layer->qsa->use_cuda_cache(static_cast<int>(ordinal++ % 2), capacity);
+        for (size_t i = 0; i < layers_.size(); ++i)
+            if (layers_[i]->qsa)
+                layers_[i]->qsa->use_cuda_cache(static_cast<int>((resident ? i : ordinal++) % 2),
+                                                capacity, resident);
     }
 
     void use_cuda_recurrence_tp2(bool align_layers = false) {
@@ -423,6 +428,12 @@ public:
                     );
                     const auto consumed = residual.combine_device(attention);
                     layer.block.finish_gdn_device(consumed);
+                } else if (layer.qsa && layer.qsa->uses_cuda_device()) {
+                    qwen4_profile::Scope phase("qsa");
+                    const auto input = residual.mix_device(false);
+                    const auto attention = layer.qsa->forward_device(input);
+                    const auto consumed = residual.combine_device(attention);
+                    layer.qsa->finish_device(consumed);
                 } else {
                     const auto attention = layer.block.resident_attention([&](auto input) {
                         qwen4_profile::Scope phase("qsa");
@@ -459,6 +470,8 @@ public:
             for (auto& layer : layers_) {
                 layer->block.cuda_residual().synchronize();
                 layer->block.synchronize_gdn_device();
+                if (layer->qsa)
+                    layer->qsa->synchronize_device();
             }
             throw;
         }
