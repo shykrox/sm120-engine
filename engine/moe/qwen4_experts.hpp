@@ -3,6 +3,7 @@
 #include "../model_formats/qwen4_weights.hpp"
 #include "../backends/qwen4_dense_cuda.hpp"
 #include "../backends/qwen4_router_cuda.hpp"
+#include "../backends/qwen4_hc_cuda.hpp"
 
 #include <numeric>
 
@@ -70,6 +71,10 @@ public:
     virtual std::vector<float> project_device_route(
         size_t, const Qwen4CudaRouter&, const Qwen4CudaShared&, std::span<const float>, bool) {
         throw std::runtime_error("Qwen4 backend has no device dispatch");
+    }
+    virtual std::vector<float> project_device_activation(size_t, const Qwen4CudaRouter&,
+        const Qwen4CudaShared&, Qwen4DeviceActivation, bool) {
+        throw std::runtime_error("Qwen4 backend has no device activation path");
     }
     virtual void release_device_route(size_t, const Qwen4CudaRouter&) noexcept {}
     virtual bool runs_routed_on_device() const noexcept { return false; }

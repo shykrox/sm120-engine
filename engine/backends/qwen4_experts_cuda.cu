@@ -419,12 +419,20 @@ void Qwen4CudaExperts::release_device_route(size_t layer, const Qwen4CudaRouter&
 std::vector<float> Qwen4CudaExperts::project_device_route(
     size_t layer, const Qwen4CudaRouter& router, const Qwen4CudaShared& shared,
     std::span<const float> input, bool capture) {
+    return project_device_activation(layer, router, shared, {input.data(), input.size(), -1, nullptr}, capture);
+}
+
+std::vector<float> Qwen4CudaExperts::project_device_activation(
+    size_t layer, const Qwen4CudaRouter& router, const Qwen4CudaShared& shared,
+    Qwen4DeviceActivation input, bool capture) {
     auto& w = *storage_;
     if (!runs_routed_on_device() || layer >= w.layers.size() || w.layers[layer].empty() ||
-        input.size() != w.hidden || !router.matches(w.device, w.layers[layer].size() / 3, w.hidden, w.top_k) ||
+        input.size != w.hidden || !router.matches(w.device, w.layers[layer].size() / 3, w.hidden, w.top_k) ||
         !shared.matches(w.device, w.hidden))
         throw std::invalid_argument("invalid Qwen4 device routing request");
 
+    if (input.device != -1 && (input.device != w.device || !input.ready))
+        throw std::invalid_argument("Qwen4 FFN activation belongs to another device");
     const DeviceScope current(w.device);
     const auto enqueue = [&] {
         constexpr unsigned threads = 128;
@@ -465,8 +473,12 @@ std::vector<float> Qwen4CudaExperts::project_device_route(
     std::vector<float> output(w.hidden);
     int bad = 0;
     try {
-        check(cudaMemcpyAsync(w.route_input, input.data(), input.size_bytes(), cudaMemcpyHostToDevice, w.stream),
-              "upload Qwen4 shared route activation");
+        if (input.device >= 0)
+            check(cudaStreamWaitEvent(w.stream, static_cast<cudaEvent_t>(input.ready), 0),
+                  "wait for Qwen4 FFN activation");
+        check(cudaMemcpyAsync(w.route_input, input.data, input.size * sizeof(float),
+                             input.device >= 0 ? cudaMemcpyDeviceToDevice : cudaMemcpyHostToDevice, w.stream),
+              "copy Qwen4 shared route activation");
         const Qwen4DeviceRouteStatus* device_status;
         if (capture) {
             check(cudaGraphLaunch(cached.executable, w.stream), "replay Qwen4 route graph");
@@ -486,7 +498,8 @@ std::vector<float> Qwen4CudaExperts::project_device_route(
     if (bad ||
         std::ranges::any_of(output, [](float value) { return !std::isfinite(value); }))
         throw std::runtime_error("non-finite Qwen4 device routing result");
-    w.traffic.activation_h2d_bytes += input.size_bytes();
+    if (input.device < 0)
+        w.traffic.activation_h2d_bytes += input.size * sizeof(float);
     w.traffic.output_d2h_bytes += output.size() * sizeof(float) + sizeof(bad);
     w.traffic.projections += 3 * w.top_k;
     w.traffic.routed_layers++;

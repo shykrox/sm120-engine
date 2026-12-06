@@ -181,11 +181,12 @@ static int run_graph(std::string_view operation, int argc, char** argv) {
     const auto ablation = operation.starts_with("generate-m13-") ? m13_ablation(operation.substr(13)) : std::nullopt;
     const bool detailed = operation == "graph-trace";
     const bool probe = operation == "graph-probe" || detailed;
-    const bool resident_residual = operation == "generate-m13-residual" || operation == "generate-m13-residual-w4a4";
+    const bool no_graph = operation == "generate-f001-nograph";
+    const bool resident_residual = no_graph || operation == "generate-m13-residual" || operation == "generate-m13-residual-w4a4";
     const bool native_w4a4 = operation == "generate-m13-w4a4" || operation == "generate-m13-residual-w4a4";
     const bool grouped_q8 = operation == "generate-m13-grouped" || native_w4a4 || resident_residual;
-    const bool route_graph = operation == "generate-m13-route-graph" || grouped_q8;
-    const bool device_route = operation == "generate-m13-device-route" || route_graph;
+    const bool route_graph = !no_graph && (operation == "generate-m13-route-graph" || grouped_q8);
+    const bool device_route = no_graph || operation == "generate-m13-device-route" || route_graph;
     const bool ple = operation == "generate-m12-ple" || device_route;
     const bool fast_hc = operation == "generate-m12-fast" || ple;
     const bool router = operation == "generate-m12-router" || fast_hc || ablation;
@@ -341,7 +342,7 @@ int main(int argc, char** argv) try {
         operation == "generate-m12-fast" || operation == "generate-m12-ple" ||
         operation == "generate-m13-device-route" || operation == "generate-m13-route-graph" ||
         operation == "generate-m13-grouped" || operation == "generate-m13-w4a4" ||
-        operation == "generate-m13-residual" || operation == "generate-m13-residual-w4a4" ||
+        operation == "generate-f001-nograph" || operation == "generate-m13-residual" || operation == "generate-m13-residual-w4a4" ||
         (operation.starts_with("generate-m13-") && m13_ablation(operation.substr(13))) ||
         operation == "forward" || operation == "graph-probe" || operation == "graph-trace")
         return run_graph(operation, argc, argv);

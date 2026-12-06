@@ -6,6 +6,13 @@
 
 namespace sm120 {
 
+struct Qwen4DeviceActivation {
+    const float* data;
+    size_t size;
+    int device;
+    void* ready;
+};
+
 struct Qwen4HcWeightsView {
     std::span<const float> norm, down, up, inject;
 };
@@ -25,6 +32,7 @@ public:
     void upload_residual(std::span<const float> residual);
     void receive_residual(const Qwen4CudaHc& predecessor);
     std::vector<float> download_residual();
+    Qwen4DeviceActivation mix_device_ffn();
     void mix_resident(bool ffn, std::vector<float>& mixed);
     void combine_resident(std::span<const float> output);
 

@@ -376,17 +376,18 @@ public:
                     qwen4_profile::Scope phase("qsa");
                     return layer.qsa->forward(input);
                 });
-                std::vector<float> ffn;
+                Qwen4DeviceActivation ffn{};
                 {
                     qwen4_profile::Scope phase("hc");
                     residual.combine_resident(attention);
-                    residual.mix_resident(true, ffn);
+                    ffn = residual.mix_device_ffn();
                 }
                 const auto moe = [&] {
                     qwen4_profile::Scope phase("moe");
-                    return layer.experts.forward_device_route(ffn, *expert_projection_[index % expert_projection_.size()],
-                        *layer.shared,
-                        *layer.router, route_graph_);
+                    Qwen4MoeResult result;
+                    result.output = expert_projection_[index % expert_projection_.size()]->project_device_activation(
+                        index, *layer.router, *layer.shared, ffn, route_graph_);
+                    return result;
                 }();
                 {
                     qwen4_profile::Scope phase("residual");
