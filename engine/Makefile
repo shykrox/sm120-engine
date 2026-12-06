@@ -123,7 +123,7 @@ $(BUILD)/test-qwen4-gdn-chunk: $(BUILD)/qwen4-gdn-chunk-test.o $(BUILD)/qwen4-gd
 
 $(BUILD)/qwen4-gdn-device-test.o: tests/qwen4_gdn_device.cu backends/qwen4_gdn_cuda.hpp backends/qwen4_hc_cuda.hpp
 	mkdir -p $(BUILD)
-	$(NVCC) -std=c++20 -O3 -arch=sm_120 -Xcompiler=-ffp-contract=off -c $< -o $@
+	$(NVCC) -DSM120_F013_GDN_INJECT -std=c++20 -O3 -arch=sm_120 -Xcompiler=-ffp-contract=off -c $< -o $@
 
 $(BUILD)/test-qwen4-gdn-device: $(BUILD)/qwen4-gdn-device-test.o $(BUILD)/qwen4-gdn-cuda.o
 	$(NVCC) -arch=sm_120 $^ -o $@
@@ -134,7 +134,7 @@ $(BUILD)/qwen4-gdn-prepare-cuda.o: backends/qwen4_gdn_prepare_cuda.cu backends/q
 
 $(BUILD)/qwen4-gdn-prepare-test.o: tests/qwen4_gdn_prepare.cu backends/qwen4_gdn_prepare_cuda.hpp backends/qwen4_hc_cuda.hpp
 	mkdir -p $(BUILD)
-	$(NVCC) -std=c++20 -O3 -arch=sm_120 -Xcompiler=-ffp-contract=off -c $< -o $@
+	$(NVCC) -DSM120_F013_GDN_INJECT -std=c++20 -O3 -arch=sm_120 -Xcompiler=-ffp-contract=off -c $< -o $@
 
 $(BUILD)/test-qwen4-gdn-prepare: $(BUILD)/qwen4-gdn-prepare-test.o $(BUILD)/qwen4-gdn-prepare-cuda.o
 	$(NVCC) -arch=sm_120 $^ -o $@
@@ -149,7 +149,7 @@ $(BUILD)/qwen4-hc-cuda.o: backends/qwen4_hc_cuda.cu backends/qwen4_hc_cuda.hpp
 
 $(BUILD)/qwen4-f009-hc-test.o: tests/qwen4_f009_hc.cu backends/qwen4_hc_cuda.hpp
 	mkdir -p $(BUILD)
-	$(NVCC) -std=c++20 -O3 -arch=sm_120 -Xcompiler=-ffp-contract=off -c $< -o $@
+	$(NVCC) -DSM120_F013_GDN_INJECT -std=c++20 -O3 -arch=sm_120 -Xcompiler=-ffp-contract=off -c $< -o $@
 
 $(BUILD)/test-qwen4-f009-hc: $(BUILD)/qwen4-f009-hc-test.o $(BUILD)/qwen4-hc-cuda.o
 	$(NVCC) -arch=sm_120 $^ -lcublas -o $@
@@ -336,7 +336,14 @@ $(BUILD)/test-f012-q8-columns: tests/f012_q8_columns.cpp model_formats/qwen4_wei
 
 $(BUILD)/qwen4-gdn-tp2-test.o: tests/qwen4_gdn_tp2.cu backends/qwen4_gdn_tp2.hpp
 	mkdir -p $(BUILD)
-	$(NVCC) -std=c++20 -O3 -arch=sm_120 -Xcompiler=-ffp-contract=off -c $< -o $@
+	$(NVCC) -DSM120_F013_GDN_INJECT -std=c++20 -O3 -arch=sm_120 -Xcompiler=-ffp-contract=off -c $< -o $@
 
 $(BUILD)/test-qwen4-gdn-tp2: $(BUILD)/qwen4-gdn-tp2-test.o $(BUILD)/qwen4-gdn-cuda.o
 	$(NVCC) -arch=sm_120 $^ -o $@
+
+$(BUILD)/f013-gdn-q8-rows.o: tests/f013_gdn_q8_rows.cu model_formats/qwen4_weights.hpp backends/qwen4_dense_cuda.hpp
+	mkdir -p $(BUILD)
+	$(NVCC) $(QWEN4_PROFILE_FLAGS) -std=c++20 -O3 -arch=sm_120 -c $< -o $@
+
+$(BUILD)/test-f013-gdn-q8-rows: $(BUILD)/f013-gdn-q8-rows.o $(BUILD)/qwen4-dense-cuda.o
+	$(NVCC) -arch=sm_120 $^ -lcublas -o $@

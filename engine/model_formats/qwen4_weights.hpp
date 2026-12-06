@@ -333,6 +333,23 @@ public:
         std::vector<unsigned char> codes, scales;
     };
 
+    // Owned, lossless contiguous rows, including their original padding and scales.
+    static Q8Rows q8_row_shard(const Q8Rows& source, Size first, Size last) {
+        if (!source.rows || !source.columns || first >= last || last > source.rows ||
+            source.code_stride != aligned(source.columns, width_alignment) ||
+            source.scale_stride != source.code_stride / group_width * 2 ||
+            source.codes.size() != multiply(source.rows, source.code_stride) ||
+            source.scales.size() != multiply(source.rows, source.scale_stride))
+            throw std::invalid_argument("invalid Q8 row shard");
+        const Size count = last - first;
+        Q8Rows out{static_cast<size_t>(count), source.columns, source.code_stride, source.scale_stride,
+                   std::vector<unsigned char>(multiply(count, source.code_stride)),
+                   std::vector<unsigned char>(multiply(count, source.scale_stride))};
+        std::copy_n(source.codes.data() + multiply(first, source.code_stride), out.codes.size(), out.codes.data());
+        std::copy_n(source.scales.data() + multiply(first, source.scale_stride), out.scales.size(), out.scales.data());
+        return out;
+    }
+
     // Lossless group-aligned column view prepared in RAM. The caller owns the
     // returned buffers; the checkpoint itself is never rewritten or requantized.
     static Q8Rows q8_column_shard(const Q8Rows& source, Size first, Size last) {
