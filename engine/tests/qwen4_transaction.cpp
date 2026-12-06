@@ -1,4 +1,5 @@
 #include "../memory/state_transaction.hpp"
+#include "../moe/qwen4_experts.hpp"
 #include "../runtime/qwen4_block.hpp"
 
 #include <array>
@@ -16,6 +17,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     Qwen4Weights pack(argv[1], Qwen4Weights::Tensor::embedding);
+    sm120::Qwen4Experts experts(pack);
     constexpr std::array prefix{2229, 5631, 1725, 56485, 13};
     constexpr std::array proposals{1900, 5631, 1725, 56485};
     constexpr int next = 13;
@@ -49,13 +51,20 @@ int main(int argc, char** argv) {
             assert(std::ranges::equal(actual_state[i], expected_state[i]));
             bytes += actual_state[i].size();
         }
-        const auto actual = speculative.step(next);
-        const auto expected = reference.step(next);
+        auto actual = speculative.step(next);
+        auto expected = reference.step(next);
         assert(actual.gdn_convolution == expected.gdn_convolution);
         assert(actual.gdn_recurrent == expected.gdn_recurrent);
         assert(actual.attention_residual == expected.attention_residual);
         assert(actual.ffn_input == expected.ffn_input);
+        const auto actual_moe = experts.forward(actual.ffn_input);
+        const auto expected_moe = experts.forward(expected.ffn_input);
+        assert(actual_moe.logits == expected_moe.logits);
+        assert(actual_moe.expert_ids == expected_moe.expert_ids);
+        speculative.combine(actual.attention_residual, actual.ffn_inject, actual_moe.output);
+        reference.combine(expected.attention_residual, expected.ffn_inject, expected_moe.output);
+        assert(actual.attention_residual == expected.attention_residual);
         std::cout << "accepted=" << accepted << " state_bytes=" << bytes
-                  << " next convolution, recurrence, residual and FFN input PASS\n";
+                  << " next convolution, recurrence, FFN input, routing and final residual PASS\n";
     }
 }
