@@ -63,3 +63,7 @@ Le [rapport de campagne](reports/mission-08/campaign.md) consigne la reproductio
 ## Mission 09
 
 Le [rapport de campagne](reports/mission-09/campaign.md) consigne les traces TP1/TP2 par rang, la divergence RMSNorm vers E2M1, le prefill natif matriciel et les premières opérations autonomes sur le pack réel Qwen4. La sélection automatique NVFP4 et la génération complète Qwen4 restent ouvertes. [Reprise M10](reports/mission-09/roadmap.md)
+
+## Mission 10
+
+Le GDN du bloc zéro Feyd89 restaure ses 2 195 456 octets d'état à l'identique sur trois préfixes acceptés testés. Les experts BF16 d'activation exécutent les poids choisis du pack original et le témoin CUTLASS 79d réalise huit GEMM W4A4 natives sur SM120. Le forward Qwen4 complet et la qualification p42 par segmentation restent ouverts. [Campagne](reports/mission-10/campaign.md) · [Reprise](reports/mission-10/roadmap.md)

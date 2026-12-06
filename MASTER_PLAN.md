@@ -60,3 +60,7 @@ Le [rapport M08](reports/mission-08/campaign.md) documente la reproduction p42, 
 ## Mission 09 — matrice et transition Qwen4
 
 Le [rapport M09](reports/mission-09/campaign.md) documente la première localisation TP1/TP2 et l'introduction d'un chemin matriciel W4A4 expérimental. Les [travaux M10](reports/mission-09/roadmap.md) commencent par le contrat des premières couches Qwen4 et la qualification numérique.
+
+## Mission 10 — états récurrents et premier bloc Qwen4
+
+La [campagne M10](reports/mission-10/campaign.md) fixe le contrat local du bloc zéro, le budget transactionnel et la preuve matérielle de Grouped GEMM. Poursuivre par l'injection PLE du bloc 1, QSA, la tête Q6 et le forward complet, puis qualifier les placements et la spéculation. [Point de reprise](reports/mission-10/roadmap.md)

@@ -89,3 +89,8 @@ M09-MATRIX	cuda_kernel_specialist	Review	reports/mission-09/native-matrix.md	Com
 M09-QWEN	model_compiler_specialist	Review	reports/mission-09/qwen4-runtime.md	Assembler la première couche HC et GDN après validation des entrées
 M09-MOE	model_architecture_specialist	Review	reports/mission-09/moe.md	Réutiliser le dispatch dans la GEMM groupée et comparer EP et TP2
 M09-RESUME	coordination	Completed	reports/mission-09/roadmap.md	Reprendre le forward Qwen4 et la qualification NVFP4 sans promouvoir les variantes ouvertes
+M10-STATE	cuda_kernel_specialist	Review	reports/mission-10/transactions.md	Étendre le rollback réel à QSA, au prefill matriciel et aux deux rangs GPU
+M10-MOE	model_architecture_specialist	Review	reports/mission-10/qwen4-moe.md	Qualifier le routage A16 sur GPU et mesurer le dispatch groupé TP2 et EP2
+M10-W4A4	nvfp4_specialist	Review	reports/mission-10/w4a4-segmentation.md	Isoler l’historique KV et qualifier les formes avant promotion
+M10-QWEN	model_compiler_specialist	Review	reports/mission-10/qwen4-layer0.md	Brancher PLE, QSA puis tête vocabulaire et exécuter le forward complet
+M10-RESUME	coordination	Completed	reports/mission-10/roadmap.md	Reprendre le bring-up Qwen4 en conservant les preuves et les chemins stables

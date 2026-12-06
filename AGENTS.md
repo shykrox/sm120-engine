@@ -53,3 +53,7 @@ Lire le [rapport M08](reports/mission-08/campaign.md) et la [feuille de route](r
 ### Reprise de la Mission 09
 
 Reprendre la [campagne M09](reports/mission-09/campaign.md) et la [feuille de route](reports/mission-09/roadmap.md). Qwen4 est la cible principale, Qwen3 le contrôle. Conserver les preuves par rang dans engine/build/m09/agent-tp/evidence. Maintenir les chemins W4A4 matriciels explicites jusqu'à la qualification. Le lecteur Qwen4 valide des opérations locales, et la génération reste ouverte.
+
+### Reprise de la Mission 10
+
+Lire la [campagne](reports/mission-10/campaign.md) et le [point de reprise](reports/mission-10/roadmap.md). Réutiliser le pack Feyd89 et l'oracle CPU du bloc zéro. Distinguer rollback du GDN local, restauration synthétique à deux rangs et restauration GPU intégrée. Conserver la segmentation W4A4 en expérimentation jusqu'à la qualification. Les données GPU sont sous engine/build/m10 et les rapports contiennent les références aux traces par rang.
