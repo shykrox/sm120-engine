@@ -1,8 +1,10 @@
 #include "qwen4_block.hpp"
+#include "../moe/qwen4_experts.hpp"
 
 #include <charconv>
 #include <iomanip>
 #include <iostream>
+#include <optional>
 
 static uint64_t natural(std::string_view input) {
     uint64_t value;
@@ -20,7 +22,9 @@ static void array(const std::vector<T>& values) {
     std::cout << ']';
 }
 
-static void block_trace(const sm120::Qwen4BlockTrace& trace) {
+static void block_trace(const sm120::Qwen4BlockTrace& trace,
+                        const sm120::Qwen4MoeResult* moe = nullptr,
+                        const std::vector<float>& residual = {}) {
     std::cout << "{\"gdn_state_l2\":" << trace.gdn_state_l2;
     const auto field = [](const char* name, const std::vector<float>& values) {
         std::cout << ",\"" << name << "\":";
@@ -40,6 +44,21 @@ static void block_trace(const sm120::Qwen4BlockTrace& trace) {
     field("attention_residual", trace.attention_residual);
     field("ffn_input", trace.ffn_input);
     field("ffn_inject", trace.ffn_inject);
+    if (moe) {
+        field("block_output", residual);
+        std::cout << ",\"moe\":{\"expert_ids\":";
+        array(moe->expert_ids);
+        std::cout << ",\"shared_logit\":" << moe->shared_logit
+                  << ",\"shared_weight\":" << moe->shared_weight
+                  << ",\"packed_bytes_read\":" << moe->packed_bytes_read
+                  << ",\"routed_nvfp4_bytes_read\":" << moe->routed_nvfp4_bytes_read;
+        field("logits", moe->logits);
+        field("expert_weights", moe->expert_weights);
+        field("routed", moe->routed);
+        field("shared", moe->shared);
+        field("output", moe->output);
+        std::cout << '}';
+    }
     std::cout << '}';
 }
 
@@ -49,13 +68,17 @@ int main(int argc, char** argv) try {
     if (operation == "generate" || operation == "forward" || operation == "prefill" ||
         operation == "decode" || operation == "logits")
         throw std::runtime_error(
-            "Qwen4 inference requires hyper-connections, GDN, QSA, PLE, MoE, final norm and output head");
-    if (argc < 4 || (operation != "embed" && operation != "router-probe" && operation != "block-probe") ||
+            "Qwen4 generation is unavailable. The layer-0 probes cover hyper-connections, GDN and MoE. "
+            "The remaining blocks, QSA, PLE and output head are required.");
+    const bool full_block = operation == "block-forward";
+    if (argc < 4 || (operation != "embed" && operation != "router-probe" &&
+                     operation != "block-probe" && !full_block) ||
         (operation == "router-probe" && argc != 4))
         throw std::runtime_error(
             "Usage: sm120-qwen4 embed PACK.ninfer TOKEN_ID [TOKEN_ID ...]\n"
             "       sm120-qwen4 router-probe PACK.ninfer BASIS_INDEX\n"
-            "       sm120-qwen4 block-probe PACK.ninfer TOKEN_ID [TOKEN_ID ...]");
+            "       sm120-qwen4 block-probe PACK.ninfer TOKEN_ID [TOKEN_ID ...]\n"
+            "       sm120-qwen4 block-forward PACK.ninfer TOKEN_ID [TOKEN_ID ...]");
 
     std::cout << std::setprecision(std::numeric_limits<float>::max_digits10);
     if (operation == "router-probe") {
@@ -78,15 +101,26 @@ int main(int argc, char** argv) try {
             throw std::runtime_error("token ID outside Qwen4 vocabulary");
     }
 
-    if (operation == "block-probe") {
+    if (operation == "block-probe" || full_block) {
         sm120::Qwen4FirstBlock block(weights);
+        std::optional<sm120::Qwen4Experts> experts;
+        if (full_block)
+            experts.emplace(weights);
         std::cout << "{\"token_ids\":";
         array(ids);
         std::cout << ",\"tokens\":[";
         for (size_t index = 0; index < ids.size(); ++index) {
             if (index)
                 std::cout << ',';
-            block_trace(block.step(ids[index]));
+            const auto trace = block.step(ids[index]);
+            if (experts) {
+                const auto moe = experts->forward(trace.ffn_input);
+                auto residual = trace.attention_residual;
+                block.combine(residual, trace.ffn_inject, moe.output);
+                block_trace(trace, &moe, residual);
+            } else {
+                block_trace(trace);
+            }
         }
         std::cout << "]}\n";
         return 0;

@@ -49,7 +49,7 @@ $(BUILD)/test-packed: tests/packed.cpp model_formats/packed_v1.hpp
 .PHONY: qwen4 test-qwen4
 qwen4: $(BUILD)/sm120-qwen4
 
-$(BUILD)/sm120-qwen4: runtime/qwen4.cpp runtime/qwen4_block.hpp model_formats/qwen4_weights.hpp model_formats/model.hpp
+$(BUILD)/sm120-qwen4: runtime/qwen4.cpp runtime/qwen4_block.hpp moe/qwen4_experts.hpp model_formats/qwen4_weights.hpp model_formats/model.hpp
 	mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) $< -o $@
 
