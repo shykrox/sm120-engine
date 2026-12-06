@@ -5,6 +5,7 @@
 #include "../speculative/dflash2_config.hpp"
 
 #include <cublas_v2.h>
+#include <cub/block/block_radix_sort.cuh>
 #include <array>
 #include <climits>
 #include <memory>
@@ -152,16 +153,59 @@ __global__ void swiglu(BF16* gate, const BF16* up, size_t length) {
     gate[i] = __float2bfloat16_rn((g / (1.0f + expf(-g))) * __bfloat162float(up[i]));
 }
 
-__global__ void top_candidates(const BF16* logits, int* ids, float* unary, int vocab, int top_k) {
+constexpr int candidate_tile_shift = 11;
+constexpr int candidate_tile_size = 1 << candidate_tile_shift;
+
+__global__ void top_candidate_tiles(const BF16* logits, int* ids, int vocab, int top_k) {
+    constexpr int items = candidate_tile_size / block;
+    constexpr unsigned tile_mask = candidate_tile_size - 1;
+    using Sort = cub::BlockRadixSort<unsigned, block, items>;
+    __shared__ Sort::TempStorage storage;
+    unsigned keys[items];
+    const size_t base = size_t(blockIdx.x) * candidate_tile_size;
+    logits += size_t(blockIdx.y) * vocab;
+    for (int item = 0; item < items; ++item) {
+        const unsigned local = threadIdx.x * items + item;
+        const size_t id = base + local;
+        unsigned key = 0;
+        if (id < size_t(vocab)) {
+            const unsigned bits = __bfloat16_as_ushort(logits[id]);
+            if ((bits & 0x7f80u) != 0x7f80u) {
+                // Sort finite BF16 scores numerically, treating signed zeros as equal.
+                const unsigned order = (bits & 0x7fffu) == 0 ? 0x8000u :
+                    (bits & 0x8000u) ? (bits ^ 0xffffu) : (bits ^ 0x8000u);
+                key = (order << candidate_tile_shift) | (tile_mask - local);
+            }
+        }
+        keys[item] = key;
+    }
+    Sort(storage).SortDescending(keys, 0, 16 + candidate_tile_shift);
+    ids += (size_t(blockIdx.y) * gridDim.x + blockIdx.x) * top_k;
+    for (int item = 0; item < items; ++item) {
+        const int sorted = threadIdx.x * items + item;
+        if (sorted < top_k) {
+            const unsigned key = keys[item];
+            ids[sorted] = key ? int(base + tile_mask - (key & tile_mask)) : -1;
+        }
+    }
+}
+
+template<bool Tiled>
+__global__ void top_candidates(const BF16* logits, int* ids, float* unary, int vocab, int top_k,
+                               const int* tile_ids = nullptr, int tile_entries = 0) {
     __shared__ float scores[block];
     __shared__ int indices[block];
     logits += size_t(blockIdx.x) * vocab;
+    if constexpr (Tiled) tile_ids += size_t(blockIdx.x) * tile_entries;
+    const int entries = Tiled ? tile_entries : vocab;
     float previous = CUDART_INF_F;
     int previous_id = -1;
     for (int k = 0; k < top_k; ++k) {
         float best = -CUDART_INF_F;
         int best_id = INT_MAX;
-        for (int id = threadIdx.x; id < vocab; id += block) {
+        for (int entry = threadIdx.x; entry < entries; entry += block) {
+            const int id = Tiled ? tile_ids[entry] : entry;
+            if (id < 0) continue;
             const float score = __bfloat162float(logits[id]);
             if (isfinite(score) && better(previous, previous_id, score, id) && better(score, id, best, best_id)) {
                 best = score;
@@ -249,6 +293,7 @@ template<class Rank> class Runtime {
     Rank& rank;
     const size_t block_rows, ring, feature_width, kv_width, delta_width;
     const cudaStream_t stream;
+    const unsigned candidate_tiles;
     std::unique_ptr<std::remove_pointer_t<cublasHandle_t>, BlasDeleter> blas;
     size_t materialized = 0, conditioned_rows = 0;
     std::vector<Layer> layers;
@@ -257,7 +302,7 @@ template<class Rank> class Runtime {
     Device<BF16> gate, up, logits, selector_hidden;
     Device<float> frequency, scores, unary;
     Device<float2> coefficients;
-    Device<int> candidate_ids, predictions;
+    Device<int> candidate_ids, predictions, tile_ids;
 
     template<class T> Device<T> allocate(size_t count) { return rank.template allocate<T>(count); }
 
@@ -308,10 +353,11 @@ template<class Rank> class Runtime {
     }
 
 public:
-    Runtime(Rank& device, const Model& model, DFlash2Config config, size_t capacity)
+    Runtime(Rank& device, const Model& model, DFlash2Config config, size_t capacity, bool tiled_top_k)
         : c(std::move(config)), rank(device), block_rows(std::max(size_t(64), c.block_size)),
           ring(std::min(capacity, c.window) + c.block_size), feature_width(c.hidden * c.boundaries.size()),
-          kv_width(c.kv_heads * c.dim), delta_width(2 * c.taps * (c.hidden / c.group)), stream(rank.stream) {
+          kv_width(c.kv_heads * c.dim), delta_width(2 * c.taps * (c.hidden / c.group)), stream(rank.stream),
+          candidate_tiles(tiled_top_k ? grid(c.vocab, candidate_tile_size) : 0) {
         rank.select();
         cublasHandle_t handle = nullptr;
         check(cublasCreate(&handle), "create DFlash2 cuBLAS handle");
@@ -371,6 +417,8 @@ public:
         unary = allocate<float>((c.block_size - 1) * c.top_k);
         coefficients = allocate<float2>(block_rows * (c.dim / 2));
         candidate_ids = allocate<int>((c.block_size - 1) * c.top_k);
+        if (candidate_tiles)
+            tile_ids = allocate<int>((c.block_size - 1) * c.top_k * candidate_tiles);
         predictions = allocate<int>(c.block_size - 1);
         rope_frequencies<<<grid(c.dim / 2), block, 0, stream>>>(frequency.get(), c.dim / 2, c.theta);
         check(cudaGetLastError(), "initialize DFlash2 RoPE");
@@ -431,7 +479,16 @@ public:
         const auto* hidden = norm.get() + c.hidden;
         project(hidden, rank.head ? rank.head.get() : rank.embedding.get(), logits.get(), slots, c.vocab, c.hidden);
         project(hidden, projection.get(), selector_hidden.get(), slots, c.rank, c.hidden);
-        top_candidates<<<slots, block, 0, stream>>>(logits.get(), candidate_ids.get(), unary.get(), int(c.vocab), int(c.top_k));
+        if (candidate_tiles) {
+            top_candidate_tiles<<<dim3(candidate_tiles, slots), block, 0, stream>>>(
+                logits.get(), tile_ids.get(), int(c.vocab), int(c.top_k));
+            const int tile_entries = int(candidate_tiles * c.top_k);
+            top_candidates<true><<<slots, block, 0, stream>>>(
+                logits.get(), candidate_ids.get(), unary.get(), int(c.vocab), int(c.top_k), tile_ids.get(), tile_entries);
+        } else {
+            top_candidates<false><<<slots, block, 0, stream>>>(
+                logits.get(), candidate_ids.get(), unary.get(), int(c.vocab), int(c.top_k));
+        }
         select_path<<<1, c.top_k * warp, 0, stream>>>(selector_hidden.get(), predecessor.get(), successor.get(),
             candidate_ids.get(), unary.get(), predictions.get(), anchor, c.rank, int(c.top_k), slots);
         check(cudaGetLastError(), "launch DFlash2 backbone and selector");

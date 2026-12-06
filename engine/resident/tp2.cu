@@ -213,6 +213,20 @@ struct Rank {
         return Device<T>(allocation, DeviceFree{id});
     }
 
+    void transfer_cache_range(float* storage, size_t position, size_t count, size_t width, bool restore) {
+        select();
+        const size_t entries = product(count, width);
+        for (auto& layer : layers) {
+            for (float* cache : {layer.keys.get(), layer.values.get()}) {
+                auto* active = cache + product(position, width);
+                check(cudaMemcpyAsync(restore ? active : storage, restore ? storage : active,
+                                      product(entries, sizeof(float)), cudaMemcpyDeviceToDevice, stream),
+                      "copy TP2 sequential oracle cache range");
+                storage += entries;
+            }
+        }
+    }
+
     void initialize(const Model& model, const Config& c, size_t capacity, bool use_p2p,
                     std::span<unsigned char> staging) {
         select();
@@ -641,8 +655,8 @@ public:
         if (cudaSetDevice(second.id) == cudaSuccess) cudaStreamSynchronize(second.stream);
     }
 
-    void enable_dflash2(const Model& model, dflash2::DFlash2Config config) {
-        draft = std::make_unique<dflash2::Runtime<Rank>>(second, model, std::move(config), capacity);
+    void enable_dflash2(const Model& model, dflash2::DFlash2Config config, bool tiled_top_k) {
+        draft = std::make_unique<dflash2::Runtime<Rank>>(second, model, std::move(config), capacity, tiled_top_k);
     }
 
     dflash2::Proposal propose_dflash2(int anchor, bool trace) {
@@ -654,7 +668,7 @@ public:
     size_t cursor() const { return position; }
     size_t conditioned_rows() const { return draft ? draft->conditioned() : 0; }
 
-    int step(int input, bool predict, std::span<float> output = {}) {
+    int step(int input, bool predict, std::span<float> output = {}, bool capture_draft = true) {
         if (pending_verification || input < 0 || size_t(input) >= c.vocab || position >= capacity ||
             (!output.empty() && (!predict || output.size() != c.vocab)))
             throw std::runtime_error("Invalid TP2 token, context or logit span");
@@ -664,7 +678,7 @@ public:
 #ifdef SM120_TP2_NCCL
             if (use_nccl) {
                 layer_nccl(i);
-                if (draft) draft->capture_boundary(i + 1, position, second.residual.get());
+                if (draft && capture_draft) draft->capture_boundary(i + 1, position, second.residual.get());
                 continue;
             }
 #endif
@@ -690,7 +704,7 @@ public:
             first.reduce(second.mlp_ready, first.mlp_partial.get(), second.mlp_partial.get(), c.hidden);
             second.select();
             second.reduce(first.mlp_ready, second.mlp_partial.get(), first.mlp_partial.get(), c.hidden);
-            if (draft) draft->capture_boundary(i + 1, position, second.residual.get());
+            if (draft && capture_draft) draft->capture_boundary(i + 1, position, second.residual.get());
         }
         int result = -1;
         if (predict) {
@@ -856,11 +870,22 @@ public:
             block_predictions.size() != pending_count || position != pending_position)
             throw std::runtime_error("Invalid TP2 sequential verification oracle request");
         const size_t base = pending_position;
+        const size_t width = product(c.kv_heads / 2, c.dim);
+        const size_t entries = product(product(product(c.layers, 2), pending_count), width);
+        first.select();
+        auto saved_first = first.allocate_temporary<float>(entries);
+        second.select();
+        auto saved_second = second.allocate_temporary<float>(entries);
+        first.transfer_cache_range(saved_first.get(), base, pending_count, width, false);
+        second.transfer_cache_range(saved_second.get(), base, pending_count, width, false);
         pending_verification = false;
         position = base;
         std::vector<int> sequential;
         sequential.reserve(proposals.size());
-        for (const int proposal : proposals) sequential.push_back(step(proposal, true));
+        for (const int proposal : proposals) sequential.push_back(step(proposal, true, {}, false));
+        first.transfer_cache_range(saved_first.get(), base, pending_count, width, true);
+        second.transfer_cache_range(saved_second.get(), base, pending_count, width, true);
+        synchronize_block();
         position = base;
         pending_verification = true;
         pending_position = base;
@@ -931,7 +956,8 @@ public:
 constexpr std::string_view usage =
     "Usage: sm120-tp2 MODEL --ids ID[,ID...] [--generate N | --verify-ids ID[,ID...] [--verify-sequential]] [--fused-projections] "
     "[--prefill-chunk N [--prefill-simt | --prefill-bf16x2] [--prefill-partitioned]] [--collective p2p|nccl] [--logits] [--timings] "
-    "[--dflash2 DRAFT [--dflash2-trace] [--verify-sequential]] [--verify-bf16x2] [--decode-partitioned]";
+    "[--dflash2 DRAFT [--dflash2-trace] [--dflash2-tiled-top-k] [--verify-sequential]] "
+    "[--verify-bf16x2] [--decode-partitioned]";
 
 size_t natural(std::string_view value) {
     size_t n = 0;
@@ -975,7 +1001,7 @@ int run(int argc, char** argv) {
     std::vector<size_t> ids, verify_ids;
     size_t count = 1, prefill_chunk = 0;
     std::optional<std::filesystem::path> draft_path;
-    bool draft_trace = false, verify_gemm = false, decode_partitioned = false;
+    bool draft_trace = false, draft_tiled_top_k = false, verify_gemm = false, decode_partitioned = false;
     bool show_logits = false, timings = false, fused = false, use_nccl = false;
     bool prefill_simt = false, prefill_bf16x2 = false, prefill_partitioned = false;
     bool verify_requested = false, verify_sequential = false, generate_requested = false;
@@ -992,6 +1018,7 @@ int run(int argc, char** argv) {
         if (flag == "--verify-bf16x2") { verify_gemm = true; continue; }
         if (flag == "--verify-sequential") { verify_sequential = true; continue; }
         if (flag == "--dflash2-trace") { draft_trace = true; continue; }
+        if (flag == "--dflash2-tiled-top-k") { draft_tiled_top_k = true; continue; }
         if (flag != "--ids" && flag != "--generate" && flag != "--verify-ids" && flag != "--collective" &&
             flag != "--dflash2" && flag != "--prefill-chunk")
             throw std::runtime_error("Unknown option: " + std::string(flag));
@@ -1025,6 +1052,7 @@ int run(int argc, char** argv) {
     if (verify_gemm && !draft_path && !verify_requested)
         throw std::runtime_error("--verify-bf16x2 requires --verify-ids or --dflash2");
     if (draft_trace && !draft_path) throw std::runtime_error("--dflash2-trace requires --dflash2");
+    if (draft_tiled_top_k && !draft_path) throw std::runtime_error("--dflash2-tiled-top-k requires --dflash2");
 #ifndef SM120_TP2_NCCL
     if (use_nccl) throw std::runtime_error("NCCL is available in the optional sm120-tp2-nccl binary");
 #endif
@@ -1054,7 +1082,7 @@ int run(int argc, char** argv) {
         draft_config = dflash2::DFlash2Config::read(draft_model->config, c.hidden, c.vocab, c.layers);
     }
     TP2 runtime(model, c, runtime_capacity, fused, use_nccl);
-    if (draft_model) runtime.enable_dflash2(*draft_model, *draft_config);
+    if (draft_model) runtime.enable_dflash2(*draft_model, *draft_config, draft_tiled_top_k);
     if (verify_gemm) runtime.enable_gemm_verification();
     if (decode_partitioned) runtime.enable_partitioned_decode();
     const auto loaded = Clock::now();
@@ -1181,6 +1209,7 @@ int run(int argc, char** argv) {
     }
     if (draft_config) {
         std::cout << "\"dflash2\":{\"rank\":1,\"block_size\":" << draft_config->block_size
+                  << ",\"top_k_backend\":\"" << (draft_tiled_top_k ? "tiled" : "scan") << '"'
                   << ",\"conditioned_rows\":" << runtime.conditioned_rows()
                   << ",\"capture_boundaries\":";
         array(draft_config->boundaries);
