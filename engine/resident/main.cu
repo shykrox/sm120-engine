@@ -301,7 +301,7 @@ class Session {
     const Config c;
     const size_t capacity;
     const KVPrecision kv;
-    const bool fused_projections;
+    const bool fused_projections, mono;
     size_t position = 0;
     size_t graph_steps = 0;
     double graph_prepare_ms = 0;
@@ -319,6 +319,7 @@ class Session {
             blocks_for(std::max({c.vocab, groups * c.dim, intermediate, c.hidden, capacity}), warps) >
                 size_t(property.maxGridSize[0]))
             throw std::runtime_error("Resident runtime requires compatible SM120 devices and launch shapes");
+        if (mono) return;
         int accessible = 0;
         check(cudaDeviceCanAccessPeer(&accessible, source, peer), "query CUDA peer access");
         if (!accessible) throw std::runtime_error("Resident runtime requires CUDA P2P access between both devices");
@@ -326,8 +327,8 @@ class Session {
 
 public:
     Session(const Model& model, Config config, size_t length, size_t split, KVPrecision precision, bool fused)
-        : c(config), capacity(length), kv(precision), fused_projections(fused) {
-        if (split == 0 || split >= c.layers || c.heads % c.kv_heads || c.dim % 2 ||
+        : c(config), capacity(length), kv(precision), fused_projections(fused), mono(split == c.layers) {
+        if (split == 0 || split > c.layers || c.heads % c.kv_heads || c.dim % 2 ||
             !(float(c.epsilon) > 0) || !(float(c.theta) > 0) ||
             !std::isfinite(float(c.epsilon)) || !std::isfinite(float(c.theta)))
             throw std::runtime_error("Invalid resident Qwen configuration or layer split");
@@ -335,29 +336,31 @@ public:
             throw std::runtime_error("NVFP4 KV requires a head dimension divisible by 16");
         int count = 0;
         check(cudaGetDeviceCount(&count), "query CUDA device count");
-        if (count < 2) throw std::runtime_error("Resident runtime requires two visible CUDA devices");
+        if (count < (mono ? 1 : 2)) throw std::runtime_error("Insufficient visible CUDA devices for resident placement");
         check_device(first.id, second.id);
-        check_device(second.id, first.id);
-        first.select();
-        check(cudaDeviceEnablePeerAccess(second.id, 0), "enable peer access from CUDA0 to CUDA1");
-        second.select();
-        check(cudaDeviceEnablePeerAccess(first.id, 0), "enable peer access from CUDA1 to CUDA0");
+        if (!mono) {
+            check_device(second.id, first.id);
+            first.select();
+            check(cudaDeviceEnablePeerAccess(second.id, 0), "enable peer access from CUDA0 to CUDA1");
+            second.select();
+            check(cudaDeviceEnablePeerAccess(first.id, 0), "enable peer access from CUDA1 to CUDA0");
+        }
 
         std::vector<unsigned char> staging(2 * mib);
         first.load_stage(model, c, capacity, 0, split, kv, staging);
-        second.load_stage(model, c, capacity, split, c.layers, kv, staging);
+        if (!mono) second.load_stage(model, c, capacity, split, c.layers, kv, staging);
     }
 
     ~Session() {
         // The producer can still reference the consumer's allocation on failure.
         if (cudaSetDevice(first.id) == cudaSuccess) cudaStreamSynchronize(first.stream);
-        if (cudaSetDevice(second.id) == cudaSuccess) cudaStreamSynchronize(second.stream);
+        if (!mono && cudaSetDevice(second.id) == cudaSuccess) cudaStreamSynchronize(second.stream);
     }
 
     void prepare_decode_graphs() {
         const auto start = Clock::now();
         first.capture_decode(c, capacity, fused_projections);
-        second.capture_decode(c, capacity, fused_projections);
+        if (!mono) second.capture_decode(c, capacity, fused_projections);
         graph_prepare_ms = ms(start, Clock::now());
     }
 
@@ -373,32 +376,38 @@ public:
                 first.embedding.get(), first.residual.get(), c.hidden, id);
             first.forward(c, position, kv, fused_projections);
         }
-        // The next GPU0 forward can overlap GPU1. Its copy must wait until GPU1 releases its residual.
-        if (position)
-            check(cudaStreamWaitEvent(first.stream, second.complete), "wait for CUDA1 residual to be released");
-        check(cudaMemcpyPeerAsync(second.residual.get(), second.id, first.residual.get(), first.id,
-                                  c.hidden * sizeof(float), first.stream), "copy boundary residual by P2P");
-        check(cudaEventRecord(first.complete, first.stream), "record P2P boundary completion");
-
-        second.select();
-        check(cudaStreamWaitEvent(second.stream, first.complete), "wait for P2P boundary on CUDA1");
-        if (second.decode_graph) {
-            second.launch_decode(position, id);
-            ++graph_steps;
+        Stage& output = mono ? first : second;
+        if (mono) {
+            if (first.decode_graph) ++graph_steps;
+            else if (predict) first.predict(c);
         } else {
-            second.forward(c, position, kv, fused_projections);
-            if (predict) second.predict(c);
+            // The next GPU0 forward can overlap GPU1. Its copy must wait until GPU1 releases its residual.
+            if (position)
+                check(cudaStreamWaitEvent(first.stream, second.complete), "wait for CUDA1 residual to be released");
+            check(cudaMemcpyPeerAsync(second.residual.get(), second.id, first.residual.get(), first.id,
+                                      c.hidden * sizeof(float), first.stream), "copy boundary residual by P2P");
+            check(cudaEventRecord(first.complete, first.stream), "record P2P boundary completion");
+
+            second.select();
+            check(cudaStreamWaitEvent(second.stream, first.complete), "wait for P2P boundary on CUDA1");
+            if (second.decode_graph) {
+                second.launch_decode(position, id);
+                ++graph_steps;
+            } else {
+                second.forward(c, position, kv, fused_projections);
+                if (predict) second.predict(c);
+            }
+            check(cudaEventRecord(second.complete, second.stream), "record CUDA1 residual release");
         }
         int result = -1;
-        check(cudaEventRecord(second.complete, second.stream), "record CUDA1 residual release");
         if (predict) {
-            check(cudaStreamSynchronize(second.stream), "complete resident prediction");
-            check(cudaMemcpy(&result, second.token.get(), sizeof(result), cudaMemcpyDeviceToHost),
+            check(cudaStreamSynchronize(output.stream), "complete resident prediction");
+            check(cudaMemcpy(&result, output.token.get(), sizeof(result), cudaMemcpyDeviceToHost),
                   "read greedy token ID");
             ++exported_ids;
             if (result < 0) throw std::runtime_error("Non-finite logit");
             if (!logits.empty()) {
-                check(cudaMemcpy(logits.data(), second.logits.get(), logits.size_bytes(), cudaMemcpyDeviceToHost),
+                check(cudaMemcpy(logits.data(), output.logits.get(), logits.size_bytes(), cudaMemcpyDeviceToHost),
                       "export verification logits");
                 ++exported_logits;
             }
@@ -408,7 +417,8 @@ public:
     }
 
     std::array<size_t, 2> bytes() const { return {first.allocated_bytes, second.allocated_bytes}; }
-    size_t boundary_bytes() const { return position * c.hidden * sizeof(float); }
+    size_t boundary_bytes() const { return mono ? 0 : position * c.hidden * sizeof(float); }
+    const char* boundary_transport() const { return mono ? "none" : "p2p"; }
 
     void report_kv() const {
         const size_t compressed_bytes = c.dim / nvfp4_group * sizeof(NVFP4Block);
@@ -423,7 +433,7 @@ public:
 
     void report_transfers() const {
         std::cout << ",\"transfers\":{\"forward_steps\":" << position
-                  << ",\"peer_residual_copies\":" << position
+                  << ",\"peer_residual_copies\":" << (mono ? 0 : position)
                   << ",\"peer_residual_bytes\":" << boundary_bytes()
                   << ",\"weight_upload_bytes\":" << first.weight_bytes + second.weight_bytes
                   << ",\"host_to_device_token_args\":" << position
@@ -437,7 +447,7 @@ public:
 
     void report_graphs() const {
         std::cout << ",\"graph_decode_steps\":" << graph_steps
-                  << ",\"graph_launches\":" << 2 * graph_steps
+                  << ",\"graph_launches\":" << (mono ? 1 : 2) * graph_steps
                   << ",\"graph_prepare_ms\":" << graph_prepare_ms;
     }
 
@@ -561,7 +571,8 @@ int run(int argc, char** argv) {
     array(std::array{split, c.layers - split});
     std::cout << ",\"resident_bytes\":";
     array(session.bytes());
-    std::cout << ",\"boundary_transport\":\"p2p\",\"boundary_bytes\":" << session.boundary_bytes();
+    std::cout << ",\"boundary_transport\":\"" << session.boundary_transport()
+              << "\",\"boundary_bytes\":" << session.boundary_bytes();
     session.report_kv();
     session.report_transfers();
     session.report_projections();
