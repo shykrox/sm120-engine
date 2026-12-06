@@ -362,3 +362,10 @@ $(BUILD)/test-f013-gdn-prepare: $(BUILD)/f013-gdn-prepare.o $(BUILD)/qwen4-gdn-p
 $(BUILD)/test-f013-q8-tp2: tests/f013_q8_tp2.cu backends/qwen4_q8_tp2.cuh model_formats/qwen4_weights.hpp $(BUILD)/qwen4-dense-cuda.o
 	mkdir -p $(BUILD)
 	$(NVCC) -std=c++20 -O3 -arch=sm_120 $< $(BUILD)/qwen4-dense-cuda.o -lcublas -o $@
+
+$(BUILD)/f014-combine-test.o: tests/f014_combine.cu backends/qwen4_experts_cuda.cu
+	mkdir -p $(BUILD)
+	$(NVCC) -std=c++20 -O3 -arch=sm_120 -Xcompiler=-fopenmp -c $< -o $@
+
+$(BUILD)/test-f014-combine: $(BUILD)/f014-combine-test.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-router-cuda.o
+	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@

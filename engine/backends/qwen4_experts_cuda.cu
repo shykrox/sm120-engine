@@ -96,6 +96,25 @@ __global__ void combine_experts(float* routed, const float* shared,
         routed[row] = __bfloat162float(__float2bfloat16_rn(fmaf(route->shared_weight, shared[row], routed[row])));
 }
 
+#ifdef SM120_F014_FUSED_CHECK
+// Invalid outputs are rejected by the persistent token status. Atomic access
+// avoids a race when another lane has already observed a non-finite result.
+__global__ void f014_combine_validate(float* routed, const float* shared,
+                                      Qwen4DeviceRouteStatus* route, size_t width) {
+    __shared__ int was_bad;
+    if (!threadIdx.x) was_bad = atomicAdd(&route->bad, 0);
+    __syncthreads();
+    const size_t row = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
+    if (row >= width) return;
+    float value = routed[row];
+    if (!was_bad) {
+        value = __bfloat162float(__float2bfloat16_rn(fmaf(route->shared_weight, shared[row], value)));
+        routed[row] = value;
+    }
+    if (!isfinite(value)) atomicExch(&route->bad, 1);
+}
+#endif
+
 template<bool GateUp>
 __global__ void routed_projection(const unsigned char* banks, const Qwen4RoutedMatrix* matrices,
                                   const uint32_t* experts, const __nv_bfloat16* input,
@@ -705,16 +724,24 @@ Qwen4DeviceActivation Qwen4CudaExperts::project_device_output(
         w.enqueue_routed(layer, route.ids, route.weights, w.input);
         const auto* shared_output = shared.enqueue(w.route_input, w.stream);
 #endif
+#ifdef SM120_F014_FUSED_CHECK
+        f014_combine_validate<<<(w.hidden + threads - 1) / threads, threads, 0, w.stream>>>(
+            w.output, shared_output, const_cast<Qwen4DeviceRouteStatus*>(route.status), w.hidden);
+        check(cudaGetLastError(), "combine and validate Qwen4 experts");
+#else
         combine_experts<<<(w.hidden + threads - 1) / threads, threads, 0, w.stream>>>(
             w.output, shared_output, route.status, w.hidden);
         check(cudaGetLastError(), "combine Qwen4 experts");
+#endif
 #ifdef SM120_F004_INJECT
         f004_inject_output<<<1, 1, 0, w.stream>>>(w.output, layer);
         check(cudaGetLastError(), "inject Qwen4 output failure");
 #endif
+#if !defined(SM120_F014_FUSED_CHECK) || defined(SM120_F004_INJECT)
         check_output_finite<<<(w.hidden + threads - 1) / threads, threads, 0, w.stream>>>(
             w.output, w.hidden, const_cast<Qwen4DeviceRouteStatus*>(route.status));
         check(cudaGetLastError(), "validate Qwen4 expert output");
+#endif
         accumulate_status<<<1, 1, 0, w.stream>>>(route.status, w.token_status);
         check(cudaGetLastError(), "accumulate Qwen4 token status");
         return route.status;
