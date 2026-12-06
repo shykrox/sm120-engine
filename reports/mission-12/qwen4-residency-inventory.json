@@ -1,0 +1,1630 @@
+{
+  "model": "capy-flash-qwen4-35b-a3b-nvfp4-a16-vision",
+  "ninfer_directory_sha256": "8898b11fc458f1da8de484d1834c1f7bed6bd83990801923f5fabdeedc022cd0",
+  "parts": [
+    {
+      "name": "qwen4_35b_a3b_nvfp4_a16_vision.ninfer",
+      "file_bytes": 32000000000,
+      "payload_bytes": 31992373248
+    },
+    {
+      "name": "qwen4_35b_a3b_nvfp4_a16_vision.ninfer.part-0001",
+      "file_bytes": 10810509056,
+      "payload_bytes": 10810504960
+    }
+  ],
+  "total_file_bytes": 42810509056,
+  "payload_bytes": 42802878208,
+  "object_bytes": 42802671060,
+  "payload_padding_bytes": 207148,
+  "object_groups": {
+    "attention": {
+      "objects": 70,
+      "bytes": 303610880
+    },
+    "attn_hc": {
+      "objects": 120,
+      "bytes": 180305920
+    },
+    "ffn_hc": {
+      "objects": 120,
+      "bytes": 180305920
+    },
+    "gdn": {
+      "objects": 210,
+      "bytes": 1075706880
+    },
+    "hc_head": {
+      "objects": 3,
+      "bytes": 4472832
+    },
+    "mtp": {
+      "objects": 25,
+      "bytes": 510165504
+    },
+    "mtp_activation_auxiliaries": {
+      "objects": 768,
+      "bytes": 3072
+    },
+    "output_head": {
+      "objects": 1,
+      "bytes": 397312000
+    },
+    "ple": {
+      "objects": 5,
+      "bytes": 22396928
+    },
+    "ple_table": {
+      "objects": 1,
+      "bytes": 20800465920
+    },
+    "routed_experts": {
+      "objects": 80,
+      "bytes": 18119516160
+    },
+    "router": {
+      "objects": 40,
+      "bytes": 42106880
+    },
+    "shared_expert": {
+      "objects": 80,
+      "bytes": 133693440
+    },
+    "text_resources": {
+      "objects": 4,
+      "bytes": 13326017
+    },
+    "token_embedding": {
+      "objects": 1,
+      "bytes": 540344320
+    },
+    "vision": {
+      "objects": 333,
+      "bytes": 478937440
+    },
+    "vision_resources": {
+      "objects": 2,
+      "bytes": 947
+    }
+  },
+  "bytes_by_format": {
+    "bf16": 52782560,
+    "fp32": 10752,
+    "fp8_e4m3fn_row_bf16": 20800465920,
+    "nvfp4": 18572504064,
+    "q6_g64_fp16": 397312000,
+    "q8_g32_fp16": 2966268800,
+    "resource": 13326964
+  },
+  "layer_routed_expert_banks": [
+    {
+      "layer": 0,
+      "rank": 0,
+      "type": "linear_attention",
+      "banks": [
+        {
+          "id": "weight/000000",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 13326080,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000001",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 315318016,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 49267200,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 1,
+      "rank": 1,
+      "type": "linear_attention",
+      "banks": [
+        {
+          "id": "weight/000002",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 466313984,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000003",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 768305920,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 71664128,
+      "streamed_ple_table_bytes": 20800465920
+    },
+    {
+      "layer": 2,
+      "rank": 0,
+      "type": "linear_attention",
+      "banks": [
+        {
+          "id": "weight/000004",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 919301888,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000005",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 1221293824,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 49267200,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 3,
+      "rank": 1,
+      "type": "full_attention",
+      "banks": [
+        {
+          "id": "weight/000006",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 1372289792,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000007",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 1674281728,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 43771392,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 4,
+      "rank": 0,
+      "type": "linear_attention",
+      "banks": [
+        {
+          "id": "weight/000008",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 1825277696,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000009",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 2127269632,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 49267200,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 5,
+      "rank": 1,
+      "type": "linear_attention",
+      "banks": [
+        {
+          "id": "weight/000010",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 2278265600,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000011",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 2580257536,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 49267200,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 6,
+      "rank": 0,
+      "type": "linear_attention",
+      "banks": [
+        {
+          "id": "weight/000012",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 2731253504,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000013",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 3033245440,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 49267200,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 7,
+      "rank": 1,
+      "type": "full_attention",
+      "banks": [
+        {
+          "id": "weight/000014",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 3184241408,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000015",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 3486233344,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 43771392,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 8,
+      "rank": 0,
+      "type": "linear_attention",
+      "banks": [
+        {
+          "id": "weight/000016",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 3637229312,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000017",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 3939221248,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 49267200,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 9,
+      "rank": 1,
+      "type": "linear_attention",
+      "banks": [
+        {
+          "id": "weight/000018",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 4090217216,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000019",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 4392209152,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 49267200,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 10,
+      "rank": 0,
+      "type": "linear_attention",
+      "banks": [
+        {
+          "id": "weight/000020",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 4543205120,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000021",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 4845197056,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 49267200,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 11,
+      "rank": 1,
+      "type": "full_attention",
+      "banks": [
+        {
+          "id": "weight/000022",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 4996193024,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000023",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 5298184960,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 43771392,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 12,
+      "rank": 0,
+      "type": "linear_attention",
+      "banks": [
+        {
+          "id": "weight/000024",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 5449180928,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000025",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 5751172864,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 49267200,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 13,
+      "rank": 1,
+      "type": "linear_attention",
+      "banks": [
+        {
+          "id": "weight/000026",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 5902168832,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000027",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 6204160768,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 49267200,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 14,
+      "rank": 0,
+      "type": "linear_attention",
+      "banks": [
+        {
+          "id": "weight/000028",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 6355156736,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000029",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 6657148672,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 49267200,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 15,
+      "rank": 1,
+      "type": "full_attention",
+      "banks": [
+        {
+          "id": "weight/000030",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 6808144640,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000031",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 7110136576,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 43771392,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 16,
+      "rank": 0,
+      "type": "linear_attention",
+      "banks": [
+        {
+          "id": "weight/000032",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 7261132544,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000033",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 7563124480,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 49267200,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 17,
+      "rank": 1,
+      "type": "linear_attention",
+      "banks": [
+        {
+          "id": "weight/000034",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 7714120448,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000035",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 8016112384,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 49267200,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 18,
+      "rank": 0,
+      "type": "linear_attention",
+      "banks": [
+        {
+          "id": "weight/000036",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 8167108352,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000037",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 8469100288,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 49267200,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 19,
+      "rank": 1,
+      "type": "full_attention",
+      "banks": [
+        {
+          "id": "weight/000038",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 8620096256,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000039",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 8922088192,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 43771392,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 20,
+      "rank": 0,
+      "type": "linear_attention",
+      "banks": [
+        {
+          "id": "weight/000040",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 9073084160,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000041",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 9375076096,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 49267200,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 21,
+      "rank": 1,
+      "type": "linear_attention",
+      "banks": [
+        {
+          "id": "weight/000042",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 9526072064,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000043",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 9828064000,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 49267200,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 22,
+      "rank": 0,
+      "type": "linear_attention",
+      "banks": [
+        {
+          "id": "weight/000044",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 9979059968,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000045",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 10281051904,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 49267200,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 23,
+      "rank": 1,
+      "type": "full_attention",
+      "banks": [
+        {
+          "id": "weight/000046",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 10432047872,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000047",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 10734039808,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 43771392,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 24,
+      "rank": 0,
+      "type": "linear_attention",
+      "banks": [
+        {
+          "id": "weight/000048",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 10885035776,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000049",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 11187027712,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 49267200,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 25,
+      "rank": 1,
+      "type": "linear_attention",
+      "banks": [
+        {
+          "id": "weight/000050",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 11338023680,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000051",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 11640015616,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 49267200,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 26,
+      "rank": 0,
+      "type": "linear_attention",
+      "banks": [
+        {
+          "id": "weight/000052",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 11791011584,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000053",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 12093003520,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 49267200,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 27,
+      "rank": 1,
+      "type": "full_attention",
+      "banks": [
+        {
+          "id": "weight/000054",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 12243999488,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000055",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 12545991424,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 43771392,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 28,
+      "rank": 0,
+      "type": "linear_attention",
+      "banks": [
+        {
+          "id": "weight/000056",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 12696987392,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000057",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 12998979328,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 49267200,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 29,
+      "rank": 1,
+      "type": "linear_attention",
+      "banks": [
+        {
+          "id": "weight/000058",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 13149975296,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000059",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 13451967232,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 49267200,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 30,
+      "rank": 0,
+      "type": "linear_attention",
+      "banks": [
+        {
+          "id": "weight/000060",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 13602963200,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000061",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 13904955136,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 49267200,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 31,
+      "rank": 1,
+      "type": "full_attention",
+      "banks": [
+        {
+          "id": "weight/000062",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 14055951104,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000063",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 14357943040,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 43771392,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 32,
+      "rank": 0,
+      "type": "linear_attention",
+      "banks": [
+        {
+          "id": "weight/000064",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 14508939008,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000065",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 14810930944,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 49267200,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 33,
+      "rank": 1,
+      "type": "linear_attention",
+      "banks": [
+        {
+          "id": "weight/000066",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 14961926912,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000067",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 15263918848,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 49267200,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 34,
+      "rank": 0,
+      "type": "linear_attention",
+      "banks": [
+        {
+          "id": "weight/000068",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 15414914816,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000069",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 15716906752,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 49267200,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 35,
+      "rank": 1,
+      "type": "full_attention",
+      "banks": [
+        {
+          "id": "weight/000070",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 15867902720,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000071",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 16169894656,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 43771392,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 36,
+      "rank": 0,
+      "type": "linear_attention",
+      "banks": [
+        {
+          "id": "weight/000072",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 16320890624,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000073",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 16622882560,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 49267200,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 37,
+      "rank": 1,
+      "type": "linear_attention",
+      "banks": [
+        {
+          "id": "weight/000074",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 16773878528,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000075",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 17075870464,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 49267200,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 38,
+      "rank": 0,
+      "type": "linear_attention",
+      "banks": [
+        {
+          "id": "weight/000076",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 17226866432,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000077",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 17528858368,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 49267200,
+      "streamed_ple_table_bytes": 0
+    },
+    {
+      "layer": 39,
+      "rank": 1,
+      "type": "full_attention",
+      "banks": [
+        {
+          "id": "weight/000078",
+          "shape": [
+            262144,
+            2048
+          ],
+          "offset": 17679854336,
+          "bytes": 301991936,
+          "codes_bytes": 268435456,
+          "scales_bytes": 33554432,
+          "divisors_bytes": 2048,
+          "padding_bytes": 0
+        },
+        {
+          "id": "weight/000079",
+          "shape": [
+            524288,
+            512
+          ],
+          "offset": 17981846272,
+          "bytes": 150995968,
+          "codes_bytes": 134217728,
+          "scales_bytes": 16777216,
+          "divisors_bytes": 1024,
+          "padding_bytes": 0
+        }
+      ],
+      "routed_nvfp4_bytes": 452987904,
+      "other_compact_layer_bytes": 43771392,
+      "streamed_ple_table_bytes": 0
+    }
+  ],
+  "hybrid_cuda_budget": [
+    {
+      "rank": 0,
+      "layers": [
+        0,
+        2,
+        4,
+        6,
+        8,
+        10,
+        12,
+        14,
+        16,
+        18,
+        20,
+        22,
+        24,
+        26,
+        28,
+        30,
+        32,
+        34,
+        36,
+        38
+      ],
+      "resident_expert_banks_bytes": 9059758080,
+      "expert_scratch_bytes": 12288,
+      "q6_head_weights_bytes": 198656000,
+      "q6_head_scratch_bytes": 504832,
+      "gdn_state_bytes": 31457280,
+      "gdn_scratch_bytes": 741120,
+      "known_cuda_allocation_bytes": 9291129600,
+      "additional_compact_layer_weights_bytes": 985344000,
+      "streamed_ple_table_bytes": 0,
+      "observed_free_before_bytes": 16339959808,
+      "remaining_before_allocator_and_context_overheads_bytes": 7048830208
+    },
+    {
+      "rank": 1,
+      "layers": [
+        1,
+        3,
+        5,
+        7,
+        9,
+        11,
+        13,
+        15,
+        17,
+        19,
+        21,
+        23,
+        25,
+        27,
+        29,
+        31,
+        33,
+        35,
+        37,
+        39
+      ],
+      "resident_expert_banks_bytes": 9059758080,
+      "expert_scratch_bytes": 12288,
+      "q6_head_weights_bytes": 198656000,
+      "q6_head_scratch_bytes": 504832,
+      "gdn_state_bytes": 31457280,
+      "gdn_scratch_bytes": 741120,
+      "known_cuda_allocation_bytes": 9291129600,
+      "additional_compact_layer_weights_bytes": 952782848,
+      "streamed_ple_table_bytes": 20800465920,
+      "observed_free_before_bytes": 16342056960,
+      "remaining_before_allocator_and_context_overheads_bytes": 7050927360
+    }
+  ],
+  "analytical_copies_per_forward_position": {
+    "staging_host_routed_bytes_read": 566234880,
+    "staging_weight_h2d_bytes": 566231040,
+    "resident_host_routed_bytes_read": 0,
+    "resident_weight_h2d_bytes": 0,
+    "expert_activation_h2d_bytes": 2949120,
+    "expert_output_d2h_bytes": 3932160
+  },
+  "host_qsa_cache_growth": {
+    "qsa_layers": 10,
+    "host_kv_payload_bytes_per_token": 40960,
+    "host_pooled_index_bytes_per_complete_block": 5120,
+    "tokens_per_index_block": 4,
+    "maximum_configured_context_tokens": 1048576
+  }
+}
