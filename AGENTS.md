@@ -41,3 +41,7 @@ Lire [la reprise M05](reports/mission-05/resume.md) et les tâches M05 du regist
 ## Reprise après Mission 06
 
 Utiliser [la reprise M06](reports/mission-06/resume.md). Conserver séparément les résultats A1 à recette quantifiée identique, la qualité A2 par rapport à BF16 et les mesures A3. Une comparaison BF16 proche ou lointaine ne valide pas à elle seule une implémentation NVFP4. Les checkpoints p42, Four-over-Six et DFlash2 sont présents localement. Vérifier leurs empreintes au lieu de les télécharger de nouveau. Les manifestes de worktrees retirés conservent le chemin de l'exécution initiale et les artefacts ont été déplacés sous engine/checkpoints.
+
+### Reprise de la Mission 07
+
+Utiliser le [point de reprise](reports/mission-07/resume.md). Les worktrees expérimentaux partagent le verrou GPU avec le dépôt principal. Pour interpréter une mesure, relever la révision du binaire, le transport, le format KV et le périmètre de chronométrage. Maintenir les gardes numériques de qualification des configurations.

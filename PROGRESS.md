@@ -49,3 +49,7 @@ Branche research/mission-05-cooptimization issue de abe7ac5. TP2 BF16 avec P2P e
 ## Mission 06
 
 Branche research/mission-06-native-fp4-speculation issue de 53ac69a. L'import p42 ModelOpt est sans perte de codes ou échelles et s'exécute sur SM120. Sa comparaison au modèle complet indépendant reste divergente. Four-over-Six poids et activations est exécutable avec résultats de qualité négatifs sur le pilote ARC. DFlash2 est exécuté par SGLang avec le draft réel; le TP2 natif vérifie des blocs réels, dont un bloc capturé, et restaure le curseur au préfixe accepté. SGLang fournit la comparaison BF16 appariée de 32 à 4 096 IDs. [Campagne](reports/mission-06/campaign.md) · [Reprise](reports/mission-06/resume.md).
+
+## Mission 07
+
+Branche `research/mission-07-batched-prefill-dflash` issue de `e8c7269`. Le profilage M=1 et le témoin SGLang BF16 sont conservés dans le [rapport de référence](reports/mission-07/baseline.md). Le TP2 dispose d’un prefill matriciel en chunks, déclenché explicitement. Les options de projection font l’objet de vérifications distinctes. Les étapes ouvertes et les emplacements des traces GPU sont dans le [point de reprise](reports/mission-07/resume.md).

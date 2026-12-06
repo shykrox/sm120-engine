@@ -48,3 +48,7 @@ Exécuter les comparaisons de placement et de capture à fidélité vérifiée. 
 ## Mission 06 — qualification NVFP4 et vérification spéculative
 
 Prioriser la qualification du calcul p42 par comparaison indépendante à poids, échelles et entrées identiques. Préserver le TP2 BF16 comme repli qualifié. Séparer le draft externe vérifié, le bloc de propositions capturé et le vérificateur natif. Étendre ensuite l'intégration DFlash2 et le prefill multi-token. La [campagne M06](reports/mission-06/campaign.md) précise les jalons atteints et les travaux ouverts.
+
+## Mission 07 — prefill matriciel, ModelOpt et DFlash2
+
+Établir la fidélité du TP2 matriciel avant toute sélection automatique, puis comparer à SGLang avec les mêmes IDs et un cache froid. Pour p42, isoler la première divergence avec des trajectoires forcées et les mêmes opérandes quantifiés. Pour DFlash2, vérifier les captures et le backbone avant de mesurer un cycle spéculatif avec commit et rollback. Voir le [point de reprise](reports/mission-07/resume.md).

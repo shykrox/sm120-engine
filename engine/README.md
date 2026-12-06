@@ -67,3 +67,7 @@ python3 -B engine/autotune/tune_gpu.py --output engine/build/profil-nouveau
 Le [format p42](documentation/packed-m06-modelopt.md) importe le checkpoint NVIDIA NVFP4 sans requantifier les codes. L'option `--modelopt Qwen3-8B-modelopt-p42 --cuda-head` sélectionne le checkpoint compilé avec head BF16 sur GPU. Le CLI NVFP4 dynamique accepte `--fouroversix` pour les activations. Ces configurations sont expérimentales et hors sélection automatique. La [procédure de reprise M06](../reports/mission-06/resume.md) relie les artefacts vérifiés, les comparaisons et les gardes.
 
 Le TP2 BF16 accepte `--verify-ids ID[,ID...]` pour vérifier un bloc de propositions fourni explicitement. `--verify-sequential` compare le bloc à la cible séquentielle. Le draft DFlash2 réel a été exercé comme référence externe et ses premières propositions ont été rejouées par ce mode. [Vérification native](../reports/mission-06/native-block.md).
+
+### Prefill matriciel TP2 expérimental
+
+Avec le build TP2 CUDA, `--prefill-chunk 64 --prefill-bf16x2` active les chunks causaux et la projection BF16 compensée. Les tailles de chunk 1 à 256 sont acceptées. Sans ces options, le chemin de référence reste accessible. `--prefill-chunk` seul sélectionne la variante BF16 à un passage qui dépasse la garde numérique dans la campagne M07. Voir le [rapport de qualification](../reports/mission-07/prefill.md).

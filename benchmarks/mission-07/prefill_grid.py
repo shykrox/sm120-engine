@@ -10,7 +10,7 @@ RUNNER = ROOT / "engine/tools/run_cuda.py"
 COMPARE = ROOT / "engine/validation/compare.py"
 
 
-def measure(path, length, chunk, transport, count, logits):
+def measure(path, length, chunk, transport, count, logits, projection):
     ids = ",".join(map(str, ([155, 284, 220, 17] * ((length + 3) // 4))[:length]))
     mode = ["--tp2-nccl", "--collective", "nccl"] if transport == "nccl" else ["--tp2"]
     command = [sys.executable, "-B", str(RUNNER), *mode, "--fused-projections",
@@ -18,6 +18,8 @@ def measure(path, length, chunk, transport, count, logits):
                "--manifest", str(path.with_suffix(".manifest.json"))]
     if chunk:
         command += ["--prefill-chunk", str(chunk)]
+        if projection != "bf16":
+            command.append(f"--prefill-{projection}")
     if logits:
         command.append("--logits")
     with path.open("x") as output:
@@ -33,6 +35,7 @@ def main():
     parser.add_argument("--transport", choices=("p2p", "nccl"), default="p2p")
     parser.add_argument("--generate", type=int, default=8)
     parser.add_argument("--trials", type=int, default=1)
+    parser.add_argument("--projection", choices=("bf16", "bf16x2", "simt"), default="bf16")
     parser.add_argument("--check-logits", action="store_true")
     args = parser.parse_args()
     if min(*args.lengths, args.generate, args.trials) < 1 or min(args.chunks) < 0:
@@ -47,7 +50,7 @@ def main():
             trials = {}
             for chunk in args.chunks:
                 path = output / f"length-{length}-chunk-{chunk}-trial-{trial}.json"
-                data = measure(path, length, chunk, args.transport, args.generate, args.check_logits)
+                data = measure(path, length, chunk, args.transport, args.generate, args.check_logits, args.projection)
                 trials[chunk] = (path, data)
             for chunk, (path, data) in trials.items():
                 row = {key: value for key, value in data.items() if not key.endswith("logits")}
@@ -61,7 +64,7 @@ def main():
                         row["logit_gate"] = check.returncode == 0
                         row["logit_comparison"] = json.loads(check.stdout) if check.stdout else check.stderr.strip()
                 rows.append(row)
-    print(json.dumps({"transport": args.transport, "runs": rows}, indent=2, allow_nan=False))
+    print(json.dumps({"transport": args.transport, "projection": args.projection, "runs": rows}, indent=2, allow_nan=False))
 
 
 if __name__ == "__main__":

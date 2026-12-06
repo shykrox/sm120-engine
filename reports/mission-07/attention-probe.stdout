@@ -1,0 +1,4 @@
+base=0 M=1 parts=1 max_abs=0
+base=253 M=8 parts=2 max_abs=1.3618e-07
+base=1020 M=17 parts=5 max_abs=7.17074e-08
+base=4093 M=5 parts=17 max_abs=2.52584e-08
