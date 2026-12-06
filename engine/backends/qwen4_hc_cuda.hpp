@@ -1,0 +1,29 @@
+#pragma once
+
+#include <memory>
+#include <span>
+#include <vector>
+
+namespace sm120 {
+
+struct Qwen4HcWeightsView {
+    std::span<const float> norm, down, up, inject;
+};
+
+// One block's weights and reusable scratch for the hybrid HC sublayers.
+class Qwen4CudaHc {
+    struct Storage;
+    std::unique_ptr<Storage> storage_;
+
+public:
+    Qwen4CudaHc(int device, size_t hidden, size_t streams, size_t rank, float epsilon,
+                Qwen4HcWeightsView attention, Qwen4HcWeightsView ffn);
+    ~Qwen4CudaHc();
+
+    void mix(bool ffn, std::span<const float> residual, std::vector<float>& mixed,
+             std::vector<float>& injection);
+    void combine(std::span<float> residual, std::span<const float> injection,
+                 std::span<const float> output);
+};
+
+} // namespace sm120
