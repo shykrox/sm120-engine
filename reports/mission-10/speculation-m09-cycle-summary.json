@@ -1,0 +1,84 @@
+{
+  "source": "../mission-09/dflash-replay.json",
+  "greedy_ms_per_emitted": 12.193187,
+  "groups": [
+    {
+      "accepted": 0,
+      "cycles": 9,
+      "emitted": 9,
+      "draft_median_ms": 8.93854,
+      "verify_median_ms": 21.219811,
+      "cost_per_emitted_median_ms": 30.163139,
+      "cost_per_emitted_range_ms": [
+        30.131831,
+        37.155324
+      ],
+      "cycles_below_greedy_average": 0
+    },
+    {
+      "accepted": 1,
+      "cycles": 6,
+      "emitted": 12,
+      "draft_median_ms": 8.933345,
+      "verify_median_ms": 21.188411000000002,
+      "cost_per_emitted_median_ms": 15.058586250000001,
+      "cost_per_emitted_range_ms": [
+        13.216823,
+        15.0869305
+      ],
+      "cycles_below_greedy_average": 0
+    },
+    {
+      "accepted": 2,
+      "cycles": 2,
+      "emitted": 6,
+      "draft_median_ms": 8.936496,
+      "verify_median_ms": 21.2138995,
+      "cost_per_emitted_median_ms": 10.050131833333333,
+      "cost_per_emitted_range_ms": [
+        10.035794666666666,
+        10.064469
+      ],
+      "cycles_below_greedy_average": 2
+    },
+    {
+      "accepted": 4,
+      "cycles": 1,
+      "emitted": 5,
+      "draft_median_ms": 8.945162,
+      "verify_median_ms": 21.196287,
+      "cost_per_emitted_median_ms": 6.0282898000000005,
+      "cost_per_emitted_range_ms": [
+        6.0282898000000005,
+        6.0282898000000005
+      ],
+      "cycles_below_greedy_average": 1
+    },
+    {
+      "accepted": 6,
+      "cycles": 1,
+      "emitted": 7,
+      "draft_median_ms": 8.944251,
+      "verify_median_ms": 21.180737,
+      "cost_per_emitted_median_ms": 4.3035697142857146,
+      "cost_per_emitted_range_ms": [
+        4.3035697142857146,
+        4.3035697142857146
+      ],
+      "cycles_below_greedy_average": 1
+    },
+    {
+      "accepted": 7,
+      "cycles": 1,
+      "emitted": 8,
+      "draft_median_ms": 78.004061,
+      "verify_median_ms": 21.422325,
+      "cost_per_emitted_median_ms": 12.42829825,
+      "cost_per_emitted_range_ms": [
+        12.42829825,
+        12.42829825
+      ],
+      "cycles_below_greedy_average": 0
+    }
+  ]
+}
