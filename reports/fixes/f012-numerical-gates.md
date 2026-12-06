@@ -1,0 +1,8 @@
+# F012 — Contrat numérique fixé avant essais TP2
+
+Ce contrat est enregistré avant toute mesure F012 des variantes modifiant l'ordre des réductions. Il ne valide pas à lui seul la qualité du modèle. La comparaison utilise les mêmes poids, IDs, positions et états initiaux que le build F011 sans instrumentation.
+
+* Les conversions de layout, indices, masques, sélections sparse en l'absence d'égalité, états de checkpoint et rollback doivent préserver exactement les données logiques. La comparaison de flottants dite bit à bit inclut le signe de zéro.
+* Pour une projection réorganisée, les sommes locales et leur réduction sont comparées à une référence indépendante FP64 calculée à partir des mêmes opérandes quantifiés. Sur le jeu défini avant l'essai, erreur absolue maximale ≤ 1e-4 + 1e-3 × maximum absolu de la référence et erreur L2 relative ≤ 1e-3 ; NaN ou Inf inattendu est éliminatoire. Ces limites de dépistage sont motivées par la précision BF16 et la non-associativité FP32, pas par une garantie de qualité en génération.
+* La qualification de bout en bout exige états finis, préservation des transactions sur 40 couches et comparaison à historique forcé des résidus, logits et marges des experts. Toute modification du top-k est analysée avec sa marge ; elle n'est ni automatiquement acceptée ni automatiquement considérée comme une corruption. Une campagne de qualité stratifiée reste nécessaire avant promotion générale.
+* Trois paires alternées, 32 émissions et trois contextes sont nécessaires pour présenter une configuration comme retenue pour sa performance. Les essais ponctuels et composants isolés restent expérimentaux. Aucun seuil ne sera modifié après observation pour qualifier une variante.
