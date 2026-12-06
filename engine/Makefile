@@ -67,3 +67,11 @@ test-state-transaction: $(BUILD)/test-state-transaction
 $(BUILD)/test-qwen4-transaction: tests/qwen4_transaction.cpp memory/state_transaction.hpp memory/paged_kv.hpp runtime/qwen4_block.hpp moe/qwen4_experts.hpp model_formats/qwen4_weights.hpp
 	mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) $< -o $@
+
+.PHONY: test-qwen4-qsa
+test-qwen4-qsa: $(BUILD)/test-qwen4-qsa
+	python3 -B tests/qwen4_qsa_test.py $<
+
+$(BUILD)/test-qwen4-qsa: tests/qwen4_qsa_probe.cpp $(wildcard runtime/qwen4_qsa.hpp) model_formats/qwen4_weights.hpp model_formats/model.hpp
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) $< -o $@
