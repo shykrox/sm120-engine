@@ -226,6 +226,26 @@ class Qwen4Block {
         gdn_prepare_state(trace);
     }
 
+#ifdef SM120_QWEN4_CUDA
+    void gdn_prepare_device(Qwen4BlockTrace& trace, Qwen4DeviceActivation input) {
+        const std::array weights{&a_, &b_, &query_, &key_, &value_, &z_};
+        auto projections = Qwen4DenseMatrix::forward_device_group(weights, input);
+#ifdef SM120_F005_VALIDATE
+        std::vector<float> reference_input;
+        cuda_residual().mix_resident(false, reference_input);
+        if (projections != Qwen4DenseMatrix::forward_group(weights, reference_input))
+            throw std::runtime_error("Q8 device projections differ from host-staged reference");
+#endif
+        trace.gdn_decay = std::move(projections[0]);
+        trace.gdn_beta = std::move(projections[1]);
+        trace.gdn_qkv.reserve(conv_width_);
+        for (size_t i = 2; i < 5; ++i)
+            trace.gdn_qkv.insert(trace.gdn_qkv.end(), projections[i].begin(), projections[i].end());
+        trace.gdn_z = std::move(projections[5]);
+        gdn_prepare_state(trace);
+    }
+#endif
+
     void gdn_prepare_state(Qwen4BlockTrace& trace) {
         for (size_t head = 0; head < value_heads_; ++head) {
             const float control = trace.gdn_decay[head] + dt_bias_[head];
@@ -345,14 +365,29 @@ public:
     template<class Attention>
     std::vector<float> resident_attention(Attention&& attention) {
         Qwen4BlockTrace trace;
-        {
+        if (!is_gdn_) {
             qwen4_profile::Scope phase("hc");
             cuda_residual().mix_resident(false, trace.attention_input);
-        }
-        if (!is_gdn_)
             return attention(trace.attention_input);
+        }
+        if (!grouped_q8_) {
+            {
+                qwen4_profile::Scope phase("hc");
+                cuda_residual().mix_resident(false, trace.attention_input);
+            }
+            qwen4_profile::Scope phase("gdn");
+            gdn_prepare(trace);
+            recurrent(trace);
+            gdn_finish(trace);
+            return std::move(trace.gdn_output);
+        }
+        Qwen4DeviceActivation activation;
+        {
+            qwen4_profile::Scope phase("hc");
+            activation = cuda_residual().mix_device(false);
+        }
         qwen4_profile::Scope phase("gdn");
-        gdn_prepare(trace);
+        gdn_prepare_device(trace, activation);
         recurrent(trace);
         gdn_finish(trace);
         return std::move(trace.gdn_output);

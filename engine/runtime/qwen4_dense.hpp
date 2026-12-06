@@ -36,6 +36,20 @@ public:
         cpu_ = pack.q8_rows(name, rows, columns);
     }
 
+#ifdef SM120_QWEN4_CUDA
+    static std::vector<std::vector<float>> forward_device_group(
+        std::span<const Qwen4DenseMatrix* const> matrices, Qwen4DeviceActivation input) {
+        std::vector<const Qwen4CudaDense*> cuda;
+        cuda.reserve(matrices.size());
+        for (const auto* matrix : matrices) {
+            if (!matrix || !matrix->cuda_)
+                throw std::invalid_argument("Q8 device projection requires CUDA weights");
+            cuda.push_back(matrix->cuda_.get());
+        }
+        return Qwen4CudaDense::read_device_group(Qwen4CudaDense::project_device_group(cuda, input));
+    }
+#endif
+
     static std::vector<std::vector<float>> forward_group(std::span<const Qwen4DenseMatrix* const> matrices,
                                                          std::span<const float> input, size_t tokens = 1) {
 #ifdef SM120_QWEN4_CUDA

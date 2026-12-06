@@ -74,6 +74,7 @@ struct Qwen4CudaDense::Storage {
     float *batch_input = nullptr, *batch_output = nullptr;
     size_t input_capacity = 0, output_capacity = 0;
     cudaStream_t stream = nullptr;
+    cudaEvent_t output_ready = nullptr;
     qwen4_profile::CudaEvents events;
 
     Storage(int device, size_t rows, size_t columns, size_t codes, size_t scales)
@@ -84,6 +85,9 @@ struct Qwen4CudaDense::Storage {
         if (cudaGetDevice(&previous) != cudaSuccess || cudaSetDevice(device) != cudaSuccess)
             return;
         events.release();
+        if (stream)
+            cudaStreamSynchronize(stream);
+        if (output_ready) cudaEventDestroy(output_ready);
         if (stream)
             cudaStreamDestroy(stream);
         cudaFree(batch_output);
@@ -116,6 +120,7 @@ Qwen4CudaDense::Qwen4CudaDense(int device, size_t rows, size_t columns, size_t c
     check(cudaMemcpy(w.scales, scales.data(), scales.size_bytes(), cudaMemcpyHostToDevice), "upload Q8 scales");
     check(cudaStreamSynchronize(nullptr), "complete CUDA Q8 weight upload");
     check(cudaStreamCreateWithFlags(&w.stream, cudaStreamNonBlocking), "create CUDA Q8 stream");
+    check(cudaEventCreateWithFlags(&w.output_ready, cudaEventDisableTiming), "create Q8 projection event");
     w.events.initialize();
 }
 
@@ -145,6 +150,63 @@ std::vector<float> Qwen4CudaDense::forward(std::span<const float> activation) co
     }
     return output;
 }
+std::vector<Qwen4DeviceActivation> Qwen4CudaDense::project_device_group(
+    std::span<const Qwen4CudaDense* const> matrices, Qwen4DeviceActivation input) {
+    if (matrices.empty() || !matrices.front() || !input.data || !input.ready)
+        throw std::invalid_argument("invalid Q8 device projection group");
+    const auto& first = *matrices.front()->weights_;
+    for (const auto* matrix : matrices)
+        if (!matrix || matrix->weights_->device != input.device || matrix->weights_->columns != input.size)
+            throw std::invalid_argument("Q8 device activation belongs to another device or has wrong width");
+    DeviceScope current(input.device);
+    check(cudaStreamWaitEvent(first.stream, static_cast<cudaEvent_t>(input.ready), 0), "wait for Q8 device input");
+    std::vector<Qwen4DeviceActivation> result;
+    result.reserve(matrices.size());
+    try {
+        for (const auto* matrix : matrices) {
+            const auto& w = *matrix->weights_;
+            q8_rows<<<(w.rows + warps - 1) / warps, warp_size * warps, 0, first.stream>>>(
+                w.codes, w.scales, input.data, w.output, w.rows, w.columns,
+                w.code_stride, w.scale_stride / sizeof(__half));
+            check(cudaGetLastError(), "launch Q8 device projection");
+            check(cudaEventRecord(w.output_ready, first.stream), "publish Q8 device output");
+            result.push_back({w.output, w.rows, w.device, w.output_ready});
+        }
+    } catch (...) {
+        cudaStreamSynchronize(first.stream);
+        throw;
+    }
+    return result;
+}
+
+std::vector<std::vector<float>> Qwen4CudaDense::read_device_group(
+    std::span<const Qwen4DeviceActivation> outputs) {
+    if (outputs.empty())
+        return {};
+    const int device = outputs.front().device;
+    for (const auto& output : outputs)
+        if (!output.data || !output.ready || output.device != device || device < 0)
+            throw std::invalid_argument("invalid Q8 device output group");
+    DeviceScope current(device);
+    std::vector<std::vector<float>> result;
+    result.reserve(outputs.size());
+    try {
+        for (const auto& output : outputs)
+            check(cudaStreamWaitEvent(nullptr, static_cast<cudaEvent_t>(output.ready), 0),
+                  "wait for Q8 device output");
+        for (const auto& output : outputs) {
+            result.emplace_back(output.size);
+            check(cudaMemcpyAsync(result.back().data(), output.data, output.size * sizeof(float),
+                                  cudaMemcpyDeviceToHost, nullptr), "read Q8 device output");
+        }
+        check(cudaStreamSynchronize(nullptr), "complete Q8 device group read");
+    } catch (...) {
+        cudaStreamSynchronize(nullptr);
+        throw;
+    }
+    return result;
+}
+
 std::vector<std::vector<float>> Qwen4CudaDense::forward_group(
     std::span<const Qwen4CudaDense* const> matrices, std::span<const float> activation, size_t tokens) {
     if (matrices.empty())

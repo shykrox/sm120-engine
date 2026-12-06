@@ -1,0 +1,43 @@
+{
+  "baseline_commit": "0694958362ed9696c8590d6ad3c76bda6b48b3d9",
+  "benchmark": {
+    "before": [
+      {
+        "decode_median_ms": 27.249869,
+        "sha256": "2e07f2af7ae3285a1d4427db4ed4cd4cc468e6c82c52c1eaf5a487c8da9e2590"
+      },
+      {
+        "decode_median_ms": 27.549797,
+        "sha256": "5344cee4e82607afa19eb7fcefc076185bee5cbee89f529dddbe90c57d5c8eaf"
+      },
+      {
+        "decode_median_ms": 27.343165,
+        "sha256": "fcf873fc0d51045e8d80bf41fc616fa48c97a0232f78c2d2ad91c1f96c9060df"
+      }
+    ],
+    "after": [
+      {
+        "decode_median_ms": 26.87533,
+        "sha256": "aaf763b67ba016605a176ee55262450b70697c291b12d146db04561d28ea6222"
+      },
+      {
+        "decode_median_ms": 26.878585,
+        "sha256": "4f36fe60681b017144361dfbfa3ffdc80458f2745e936d7eca54c0c572a08790"
+      },
+      {
+        "decode_median_ms": 26.901328,
+        "sha256": "489863aa26aab0f722055c532285364bc0e4923531da9e7311782fc9845b80d9"
+      }
+    ]
+  },
+  "profile_token_16": {
+    "f004_sync": 168,
+    "f005_sync": 138,
+    "f004_copies": 782,
+    "f005_copies": 722,
+    "f004_h2d": 2604544,
+    "f005_h2d": 2358784,
+    "f004_d2h": 4266504,
+    "f005_d2h": 4020744
+  }
+}

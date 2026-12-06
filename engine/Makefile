@@ -189,3 +189,10 @@ $(BUILD)/qwen4-error-recovery-test.o: tests/qwen4_graph_error_recovery.cpp $(wil
 
 $(BUILD)/test-qwen4-error-recovery: $(BUILD)/qwen4-error-recovery-test.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-experts-f004.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o
 	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@
+
+$(BUILD)/qwen4-q8-device-test.o: tests/qwen4_q8_device.cu backends/qwen4_dense_cuda.hpp
+	mkdir -p $(BUILD)
+	$(NVCC) -std=c++20 -O3 -arch=sm_120 -c $< -o $@
+
+$(BUILD)/test-qwen4-q8-device: $(BUILD)/qwen4-q8-device-test.o $(BUILD)/qwen4-dense-cuda.o
+	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -o $@

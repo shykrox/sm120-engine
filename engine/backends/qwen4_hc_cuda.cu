@@ -357,14 +357,18 @@ std::vector<float> Qwen4CudaHc::download_residual() {
     return output;
 }
 
-Qwen4DeviceActivation Qwen4CudaHc::mix_device_ffn() {
+Qwen4DeviceActivation Qwen4CudaHc::mix_device(bool ffn) {
     const auto& w = *storage_;
     if (!w.residual_ready)
         throw std::logic_error("Qwen4 resident HC is not initialized");
     const DeviceScope current(w.device);
-    w.enqueue_mix(true);
-    check(cudaEventRecord(w.residual_ready, w.stream), "publish Qwen4 FFN activation");
+    w.enqueue_mix(ffn);
+    check(cudaEventRecord(w.residual_ready, w.stream), "publish Qwen4 HC activation");
     return {w.mixed, w.hidden, w.device, w.residual_ready};
+}
+
+Qwen4DeviceActivation Qwen4CudaHc::mix_device_ffn() {
+    return mix_device(true);
 }
 
 void Qwen4CudaHc::mix_resident(bool ffn, std::vector<float>& mixed) {
