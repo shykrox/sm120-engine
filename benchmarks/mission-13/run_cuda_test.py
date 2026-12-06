@@ -13,7 +13,11 @@ def main():
     parser.add_argument("binary", type=Path)
     parser.add_argument("pack", type=Path)
     parser.add_argument("manifest", type=Path)
+    parser.add_argument("--test-arg", action="append", default=[], help="append an argument after the pack path")
+    parser.add_argument("--timeout", type=int, default=120)
     args = parser.parse_args()
+    if args.timeout <= 0:
+        parser.error("timeout must be positive")
     binary, pack = (path.resolve(strict=True) for path in (args.binary, args.pack))
     if args.manifest.exists():
         parser.error("manifest already exists")
@@ -22,8 +26,8 @@ def main():
         "podman", "run", "--rm", "--name", name, "--network=none", "--pull=never",
         "--read-only", "--cap-drop=ALL", "--device", "nvidia.com/gpu=all",
         "-v", f"{binary.parent}:/binary:ro,z", "-v", f"{pack.parent}:/models:ro,z",
-        "--entrypoint", f"/binary/{binary.name}", guard.IMAGE, f"/models/{pack.name}",
-    ], name, args.manifest.resolve(), timeout_seconds=120)
+        "--entrypoint", f"/binary/{binary.name}", guard.IMAGE, f"/models/{pack.name}", *args.test_arg,
+    ], name, args.manifest.resolve(), timeout_seconds=args.timeout)
 
 
 if __name__ == "__main__":

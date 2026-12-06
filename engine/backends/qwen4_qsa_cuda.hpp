@@ -8,6 +8,10 @@
 
 namespace sm120 {
 
+#ifdef SM120_F007_QSA_TRACE
+struct Qwen4QsaTrace;
+#endif
+
 class Qwen4CudaQsaCache {
     struct Storage;
     std::unique_ptr<Storage> storage_;
@@ -25,7 +29,14 @@ public:
                         std::span<const float> query_norm, std::span<const float> key_norm,
                         std::span<const float> index_query_norm, std::span<const float> index_key_norm);
     // Projections are ordered Q, K, V, gate, index key, and (sparse only) index query.
-    Qwen4DeviceActivation attend_device(size_t position, std::span<const Qwen4DeviceActivation> projections);
+    Qwen4DeviceActivation attend_device(size_t position, std::span<const Qwen4DeviceActivation> projections
+#ifdef SM120_F007_QSA_TRACE
+                                       , bool capture = false
+#endif
+    );
+#ifdef SM120_F007_QSA_TRACE
+    void read_trace(Qwen4QsaTrace& trace) const;
+#endif
     void wait_for_consumer(Qwen4DeviceActivation consumer);
     void synchronize() noexcept;
     void read_pending_sum(size_t position, std::span<float> sum);

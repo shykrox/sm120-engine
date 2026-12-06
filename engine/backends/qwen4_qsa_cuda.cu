@@ -1,5 +1,9 @@
 #include "qwen4_qsa_cuda.hpp"
 
+#ifdef SM120_F007_QSA_TRACE
+#include "../runtime/qwen4_qsa_trace.hpp"
+#endif
+
 #include <cub/device/device_radix_sort.cuh>
 #include <cuda_bf16.h>
 #include <cuda_fp16.h>
@@ -294,6 +298,10 @@ struct Qwen4CudaQsaCache::Storage {
     float epsilon = 0.0f;
     int* invalid = nullptr;
     cudaEvent_t ready = nullptr;
+#ifdef SM120_F007_QSA_TRACE
+    float* trace_rows = nullptr;
+    size_t captured_position = size_t(-1);
+#endif
 
     Storage(int device, Shape shape) : device(device), shape(shape) {}
 
@@ -320,6 +328,9 @@ struct Qwen4CudaQsaCache::Storage {
         cudaFree(invalid);
         cudaFree(frequency);
         cudaFree(raw_index);
+#ifdef SM120_F007_QSA_TRACE
+        cudaFree(trace_rows);
+#endif
         cudaFree(sort_scratch);
         cudaFree(ids);
         cudaFree(arena);
@@ -460,7 +471,11 @@ void Qwen4CudaQsaCache::prepare_device(
 }
 
 Qwen4DeviceActivation Qwen4CudaQsaCache::attend_device(
-    size_t position, std::span<const Qwen4DeviceActivation> projections) {
+    size_t position, std::span<const Qwen4DeviceActivation> projections
+#ifdef SM120_F007_QSA_TRACE
+    , bool capture
+#endif
+) {
     auto& w = *storage_;
     const auto& s = w.shape;
     const bool sparse = (position + 1) / s.block_size > s.block_budget;
@@ -474,6 +489,11 @@ Qwen4DeviceActivation Qwen4CudaQsaCache::attend_device(
             projections[i].size != widths[i])
             throw std::invalid_argument("invalid resident CUDA QSA projection");
     const DeviceScope current(w.device);
+#ifdef SM120_F007_QSA_TRACE
+    w.captured_position = size_t(-1);
+    if (capture && !w.trace_rows)
+        check(cudaMalloc(&w.trace_rows, 2 * w.query_width() * sizeof(float)), "allocate CUDA QSA trace rows");
+#endif
     try {
         for (const auto& projection : projections)
             check(cudaStreamWaitEvent(w.stream, static_cast<cudaEvent_t>(projection.ready), 0),
@@ -504,16 +524,81 @@ Qwen4DeviceActivation Qwen4CudaQsaCache::attend_device(
             check(cudaGetLastError(), "prepare CUDA QSA index query");
         }
         w.enqueue_attention(position, projections[2].data, true);
+#ifdef SM120_F007_QSA_TRACE
+        if (capture) {
+            const auto bytes = w.query_width() * sizeof(float);
+            check(cudaMemcpyAsync(w.trace_rows, w.output, bytes, cudaMemcpyDeviceToDevice, w.stream),
+                  "capture CUDA QSA ungated output");
+            check(cudaMemcpyAsync(w.trace_rows + w.query_width(), projections[3].data, bytes,
+                                  cudaMemcpyDeviceToDevice, w.stream), "capture CUDA QSA gate input");
+        }
+#endif
         gate_output<<<ceil_div(w.query_width(), threads), threads, 0, w.stream>>>(
             w.output, projections[3].data, w.query_width(), w.invalid);
         check(cudaGetLastError(), "gate CUDA QSA attention output");
         check(cudaEventRecord(w.ready, w.stream), "publish CUDA QSA output");
+#ifdef SM120_F007_QSA_TRACE
+        if (capture)
+            w.captured_position = position;
+#endif
     } catch (...) {
         cudaStreamSynchronize(w.stream);
         throw;
     }
     return {w.output, w.query_width(), w.device, w.ready};
 }
+
+#ifdef SM120_F007_QSA_TRACE
+void Qwen4CudaQsaCache::read_trace(Qwen4QsaTrace& trace) const {
+    const auto& w = *storage_;
+    const auto& s = w.shape;
+    const auto position = trace.position;
+    if (position != w.captured_position)
+        throw std::logic_error("requested QSA position was not captured");
+    const size_t visible = position + 1;
+    const bool sparse = visible / s.block_size > s.block_budget;
+    const bool publish_pool = visible % s.block_size == 0;
+    std::vector<__nv_bfloat16> key(w.kv_width());
+    std::vector<__half> value(w.kv_width()), pool(publish_pool ? s.index_dim : 0);
+    trace.query.resize(w.query_width());
+    trace.index_key.resize(s.index_dim);
+    trace.index_query.resize(sparse ? w.index_width() : 0);
+    trace.gate.resize(w.query_width());
+    trace.attended.resize(w.query_width());
+    trace.gated.resize(w.query_width());
+    const DeviceScope current(w.device);
+    const auto copy = [&](auto& target, const auto* source) {
+        check(cudaMemcpyAsync(target.data(), source, target.size() * sizeof(*source),
+                              cudaMemcpyDeviceToHost, w.stream), "read CUDA QSA staged tensor");
+    };
+    try {
+        copy(trace.query, w.query);
+        check(cudaMemcpy2DAsync(key.data(), sizeof(key[0]), w.keys + position, s.capacity * sizeof(key[0]),
+                               sizeof(key[0]), key.size(), cudaMemcpyDeviceToHost, w.stream),
+              "read CUDA QSA cached key");
+        copy(value, w.values + position * w.kv_width());
+        copy(trace.index_key, w.raw_index + position * s.index_dim);
+        if (sparse)
+            copy(trace.index_query, w.index_query);
+        if (publish_pool)
+            copy(pool, w.pools + (visible / s.block_size - 1) * s.index_dim);
+        copy(trace.attended, w.trace_rows);
+        copy(trace.gate, w.trace_rows + w.query_width());
+        copy(trace.gated, w.output);
+        check(cudaStreamSynchronize(w.stream), "finish reading CUDA QSA trace");
+    } catch (...) {
+        cudaStreamSynchronize(w.stream);
+        throw;
+    }
+    trace.key.resize(key.size());
+    trace.value.resize(value.size());
+    trace.pooled_key.resize(pool.size());
+    std::ranges::transform(key, trace.key.begin(), [](__nv_bfloat16 x) { return __bfloat162float(x); });
+    const auto widen = [](__half x) { return __half2float(x); };
+    std::ranges::transform(value, trace.value.begin(), widen);
+    std::ranges::transform(pool, trace.pooled_key.begin(), widen);
+}
+#endif
 
 void Qwen4CudaQsaCache::wait_for_consumer(Qwen4DeviceActivation consumer) {
     const auto& w = *storage_;

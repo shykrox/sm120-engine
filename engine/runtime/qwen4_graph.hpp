@@ -384,7 +384,12 @@ public:
     }
 
 #ifdef SM120_QWEN4_CUDA
+#ifdef SM120_F007_QSA_TRACE
+    template<class Observer = void>
+    std::vector<float> step_resident(uint64_t token, Observer* observer = nullptr) {
+#else
     std::vector<float> step_resident(uint64_t token) {
+#endif
         validate_cache_position();
         if (position_ == max_positions_)
             throw std::out_of_range("Qwen4 context limit reached");
@@ -431,7 +436,17 @@ public:
                 } else if (layer.qsa && layer.qsa->uses_cuda_device()) {
                     qwen4_profile::Scope phase("qsa");
                     const auto input = residual.mix_device(false);
+#ifdef SM120_F007_QSA_TRACE
+                    bool capture = false;
+                    if constexpr (!std::is_void_v<Observer>)
+                        capture = observer && observer->layer() == index && observer->capture(position_);
+                    const auto attention = layer.qsa->forward_device(input, capture);
+                    if constexpr (!std::is_void_v<Observer>)
+                        if (observer && observer->layer() == index)
+                            observer->record(position_, input, attention, *layer.qsa);
+#else
                     const auto attention = layer.qsa->forward_device(input);
+#endif
                     const auto consumed = residual.combine_device(attention);
                     layer.qsa->finish_device(consumed);
                 } else {

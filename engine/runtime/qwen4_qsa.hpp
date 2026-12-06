@@ -1,6 +1,7 @@
 #pragma once
 
 #include "qwen4_dense.hpp"
+#include "qwen4_qsa_trace.hpp"
 
 #include <charconv>
 #include <numeric>
@@ -10,13 +11,6 @@
 #endif
 
 namespace sm120 {
-
-struct Qwen4QsaTrace {
-    size_t position = 0;
-    std::vector<float> query, key, value, index_query, index_key, pooled_key, block_scores;
-    std::vector<size_t> selected;
-    std::vector<float> attended, gated, output;
-};
 
 // Single-sequence, text-only reference for the unquantized QSA cache profile.
 class Qwen4Qsa {
@@ -343,6 +337,9 @@ class Qwen4Qsa {
             trace->selected = selected;
             trace->attended = attended;
             trace->gated = std::move(gated);
+#ifdef SM120_F007_QSA_TRACE
+            trace->gate = std::move(gate);
+#endif
         }
 
         // Publish the K/V and index state only after the output succeeds.
@@ -418,7 +415,11 @@ public:
 
     bool uses_cuda_device() const noexcept { return resident_; }
 
-    Qwen4DeviceActivation forward_device(Qwen4DeviceActivation input) {
+    Qwen4DeviceActivation forward_device(Qwen4DeviceActivation input
+#ifdef SM120_F007_QSA_TRACE
+                                         , bool capture = false
+#endif
+    ) {
         device_selection_current_ = false;
         const size_t position = size();
         if (!resident_ || position >= max_positions_)
@@ -428,7 +429,11 @@ public:
         try {
             const auto projections = Qwen4DenseMatrix::project_device_group(
                 std::span(weights).first(sparse ? weights.size() : weights.size() - 1), input);
-            const auto gated = cuda_cache_->attend_device(position, projections);
+            const auto gated = cuda_cache_->attend_device(position, projections
+#ifdef SM120_F007_QSA_TRACE
+                                                          , capture
+#endif
+            );
             query_.wait_device_consumer(gated);
             const std::array output_weights{&output_};
             const auto output = Qwen4DenseMatrix::project_device_group(output_weights, gated).front();
@@ -458,6 +463,15 @@ public:
         trace.position = cuda_position_ - 1;
         cuda_cache_->read_selection(trace.position, trace.selected, trace.block_scores);
     }
+
+#ifdef SM120_F007_QSA_TRACE
+    Qwen4QsaTrace trace_device_tensors() {
+        Qwen4QsaTrace trace;
+        trace_device_selection(trace);
+        cuda_cache_->read_trace(trace);
+        return trace;
+    }
+#endif
 
     void synchronize_device() noexcept {
         if (resident_) {

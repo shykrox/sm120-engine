@@ -73,7 +73,7 @@ $(BUILD)/test-qwen4-transaction: tests/qwen4_transaction.cpp memory/state_transa
 test-qwen4-qsa: $(BUILD)/test-qwen4-qsa
 	python3 -B tests/qwen4_qsa_test.py $<
 
-$(BUILD)/test-qwen4-qsa: tests/qwen4_qsa_probe.cpp runtime/qwen4_qsa.hpp runtime/qwen4_dense.hpp model_formats/qwen4_weights.hpp model_formats/model.hpp
+$(BUILD)/test-qwen4-qsa: tests/qwen4_qsa_probe.cpp runtime/qwen4_qsa.hpp runtime/qwen4_qsa_trace.hpp runtime/qwen4_dense.hpp model_formats/qwen4_weights.hpp model_formats/model.hpp
 	mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) $< -o $@
 
@@ -255,4 +255,15 @@ $(BUILD)/qwen4-f007-error-recovery-test.o: tests/qwen4_f007_graph_error_recovery
 	$(CXX) $(CXXFLAGS) -DSM120_QWEN4_CUDA -DSM120_F004_INJECT -c $< -o $@
 
 $(BUILD)/test-qwen4-f007-error-recovery: $(BUILD)/qwen4-f007-error-recovery-test.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-gdn-prepare-cuda.o $(BUILD)/qwen4-experts-f004.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o
+	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@
+
+$(BUILD)/qwen4-qsa-real-trace-test.o: tests/qwen4_qsa_real_trace.cpp $(wildcard runtime/qwen4_*.hpp) $(wildcard backends/qwen4_*_cuda.hpp) model_formats/qwen4_weights.hpp
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -DSM120_QWEN4_CUDA -DSM120_F007_QSA_TRACE -c $< -o $@
+
+$(BUILD)/qwen4-qsa-trace-cuda.o: backends/qwen4_qsa_cuda.cu backends/qwen4_qsa_cuda.hpp runtime/qwen4_qsa_trace.hpp
+	mkdir -p $(BUILD)
+	$(NVCC) -std=c++20 -O3 -arch=sm_120 -DSM120_F007_QSA_TRACE -c $< -o $@
+
+$(BUILD)/test-qwen4-qsa-real-trace: $(BUILD)/qwen4-qsa-real-trace-test.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-gdn-prepare-cuda.o $(BUILD)/qwen4-experts-cuda.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-trace-cuda.o $(BUILD)/qwen4-router-cuda.o
 	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@
