@@ -1,0 +1,98 @@
+{
+  "header_sha256": "8898b11fc458f1da8de484d1834c1f7bed6bd83990801923f5fabdeedc022cd0",
+  "block_trace_sha256": "5732db35cccb71aa75aa8420a189245ac8d672f6c58f850d276cb919699f5be1",
+  "vocab_size": 248320,
+  "public_token_count": 248077,
+  "cases": {
+    "zero": {
+      "collapse": {
+        "max_abs": 0.0,
+        "relative_l2": 0.0,
+        "different": 0,
+        "float32_le_sha256": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47"
+      },
+      "q6_same_activation": {
+        "max_abs": 0.0,
+        "relative_l2": 0.0,
+        "different": 0,
+        "float32_le_sha256": "895365e27ed4255bccdcabe85bebf7c22aaaeebab375264d8e90eae30dc28399"
+      },
+      "logits": {
+        "max_abs": 0.0,
+        "relative_l2": 0.0,
+        "different": 0,
+        "float32_le_sha256": "895365e27ed4255bccdcabe85bebf7c22aaaeebab375264d8e90eae30dc28399"
+      },
+      "public_argmax": 0
+    },
+    "asymmetric": {
+      "collapse": {
+        "max_abs": 0.0001220703125,
+        "relative_l2": 3.382204032746885e-06,
+        "different": 5,
+        "float32_le_sha256": "600b711bad31e17b1de4b675ccfbff85489cccb9d023b867a042242cff54f3ca"
+      },
+      "q6_same_activation": {
+        "max_abs": 0.00390625,
+        "relative_l2": 1.2077511574340835e-05,
+        "different": 35,
+        "float32_le_sha256": "3c59b01a05051910b264e7bbbff416caf016ad0901fb4c29f4a434c6d4c6f138"
+      },
+      "logits": {
+        "max_abs": 0.0078125,
+        "relative_l2": 0.00013052094705370406,
+        "different": 821,
+        "float32_le_sha256": "3c59b01a05051910b264e7bbbff416caf016ad0901fb4c29f4a434c6d4c6f138"
+      },
+      "public_argmax": 7541
+    },
+    "block0_pos9_token13": {
+      "collapse": {
+        "max_abs": 2.9802322387695312e-08,
+        "relative_l2": 7.63479470426759e-10,
+        "different": 1,
+        "float32_le_sha256": "6091a5165aff29daa738efc2498bc281ff604b43f1b7036ad730552e613a9cd3"
+      },
+      "q6_same_activation": {
+        "max_abs": 0.00390625,
+        "relative_l2": 2.485767599975187e-05,
+        "different": 64,
+        "float32_le_sha256": "8db91e5ec8d012b2d7d737bd5586f459b548ddb53e7654438b9ac96461f72e07"
+      },
+      "logits": {
+        "max_abs": 0.00390625,
+        "relative_l2": 2.4857626938457233e-05,
+        "different": 63,
+        "float32_le_sha256": "8db91e5ec8d012b2d7d737bd5586f459b548ddb53e7654438b9ac96461f72e07"
+      },
+      "public_argmax": 225600
+    }
+  },
+  "runtime": {
+    "device": "NVIDIA GeForce RTX 5080",
+    "physical_index": 0,
+    "driver": "620.73.04",
+    "cuda_compilation": "13.5.0",
+    "compile_image": "sha256:d3fa71793540a2b76ab227ee00016e754da2758b7a51b49bc8a72543af5a8bc2",
+    "oracle_image": "sha256:e053b8831b8cbd7e8dfd32e00c542ce0ab932b7568c6df1815c67946f27c71e4",
+    "gpu_weight_bytes": 397312000,
+    "gpu_scratch_bytes": 1001472,
+    "projection_wall_ms_by_case": {
+      "zero": 0.779286,
+      "asymmetric": 0.714714,
+      "block0_pos9_token13": 0.690037
+    },
+    "sha256": {
+      "binary": "2570f57cf4a9bc8c114609e4a2d25ad3199666d079579053608707d89ce38224",
+      "engine/backends/qwen4_head_cuda.cu": "6b8fb6023a73b3672352932b8b3acb06eeb1721cdcf3c639aaef11cd6f8945a0",
+      "engine/backends/qwen4_head_cuda.hpp": "5f32f8824db06e9d0467ff032fe366fc1c605e85afb770a1b1dd74323ffffeff",
+      "engine/runtime/qwen4_head.hpp": "14aefb8bce8f92e8bc1fba8bc11a95fb0f3fd49be328136d2d5e64006189254e",
+      "engine/tests/qwen4_head_cuda_probe.cpp": "1642fe825526723248de5e98e6984352702a738a1cd35c961d7b0993d44b409d"
+    },
+    "guard_checks": 15,
+    "guard_before_utc": "2026-12-06T11:05:02.005241+00:00",
+    "guard_last_utc": "2026-12-06T11:05:07.802051+00:00",
+    "guard_container_removed": true,
+    "guard_exit": 0
+  }
+}

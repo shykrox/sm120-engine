@@ -29,6 +29,22 @@ OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=2 python3 -B \
 
 Sur Godzilla, la compilation utilise l'image locale CUDA `711046230a9b` sans GPU. L'exécution NumPy utilise l'image locale SGLang `8aeb1595ac55`. Le pack et la trace `engine/build/m10/block/cpp-full.json` sont montés en lecture seule.
 
+## Projection CUDA sur la RTX 5080
+
+Le composant hybride conserve le mélange HC sur CPU et charge une seule fois les 397 312 000 octets des trois plans Q6 sur le GPU choisi. Un warp accumule une ligne par FMA FP32 puis arrondit le logit en BF16. Le composant copie l'activation et récupère les logits sur son propre stream CUDA. `Qwen4CudaHead::forward` accepte le même résidu que la référence CPU. [Backend](../../engine/backends/qwen4_head_cuda.cu) · [Sonde CUDA](../../engine/tests/qwen4_head_cuda_probe.cpp)
+
+Sur la RTX 5080 d'indice 0, l'oracle retrouve les trois argmax publics. L'écart maximal de la projection seule vaut 0,00390625, avec une erreur L2 relative de 1,21 × 10⁻⁵ sur le cas asymétrique et de 2,49 × 10⁻⁵ sur le résidu issu du bloc 0. La projection résidente prend 0,690 à 0,779 ms pour les trois appels uniques, copies hôte incluses. Le chronométrage exclut le HC et le chargement du pack. [Mesures, environnement et empreintes](qwen4-head-cuda-numerics.json)
+
+Pour rejouer, compiler la sonde ci-dessous dans le répertoire temporaire, puis l'utiliser comme argument `probe` du même oracle, avec le seul GPU visé exposé au conteneur. Le lancement sur Godzilla passe par `run_guarded` et le verrou de la Mission 02. [Runner partagé](../../benchmarks/mission-06/run_sglang.py)
+
+```bash
+nvcc -O3 -std=c++20 -arch=sm_120 -Xcompiler=-fopenmp \
+  engine/backends/qwen4_head_cuda.cu engine/tests/qwen4_head_cuda_probe.cpp \
+  -o "$tmp_head/test-qwen4-head-cuda"
+```
+
 ## Vérification du nettoyage
 
 Les conteneurs temporaires `m11-head-*` sont absents de `podman ps -a`. Les essais sans accès réseau ont libéré leurs montages et ne créaient aucun port. `lsof` n'a trouvé aucun fichier ouvert dans `/dev/shm/sm120-m11-head.acpaxIF5` avant le retrait des cinq binaires et de la copie temporaire des mesures. Le contrôle final confirme l'absence du répertoire. Aucun cache applicatif ni transfert volumineux sur disque. Le pack, la trace M10 et les preuves compactes sont conservés. Les services `ai-lan`, `comfyui`, `gpustack` et `opencode-ai` sont restés actifs. Aucune configuration stable modifiée.
+
+Le même contrôle a permis de retirer le binaire et les trois fichiers d'exécution dans `/dev/shm/sm120-m11-head-gpu.mCUBbCes`, puis le répertoire. Le runner a confirmé la suppression du conteneur CUDA. Les deux GPU sont revenus à 270 Mio et 0 % d'utilisation et seul le processus résident ComfyUI figurait au contrôle des contextes CUDA.

@@ -82,6 +82,14 @@ class Qwen4Head {
     }
 
 public:
+    struct ProjectionView {
+        size_t rows;
+        size_t columns;
+        std::span<const unsigned char> low_codes;
+        std::span<const unsigned char> high_codes;
+        std::span<const float> scales;
+    };
+
     explicit Qwen4Head(Qwen4Weights& pack)
         : hidden_(pack.hidden_size()), vocab_(pack.vocab_size()),
           rank_(pack.configuration().at("hc_lowrank").integer()), groups_(hidden_ / group_width) {
@@ -100,6 +108,10 @@ public:
         down_ = pack.q8_rows("text/hc_head/down", rank_, wide);
         up_ = pack.q8_rows("text/hc_head/up", wide, rank_);
         load_projection(pack);
+    }
+
+    ProjectionView projection() const {
+        return {vocab_, hidden_, low_codes_, high_codes_, scales_};
     }
 
     // The small-token Q8 HC mixer uses FP16 operands for Down and Up, then
