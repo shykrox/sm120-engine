@@ -1,5 +1,6 @@
 #include "qwen4_inference.hpp"
 
+#include <bit>
 #include <charconv>
 #include <iomanip>
 #include <iostream>
@@ -20,6 +21,15 @@ static void array(const Range& values) {
         std::cout << (index ? "," : "") << values[index];
     std::cout << ']';
 }
+
+#if defined(SM120_QWEN4_CUDA) && defined(SM120_F011_RESIDUAL_TRACE)
+static void f32_bits(std::span<const float> values) {
+    std::cout << '[';
+    for (size_t i = 0; i < values.size(); ++i)
+        std::cout << (i ? "," : "") << std::bit_cast<uint32_t>(values[i]);
+    std::cout << ']';
+}
+#endif
 
 static std::optional<sm120::Qwen4GpuMode> m13_ablation(std::string_view mode) {
     const bool fast_hc = mode == "sgemv" || mode == "sgemv-ple";
@@ -183,7 +193,12 @@ static int run_graph(std::string_view operation, int argc, char** argv) {
     const bool probe = operation == "graph-probe" || detailed;
     const bool no_graph = operation == "generate-f001-nograph";
     const bool qsa_tp2 = operation == "generate-f011-qsa-tp2";
-    const bool resident_head = qsa_tp2 || operation == "generate-f009-head";
+#if defined(SM120_QWEN4_CUDA) && defined(SM120_F011_RESIDUAL_TRACE)
+    const bool resident_trace = operation == "trace-f011-residual";
+#else
+    constexpr bool resident_trace = false;
+#endif
+    const bool resident_head = qsa_tp2 || resident_trace || operation == "generate-f009-head";
     const bool qsa_device = resident_head || operation == "generate-f007-device";
     const bool gdn_device = qsa_device || operation == "generate-f006-device";
     const bool gdn_aligned = gdn_device || operation == "generate-f006-aligned";
@@ -229,6 +244,10 @@ static int run_graph(std::string_view operation, int argc, char** argv) {
         prefill_chunk = requested;
         first_id += 2;
     }
+#if defined(SM120_QWEN4_CUDA) && defined(SM120_F011_RESIDUAL_TRACE)
+    if (resident_trace && (parameter || prefill_chunk != 1))
+        throw std::invalid_argument("trace-f011-residual requires NEW_TOKENS=0 and prefill chunk 1");
+#endif
     std::vector<uint64_t> ids;
     for (int i = first_id; i < argc; ++i)
         ids.push_back(natural(argv[i]));
@@ -300,6 +319,39 @@ static int run_graph(std::string_view operation, int argc, char** argv) {
              .native_w4a4 = native_w4a4, .resident_residual = resident_residual, .gdn_aligned = gdn_aligned, .gdn_device = gdn_device, .qsa_device = qsa_device,
              .resident_head = resident_head, .qsa_tp2 = qsa_tp2, .prefill_chunk = prefill_chunk});
         mode.prefill_chunk = prefill_chunk;
+#if defined(SM120_QWEN4_CUDA) && defined(SM120_F011_RESIDUAL_TRACE)
+        if (resident_trace) {
+            constexpr size_t layers = 40, width = 8192;
+            const auto& config = pack.configuration();
+            if (config.at("num_hidden_layers").integer() != layers || pack.hidden_size() != 2048 ||
+                config.at("hc_count").integer() != 4)
+                throw std::invalid_argument("trace-f011-residual requires the 40-layer, four-stream Feyd89 geometry");
+            sm120::Qwen4ResidentResidualTrace trace{ids.size() - 1, {}};
+            trace.layers.reserve(layers);
+            mode.residual_trace = &trace;
+            const auto result = sm120::qwen4_generate(pack, ids, 0, mode);
+            if (trace.layers.size() != layers || result.logits.size() != pack.vocab_size() ||
+                std::ranges::any_of(trace.layers, [](const auto& layer) { return layer.size() != width; }))
+                throw std::runtime_error("incomplete F011 resident residual trace");
+            std::cout << "{\"type\":\"qwen4-resident-residuals\",\"version\":1,"
+                         "\"mode\":\"generate-f009-head\",\"prefill_chunk\":1,\"position\":" << trace.position
+                      << ",\"token_ids\":";
+            array(ids);
+            std::cout << ",\"layers\":[";
+            for (size_t layer = 0; layer < layers; ++layer) {
+                std::cout << (layer ? "," : "") << "{\"layer\":" << layer << ",\"device\":" << layer % 2
+                          << ",\"residual_f32_bits\":";
+                f32_bits(trace.layers[layer]);
+                std::cout << '}';
+            }
+            std::cout << "],\"last_logits_f32_bits\":";
+            f32_bits(result.logits);
+            std::cout << "}\n" << std::flush;
+            if (!std::cout)
+                throw std::runtime_error("failed to write F011 resident residual trace");
+            return 0;
+        }
+#endif
         const auto result = sm120::qwen4_generate(pack, ids, parameter, mode);
         std::cout << "{\"backend\":\"" << (resident ? operation.substr(9) : gpu_experts ? "cpu+cuda-gdn+w4a16+q6-head-tp2" :
                       recurrence ? "cpu+cuda-gdn+cuda-q6-head-tp2" :
@@ -338,6 +390,10 @@ int main(int argc, char** argv) try {
     const std::string_view operation = argc > 1 ? argv[1] : "";
     if (operation == "trace-m13")
         return trace_m13(argc, argv);
+#if defined(SM120_QWEN4_CUDA) && defined(SM120_F011_RESIDUAL_TRACE)
+    if (operation == "trace-f011-residual")
+        return run_graph(operation, argc, argv);
+#endif
     if (operation == "generate" || operation == "generate-gpu-head" || operation == "generate-dual-head" ||
         operation == "generate-dual-gdn" || operation == "generate-dual-ops" ||
         operation == "generate-m12-resident" || operation == "generate-m12-hc" ||
@@ -368,6 +424,9 @@ int main(int argc, char** argv) try {
             "       sm120-qwen4-cuda generate-f011-qsa-tp2 PACK.ninfer NEW_TOKENS [--prefill-chunk SIZE] TOKEN_ID [TOKEN_ID ...]\n"
             "       sm120-qwen4 forward PACK.ninfer TOKEN_ID [TOKEN_ID ...]\n"
             "       sm120-qwen4 trace-m13 PACK.ninfer MODE FIRST_POSITION TOKEN_ID [TOKEN_ID ...]\n"
+#if defined(SM120_QWEN4_CUDA) && defined(SM120_F011_RESIDUAL_TRACE)
+            "       sm120-qwen4-cuda trace-f011-residual PACK.ninfer 0 TOKEN_ID [TOKEN_ID ...]\n"
+#endif
             "       sm120-qwen4 graph-probe PACK.ninfer DEPTH TOKEN_ID [TOKEN_ID ...]\n"
             "       sm120-qwen4 tokenizer-json PACK.ninfer\n"
             "       sm120-qwen4 embed PACK.ninfer TOKEN_ID [TOKEN_ID ...]\n"

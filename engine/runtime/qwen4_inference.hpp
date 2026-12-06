@@ -101,6 +101,9 @@ struct Qwen4GpuMode {
     bool resident_head = false;
     bool qsa_tp2 = false;
     size_t prefill_chunk = 1;
+#if defined(SM120_QWEN4_CUDA) && defined(SM120_F011_RESIDUAL_TRACE)
+    Qwen4ResidentResidualTrace* residual_trace = nullptr;
+#endif
 };
 
 template<class Trace = std::nullptr_t>
@@ -123,6 +126,12 @@ Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>& 
     if (trace && mode.prefill_chunk != 1)
         throw std::invalid_argument("Qwen4 layer traces require the single-token prefill path");
 
+#if defined(SM120_QWEN4_CUDA) && defined(SM120_F011_RESIDUAL_TRACE)
+    if (mode.residual_trace && (!mode.resident_head || mode.qsa_tp2 || mode.prefill_chunk != 1 || count ||
+                                mode.residual_trace->position != input.size() - 1 ||
+                                !mode.residual_trace->layers.empty()))
+        throw std::invalid_argument("resident residual trace requires the final forced position and prefill chunk 1");
+#endif
     if (mode.qsa_tp2 && (!mode.resident_residual || !mode.qsa || !mode.qsa_device || !mode.dense))
         throw std::invalid_argument("QSA TP2 requires resident residuals, QSA and CUDA dense weights");
 #ifndef SM120_QWEN4_CUDA
@@ -167,6 +176,10 @@ Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>& 
         graph.use_cuda_gdn_device();
     if (mode.qsa)
         graph.use_cuda_qsa_tp2(input.size() + (count ? count - 1 : 0), mode.qsa_device);
+#ifdef SM120_F011_RESIDUAL_TRACE
+    if (mode.residual_trace)
+        graph.observe_resident_residuals(*mode.residual_trace);
+#endif
     std::unique_ptr<Qwen4CudaHead> cuda_head;
     std::unique_ptr<Qwen4CudaHead> peer_head;
     if (mode.head_device == -2) {

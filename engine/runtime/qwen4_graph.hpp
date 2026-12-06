@@ -10,6 +10,13 @@
 
 namespace sm120 {
 
+#if defined(SM120_QWEN4_CUDA) && defined(SM120_F011_RESIDUAL_TRACE)
+struct Qwen4ResidentResidualTrace {
+    size_t position;
+    std::vector<std::vector<float>> layers;
+};
+#endif
+
 template<class Ple, class Qsa>
 class Qwen4Graph {
     struct Layer {
@@ -54,6 +61,9 @@ class Qwen4Graph {
     size_t transaction_revision_ = 0;
     bool cuda_dense_ = false;
     bool device_route_ = false, route_graph_ = false, resident_residual_ = false, gdn_aligned_ = false;
+#ifdef SM120_F011_RESIDUAL_TRACE
+    Qwen4ResidentResidualTrace* residual_trace_ = nullptr;
+#endif
 #endif
     size_t max_positions_ = 0;
     size_t total_layers_ = 0;
@@ -388,6 +398,11 @@ public:
     }
 
 #ifdef SM120_QWEN4_CUDA
+#ifdef SM120_F011_RESIDUAL_TRACE
+    void observe_resident_residuals(Qwen4ResidentResidualTrace& trace) noexcept {
+        residual_trace_ = &trace;
+    }
+#endif
 #ifdef SM120_F007_QSA_TRACE
     template<bool Download = true, class Observer = void>
     auto step_resident(uint64_t token, Observer* observer = nullptr) {
@@ -479,6 +494,10 @@ public:
                     const auto consumed = residual.combine_device(moe);
                     expert->wait_device_output(consumed);
                 }
+#ifdef SM120_F011_RESIDUAL_TRACE
+                if (residual_trace_ && residual_trace_->position == position_)
+                    residual_trace_->layers.push_back(residual.download_residual());
+#endif
                 previous = &residual;
             }
             qwen4_profile::at_layer(-1);
