@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../model_formats/qwen4_weights.hpp"
+#include "qwen4_dense.hpp"
 
 #include <charconv>
 #include <numeric>
@@ -32,7 +32,8 @@ private:
     std::vector<uint16_t> convolution_state_;
     std::vector<uint64_t> multipliers_;
     std::vector<HashHead> heads_;
-    std::vector<float> key_, value_, query_norm_, key_norm_, conv_norm_, convolution_;
+    Qwen4DenseMatrix key_, value_;
+    std::vector<float> query_norm_, key_norm_, conv_norm_, convolution_;
 
     static size_t dimension(const detail::Json& config, const char* name, size_t limit) {
         const auto value = config.at(name).integer();
@@ -135,14 +136,10 @@ private:
         return embedding;
     }
 
-    static void project(std::span<const float> weights, std::span<const float> input,
-                        std::span<float> output) {
-        for (size_t row = 0; row < output.size(); ++row) {
-            const auto source = weights.subspan(row * input.size(), input.size());
-            output[row] = bf16(std::inner_product(source.begin(), source.end(), input.begin(), 0.0f));
-            if (!std::isfinite(output[row]))
-                throw std::runtime_error("non-finite Qwen4 PLE projection");
-        }
+    static std::vector<float> concatenated(std::span<const float> key, std::span<const float> value) {
+        std::vector<float> row(key.begin(), key.end());
+        row.insert(row.end(), value.begin(), value.end());
+        return row;
     }
 
     float gate(std::span<const float> residual, std::span<const float> key, size_t start) const {
@@ -160,7 +157,7 @@ private:
     }
 
 public:
-    explicit Qwen4Ple(Qwen4Weights& pack) : pack_(pack), hidden_(pack.hidden_size()) {
+    explicit Qwen4Ple(Qwen4Weights& pack, int dense_device = -1) : pack_(pack), hidden_(pack.hidden_size()) {
         const auto& config = pack.configuration();
         const auto& layers = config.at("ple_layer_ids");
         const auto& types = config.at("layer_types");
@@ -214,8 +211,8 @@ public:
             table_->at("bytes").integer() != scale_plane_ + 2 * rows)
             throw std::runtime_error("unsupported Qwen4 PLE table representation");
         pack.tensor_bytes(*table_, 0, 0); // Validate the full logical range without reading it.
-        key_ = pack.q8_rows(base + "key", wide_, embed_);
-        value_ = pack.q8_rows(base + "value", hidden_, embed_);
+        key_ = Qwen4DenseMatrix(pack, base + "key", wide_, embed_, dense_device);
+        value_ = Qwen4DenseMatrix(pack, base + "value", hidden_, embed_, dense_device);
         query_norm_ = pack.dense(base + "query_norm", std::array{wide_}, "bf16");
         key_norm_ = pack.dense(base + "key_norm", std::array{wide_}, "bf16");
         conv_norm_ = pack.dense(base + "conv_norm", std::array{wide_}, "bf16");
@@ -244,19 +241,20 @@ public:
             throw std::runtime_error("invalid Qwen4 PLE input");
         auto rows = row_ids(token);
         auto embedding = gather(rows);
-        std::vector<float> key_value(wide_ + hidden_);
-        const auto projection = std::span(key_value);
-        project(key_, embedding, projection.first(wide_));
-        project(value_, embedding, projection.last(hidden_));
+        const auto key = key_.forward(embedding);
+        const auto value = value_.forward(embedding);
+        const auto finite = [](float x) { return std::isfinite(x); };
+        if (!std::ranges::all_of(key, finite) || !std::ranges::all_of(value, finite))
+            throw std::runtime_error("non-finite Qwen4 PLE projection");
         std::vector<float> input(wide_), gated(wide_), normalized(wide_), gates(streams_);
         std::ranges::transform(residual, input.begin(), bf16);
         for (size_t stream = 0; stream < streams_; ++stream) {
             const size_t start = stream * hidden_;
-            const float probability = gate(input, projection.first(wide_), start);
+            const float probability = gate(input, key, start);
             gates[stream] = probability;
             auto values = std::span(gated).subspan(start, hidden_);
             for (size_t h = 0; h < hidden_; ++h)
-                values[h] = bf16(probability * key_value[wide_ + h]);
+                values[h] = bf16(probability * value[h]);
             const float square_sum = std::inner_product(values.begin(), values.end(), values.begin(), 0.0f);
             const float inverse_rms = 1.0f / std::sqrt(square_sum / hidden_ + epsilon_);
             for (size_t h = 0; h < hidden_; ++h)
@@ -287,7 +285,7 @@ public:
         tokens_.front() = static_cast<uint32_t>(token);
         std::ranges::copy(input, residual.begin());
         if (trace) {
-            *trace = {std::move(rows), std::move(embedding), std::move(key_value), std::move(gates),
+            *trace = {std::move(rows), std::move(embedding), concatenated(key, value), std::move(gates),
                       std::move(gated), std::move(normalized), std::move(convolution)};
         }
     }

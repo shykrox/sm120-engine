@@ -23,6 +23,11 @@ struct Qwen4Generation {
     std::vector<double> decode_ms;
     double load_ms = 0;
     double prefill_ms = 0;
+    struct Traffic {
+        uint64_t resident_bytes, load_weight_h2d_bytes, weight_h2d_bytes, activation_h2d_bytes,
+                 routing_h2d_bytes, output_d2h_bytes, projections, routed_layers;
+    };
+    std::vector<Traffic> expert_traffic;
 };
 
 struct Qwen4TokenPolicy {
@@ -79,6 +84,11 @@ struct Qwen4GpuMode {
     bool dense = false;
     bool qsa = false;
     bool shared = false;
+    bool routed = false;
+    bool greedy = false;
+    bool router = false;
+    bool fast_hc = false;
+    bool ple = false;
 };
 
 inline Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>& input,
@@ -105,13 +115,13 @@ inline Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint
         std::array<std::vector<size_t>, 2> placement;
         for (size_t layer = 0; layer < depth; ++layer)
             placement[layer % 2].push_back(layer);
-        experts0 = std::make_unique<Qwen4CudaExperts>(pack, 0, placement[0]);
-        experts1 = std::make_unique<Qwen4CudaExperts>(pack, 1, placement[1]);
+        experts0 = std::make_unique<Qwen4CudaExperts>(pack, 0, placement[0], mode.routed);
+        experts1 = std::make_unique<Qwen4CudaExperts>(pack, 1, placement[1], mode.routed);
     } else if (mode.experts) {
         experts0 = std::make_unique<Qwen4CudaExperts>(pack, 0);
         experts1 = std::make_unique<Qwen4CudaExperts>(pack, 1);
     }
-    Qwen4CpuGraph graph(pack, depth, experts0.get(), experts1.get(), mode.dense, mode.shared);
+    Qwen4CpuGraph graph(pack, depth, experts0.get(), experts1.get(), mode.dense, mode.shared, mode.router, mode.ple);
 #else
     Qwen4CpuGraph graph(pack, depth);
 #endif
@@ -120,7 +130,7 @@ inline Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint
     if (mode.recurrence)
         graph.use_cuda_recurrence_tp2();
     if (mode.hc)
-        graph.use_cuda_hc_tp2();
+        graph.use_cuda_hc_tp2(mode.fast_hc);
     if (mode.qsa)
         graph.use_cuda_qsa_tp2(input.size() + (count ? count - 1 : 0));
     std::unique_ptr<Qwen4CudaHead> cuda_head;
@@ -132,6 +142,24 @@ inline Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint
     } else if (mode.head_device >= 0) {
         cuda_head = std::make_unique<Qwen4CudaHead>(head, mode.head_device);
     }
+    if (mode.greedy) {
+        if (!cuda_head || !peer_head)
+            throw std::invalid_argument("Qwen4 CUDA greedy requires both head shards");
+        cuda_head->set_public_ids(tokens.public_ids);
+        peer_head->set_public_ids(tokens.public_ids);
+    }
+    const auto greedy_device = [&](std::span<const float> residual) {
+        const auto activation = head.collapse(residual);
+        auto future = std::async(std::launch::async, [&] { return peer_head->greedy(activation); });
+        const auto left = cuda_head->greedy(activation);
+        const auto right = future.get();
+        if (!left && !right)
+            throw std::logic_error("empty public vocabulary on CUDA");
+        if (!right || (left && (left->logit > right->logit ||
+                               (left->logit == right->logit && left->id < right->id))))
+            return left->id;
+        return right->id;
+    };
     const auto project = [&](std::span<const float> residual) {
         if (!cuda_head)
             return head.forward(residual);
@@ -146,7 +174,7 @@ inline Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint
         return logits;
     };
 #else
-    if (mode.head_device != -1 || mode.recurrence || mode.experts || mode.resident || mode.hc || mode.dense || mode.qsa || mode.shared)
+    if (mode.head_device != -1 || mode.recurrence || mode.experts || mode.resident || mode.hc || mode.dense || mode.qsa || mode.shared || mode.routed || mode.greedy || mode.router || mode.ple)
         throw std::invalid_argument("this executable has no CUDA vocabulary backend");
     const auto project = [&](std::span<const float> residual) { return head.forward(residual); };
 #endif
@@ -160,16 +188,32 @@ inline Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint
     }
 
     Qwen4Generation result;
-    {
-        qwen4_profile::Scope head_scope("head");
-        result.logits = project(residual);
-    }
-    const auto prefilled = Clock::now();
     result.load_ms = elapsed(started, loaded);
-    result.prefill_ms = elapsed(loaded, prefilled);
+    const auto evaluate = [&](std::span<const float> state, bool full) {
+#ifdef SM120_QWEN4_CUDA
+        if (mode.greedy && !full) {
+            const auto token = greedy_device(state);
+            // Preserve a full vector for an early stop as well as a length stop.
+            if (std::ranges::find(tokens.stop_ids, token) != tokens.stop_ids.end())
+                result.logits = project(state);
+            return token;
+        }
+#else
+        (void)full;
+#endif
+        result.logits = project(state);
+        return tokens.greedy(result.logits);
+    };
+
+    size_t token;
+    {
+        qwen4_profile::at("prefill-head");
+        qwen4_profile::Scope head_scope("head");
+        token = evaluate(residual, count <= 1);
+    }
+    result.prefill_ms = elapsed(loaded, Clock::now());
 
     for (size_t i = 0; i < count; ++i) {
-        const auto token = tokens.greedy(result.logits);
         result.generated_ids.push_back(token);
         if (std::ranges::find(tokens.stop_ids, token) != tokens.stop_ids.end() || i + 1 == count)
             break;
@@ -179,10 +223,19 @@ inline Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint
             qwen4_profile::Scope token_scope("token", true);
             auto state = graph.step(token);
             qwen4_profile::Scope head_scope("head");
-            result.logits = project(state);
+            token = evaluate(state, i + 2 == count);
         }
         result.decode_ms.push_back(elapsed(before, Clock::now()));
     }
+#ifdef SM120_QWEN4_CUDA
+    for (auto* expert : {experts0.get(), experts1.get()}) {
+        if (expert) {
+            const auto& t = expert->traffic();
+            result.expert_traffic.push_back({t.resident_bytes, t.load_weight_h2d_bytes, t.weight_h2d_bytes,
+                t.activation_h2d_bytes, t.routing_h2d_bytes, t.output_d2h_bytes, t.projections, t.routed_layers});
+        }
+    }
+#endif
     return result;
 }
 

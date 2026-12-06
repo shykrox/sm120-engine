@@ -278,16 +278,22 @@ public:
     }
 
 #ifdef SM120_QWEN4_CUDA
-    void use_cuda_hc(int device) {
+    void use_cuda_hc(int device, bool fast = false) {
         if (cuda_hc_)
             throw std::logic_error("CUDA HC placement is already configured");
         const auto view = [](const HcWeights& w) -> Qwen4HcWeightsView {
             return {w.norm, w.down, w.up, w.inject};
         };
         cuda_hc_ = std::make_unique<Qwen4CudaHc>(device, hidden_, streams_, rank_, epsilon_,
-                                               view(attention_), view(ffn_));
+                                               view(attention_), view(ffn_), fast);
         attention_ = {};
         ffn_ = {};
+    }
+
+    Qwen4CudaGdn* cuda_recurrence() const noexcept { return cuda_gdn_.get(); }
+
+    std::span<std::byte> convolution_state() {
+        return std::as_writable_bytes(std::span(conv_history_));
     }
 
     void use_cuda_recurrence(int device) {
@@ -302,7 +308,7 @@ public:
     std::vector<std::span<std::byte>> transaction_state() {
 #ifdef SM120_QWEN4_CUDA
         if (cuda_gdn_)
-            throw std::logic_error("CUDA GDN transactions are not implemented");
+            throw std::logic_error("Use Qwen4Graph::checkpoint for CUDA GDN transactions");
 #endif
         return {std::as_writable_bytes(std::span(state_)),
                 std::as_writable_bytes(std::span(conv_history_))};

@@ -85,3 +85,7 @@ Le TP2 BF16 avec draft peut activer --dflash2-tiled-top-k. Le contrôle --verify
 ## Qwen4 Feyd89
 
 `sm120-qwen4 generate PACK.ninfer NEW_TOKENS ID...` exécute le graphe textuel complet sur CPU. `sm120-qwen4 graph-probe PACK.ninfer DEPTH ID...` expose les sorties par profondeur. La CLI hybride s'obtient avec `make qwen4-cuda`. Le parcours et les limites de qualification sont documentés dans [M11](../reports/mission-11/qwen4-runtime.md) et [l'exécution hybride](../reports/mission-11/gpu-runtime.md).
+
+### Qwen4 hybride M12
+
+`sm120-qwen4-cuda generate-m12-greedy PACK.ninfer NEW_TOKENS ID...` utilise les experts routés résidents, les projections Q8 résidentes, les hyper-connexions CUDA sérielles, le cache QSA CUDA et la tête greedy CUDA. `generate-m12-fast` active la SGEMV des hyper-connexions et le routeur CUDA. `generate-m12-ple` porte en plus deux projections PLE sur CUDA. Ces modes restent explicites. Le mode CPU `generate` fournit le témoin. [Exécution, fallbacks et reproduction](../reports/mission-12/gpu-runtime.md)

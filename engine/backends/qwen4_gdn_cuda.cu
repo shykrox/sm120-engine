@@ -106,6 +106,26 @@ Qwen4CudaGdn::Qwen4CudaGdn(int device, size_t key_heads, size_t value_heads,
 
 Qwen4CudaGdn::~Qwen4CudaGdn() = default;
 
+std::vector<float> Qwen4CudaGdn::checkpoint() const {
+    const auto& w = *storage_;
+    DeviceScope device_scope(w.device);
+    std::vector<float> snapshot(w.rows() * w.key_width);
+    check(cudaMemcpyAsync(snapshot.data(), w.state, snapshot.size() * sizeof(float),
+                          cudaMemcpyDeviceToHost, w.stream), "read CUDA GDN checkpoint");
+    check(cudaStreamSynchronize(w.stream), "complete CUDA GDN checkpoint copy");
+    return snapshot;
+}
+
+void Qwen4CudaGdn::restore(std::span<const float> checkpoint) {
+    auto& w = *storage_;
+    if (checkpoint.size() != w.rows() * w.key_width)
+        throw std::invalid_argument("invalid CUDA GDN checkpoint geometry");
+    DeviceScope device_scope(w.device);
+    check(cudaMemcpyAsync(w.state, checkpoint.data(), checkpoint.size_bytes(),
+                          cudaMemcpyHostToDevice, w.stream), "upload CUDA GDN checkpoint");
+    check(cudaStreamSynchronize(w.stream), "complete CUDA GDN checkpoint restore");
+}
+
 std::vector<float> Qwen4CudaGdn::step(std::span<const float> q, std::span<const float> k,
                                     std::span<const float> v, std::span<const float> alpha,
                                     std::span<const float> beta, float scale) {

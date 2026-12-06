@@ -13,10 +13,22 @@ if __name__ == "__main__":
     parser.add_argument("binary", type=Path)
     parser.add_argument("pack", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--timeout", type=int, default=240)
+    parser.add_argument("--context", type=int, default=10)
+    parser.add_argument("--ids", help="comma-separated forced input IDs")
     parser.add_argument("--tokens", type=int, default=8)
     parser.add_argument("--mode", default="generate-dual-ops")
+    parser.add_argument("--events", action="store_true")
     parser.add_argument("--nsys", action="store_true")
     args = parser.parse_args()
+    if args.timeout <= 0 or args.context <= 0 or args.tokens < 0:
+        parser.error("timeout and context must be positive and tokens nonnegative")
+    if args.ids:
+        ids = [int(value) for value in args.ids.split(",")]
+    else:
+        pattern = [2229, 5631, 1725, 56485, 13, 1900, 5631, 1725, 56485, 13]
+        ids = [pattern[i % len(pattern)] for i in range(args.context)]
+
     binary, pack, output = args.binary.resolve(strict=True), args.pack.resolve(strict=True), args.output.resolve()
     output.mkdir()
     name = "m12-profile-" + uuid4().hex[:8]
@@ -31,7 +43,8 @@ if __name__ == "__main__":
         "--read-only", "--cap-drop=ALL", "--device", "nvidia.com/gpu=all",
         "-v", f"{binary.parent}:/binary:ro,z", "-v", f"{pack.parent}:/models:ro,z",
         "-v", f"{output}:/results:rw,z",
+        *(["-e", "SM120_QWEN4_EVENTS=1"] if args.events else []),
         "--entrypoint", entrypoint, guard.IMAGE, *options,
         args.mode, f"/models/{pack.name}", str(args.tokens),
-        "2229", "5631", "1725", "56485", "13", "1900", "5631", "1725", "56485", "13",
-    ], name, output / "manifest.json"))
+        *map(str, ids),
+    ], name, output / "manifest.json", timeout_seconds=args.timeout))

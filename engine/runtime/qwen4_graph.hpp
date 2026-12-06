@@ -5,6 +5,7 @@
 #include "../moe/qwen4_experts.hpp"
 
 #include <memory>
+#include <utility>
 
 namespace sm120 {
 
@@ -15,17 +16,23 @@ class Qwen4Graph {
         Qwen4Experts experts;
         std::unique_ptr<Qsa> qsa;
         std::unique_ptr<Qwen4SharedFfn> shared;
+        std::unique_ptr<Qwen4RouteProjector> router;
 
-        Layer(Qwen4Weights& pack, size_t index, int dense_device, bool gpu_shared)
+        Layer(Qwen4Weights& pack, size_t index, int dense_device, bool gpu_shared, bool gpu_router)
             : block(pack, index, dense_device), experts(pack, index) {
             if (!block.is_gdn())
                 qsa = std::make_unique<Qsa>(pack, index, dense_device);
 #ifdef SM120_QWEN4_CUDA
             if (gpu_shared)
                 shared = std::make_unique<Qwen4CudaShared>(pack, index, static_cast<int>(index % 2));
+            if (gpu_router) {
+                const auto weights = experts.router_weights();
+                router = std::make_unique<Qwen4CudaRouter>(static_cast<int>(index % 2),
+                    weights.experts, weights.hidden, weights.selected, weights.weights, weights.shared);
+            }
 #else
-            if (gpu_shared)
-                throw std::invalid_argument("this executable has no CUDA shared expert");
+            if (gpu_shared || gpu_router)
+                throw std::invalid_argument("this executable has no CUDA shared expert or router");
 #endif
         }
     };
@@ -36,12 +43,18 @@ class Qwen4Graph {
     size_t ple_layer_ = 0;
     size_t position_ = 0;
     bool failed_ = false;
+#ifdef SM120_QWEN4_CUDA
+    size_t transaction_revision_ = 0;
+#endif
     size_t max_positions_ = 0;
     size_t total_layers_ = 0;
 
 public:
+    Qwen4Graph(const Qwen4Graph&) = delete;
+    Qwen4Graph& operator=(const Qwen4Graph&) = delete;
+
     Qwen4Graph(Qwen4Weights& pack, size_t depth, Qwen4Nvfp4Projection* expert_projection = nullptr,
-               Qwen4Nvfp4Projection* peer_projection = nullptr, bool gpu_dense = false, bool gpu_shared = false)
+               Qwen4Nvfp4Projection* peer_projection = nullptr, bool gpu_dense = false, bool gpu_shared = false, bool gpu_router = false, bool gpu_ple = false)
         : expert_projection_{expert_projection, peer_projection ? peer_projection : expert_projection} {
         const auto& config = pack.configuration();
         total_layers_ = config.at("num_hidden_layers").integer();
@@ -58,20 +71,98 @@ public:
                 throw std::runtime_error("invalid Qwen4 PLE layer");
             ple_layer_ = one_based - 1;
             if (ple_layer_ < depth)
-                ple_ = std::make_unique<Ple>(pack);
+                ple_ = std::make_unique<Ple>(pack, gpu_ple ? static_cast<int>(ple_layer_ % 2) : -1);
         }
         layers_.reserve(depth);
         for (size_t layer = 0; layer < depth; ++layer)
-            layers_.push_back(std::make_unique<Layer>(pack, layer, gpu_dense ? int(layer % 2) : -1, gpu_shared));
+            layers_.push_back(std::make_unique<Layer>(pack, layer, gpu_dense ? int(layer % 2) : -1, gpu_shared, gpu_router));
     }
 
 #ifdef SM120_QWEN4_CUDA
-    void use_cuda_hc_tp2() {
+    class Checkpoint {
+        friend class Qwen4Graph;
+        struct HostState {
+            std::span<std::byte> state;
+            std::vector<std::byte> saved;
+        };
+        struct DeviceState {
+            Qwen4CudaGdn* state;
+            std::vector<float> saved;
+        };
+
+        const Qwen4Graph* owner_;
+        size_t position_;
+        size_t revision_;
+        std::vector<HostState> host_;
+        std::vector<DeviceState> device_;
+
+        Checkpoint(const Qwen4Graph* owner, size_t position, size_t revision)
+            : owner_(owner), position_(position), revision_(revision) {}
+
+    public:
+        Checkpoint(Checkpoint&& other) noexcept
+            : owner_(std::exchange(other.owner_, nullptr)), position_(other.position_),
+              revision_(other.revision_), host_(std::move(other.host_)), device_(std::move(other.device_)) {}
+        Checkpoint& operator=(Checkpoint&&) = delete;
+        size_t device_bytes() const noexcept {
+            size_t result = 0;
+            for (const auto& state : device_)
+                result += state.saved.size() * sizeof(float);
+            return result;
+        }
+    };
+
+    // Reference transaction. K/V and pooled keys are append-only until a restore.
+    // Device delta images are staged in host memory only when this method is called.
+    Checkpoint checkpoint() {
+        validate_cache_position();
+        Checkpoint result(this, position_, transaction_revision_);
+        const auto save = [&](std::span<std::byte> state) {
+            result.host_.push_back({state, {state.begin(), state.end()}});
+        };
+        if (ple_)
+            for (auto state : ple_->transaction_state())
+                save(state);
+        for (auto& layer : layers_) {
+            if (layer->qsa) {
+                save(layer->qsa->transaction_state());
+            } else if (auto* device = layer->block.cuda_recurrence()) {
+                result.device_.push_back({device, device->checkpoint()});
+                save(layer->block.convolution_state());
+            } else {
+                for (auto state : layer->block.transaction_state())
+                    save(state);
+            }
+        }
+        return result;
+    }
+
+    void restore(const Checkpoint& saved) {
+        if (saved.owner_ != this || saved.revision_ != transaction_revision_ || saved.position_ > position_)
+            throw std::invalid_argument("stale or foreign Qwen4 checkpoint");
+        for (const auto& layer : layers_)
+            if (layer->qsa && layer->qsa->size() < saved.position_)
+                throw std::logic_error("Qwen4 QSA prefix was overwritten");
+        failed_ = true;
+        for (const auto& item : saved.device_)
+            item.state->restore(item.saved);
+        for (const auto& item : saved.host_)
+            std::ranges::copy(item.saved, item.state.begin());
+        truncate(saved.position_);
+    }
+
+    void use_cuda_hc_tp2(bool fast = false) {
+        if (position_ || failed_)
+            throw std::logic_error("CUDA HC placement must precede inference");
+        ++transaction_revision_;
         for (size_t i = 0; i < layers_.size(); ++i)
-            layers_[i]->block.use_cuda_hc(static_cast<int>(i % 2));
+            layers_[i]->block.use_cuda_hc(static_cast<int>(i % 2), fast);
     }
 
     void use_cuda_qsa_tp2(size_t capacity) {
+        if (position_ || failed_)
+            throw std::logic_error("CUDA QSA placement must precede inference");
+        ++transaction_revision_;
         size_t ordinal = 0;
         for (auto& layer : layers_)
             if (layer->qsa)
@@ -81,6 +172,7 @@ public:
     void use_cuda_recurrence_tp2() {
         if (position_ || failed_)
             throw std::logic_error("CUDA GDN placement must precede inference");
+        ++transaction_revision_;
         int device = 0;
         for (auto& layer : layers_) {
             if (layer->block.is_gdn()) {
@@ -112,6 +204,9 @@ public:
         for (auto& layer : layers_)
             if (layer->qsa)
                 layer->qsa->truncate(prefix);
+#ifdef SM120_QWEN4_CUDA
+        ++transaction_revision_;
+#endif
         position_ = prefix;
         failed_ = false;
     }
@@ -156,7 +251,7 @@ public:
             auto moe = [&] {
                 qwen4_profile::Scope phase("moe");
                 return layer.experts.forward(trace.ffn_input, expert_projection_[index % expert_projection_.size()],
-                                             layer.shared.get());
+                                             layer.shared.get(), layer.router.get());
             }();
             residual = std::move(trace.attention_residual);
             {

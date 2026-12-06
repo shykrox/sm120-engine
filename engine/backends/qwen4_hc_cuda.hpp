@@ -17,7 +17,7 @@ class Qwen4CudaHc {
 
 public:
     Qwen4CudaHc(int device, size_t hidden, size_t streams, size_t rank, float epsilon,
-                Qwen4HcWeightsView attention, Qwen4HcWeightsView ffn);
+                Qwen4HcWeightsView attention, Qwen4HcWeightsView ffn, bool fast = false);
     ~Qwen4CudaHc();
 
     void mix(bool ffn, std::span<const float> residual, std::vector<float>& mixed,

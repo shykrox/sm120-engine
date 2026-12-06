@@ -2,6 +2,7 @@
 
 #include <cuda_bf16.h>
 #include <cuda_runtime.h>
+#include <cublas_v2.h>
 
 #include <algorithm>
 #include <array>
@@ -15,6 +16,11 @@ namespace {
 void check(cudaError_t status, const char* operation) {
     if (status != cudaSuccess)
         throw std::runtime_error(std::string(operation) + ": " + cudaGetErrorString(status));
+}
+
+void check(cublasStatus_t status, const char* operation) {
+    if (status != CUBLAS_STATUS_SUCCESS)
+        throw std::runtime_error(std::string(operation) + ": " + cublasGetStatusString(status));
 }
 
 class DeviceScope {
@@ -100,6 +106,30 @@ __global__ void up_and_collapse(const float* up, const float* lowrank, const flo
     mixed[h] = bf16(__fdiv_rn(sum, float(streams)));
 }
 
+__global__ void prepare_gates(float* lowrank, float* injection, size_t rank, size_t streams) {
+    const size_t row = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
+    if (row < rank) {
+        const float x = __fdiv_rn(bf16(lowrank[row]), float(streams));
+        lowrank[row] = bf16(__fmul_rn(x, sigmoid(x)));
+    }
+    if (row < streams)
+        injection[row] = 2.0f * sigmoid(__fdiv_rn(bf16(injection[row]), float(streams)));
+}
+
+__global__ void collapse_gates(const float* logits, const float* normalized, float* mixed,
+                               size_t hidden, size_t streams) {
+    const size_t col = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
+    if (col >= hidden)
+        return;
+
+    float sum = 0;
+    for (size_t stream = 0; stream < streams; ++stream) {
+        const size_t i = stream * hidden + col;
+        sum = __fadd_rn(sum, __fmul_rn(sigmoid(bf16(logits[i])), normalized[i]));
+    }
+    mixed[col] = bf16(__fdiv_rn(sum, float(streams)));
+}
+
 __global__ void combine_residual(float* residual, const float* injection, const float* output,
                                  size_t hidden, size_t width) {
     const size_t i = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
@@ -127,10 +157,11 @@ struct Qwen4CudaHc::Storage {
     size_t hidden, streams, rank;
     float epsilon;
     cudaStream_t stream = nullptr;
+    cublasHandle_t blas = nullptr;
     float* arena = nullptr;
     std::array<Projections, 2> weights{};
     float *residual = nullptr, *normalized = nullptr, *lowrank = nullptr;
-    float *mixed = nullptr, *injection = nullptr;
+    float *mixed = nullptr, *injection = nullptr, *logits = nullptr;
 
     Storage(int device, size_t hidden, size_t streams, size_t rank, float epsilon)
         : device(device), hidden(hidden), streams(streams), rank(rank), epsilon(epsilon) {}
@@ -144,6 +175,8 @@ struct Qwen4CudaHc::Storage {
         if (cudaGetDevice(&previous) != cudaSuccess ||
             (previous != device && cudaSetDevice(device) != cudaSuccess))
             return;
+        if (blas)
+            cublasDestroy(blas);
         if (stream)
             cudaStreamDestroy(stream);
         cudaFree(arena);
@@ -153,7 +186,7 @@ struct Qwen4CudaHc::Storage {
 };
 
 Qwen4CudaHc::Qwen4CudaHc(int device, size_t hidden, size_t streams, size_t rank, float epsilon,
-                         Qwen4HcWeightsView attention, Qwen4HcWeightsView ffn)
+                         Qwen4HcWeightsView attention, Qwen4HcWeightsView ffn, bool fast)
     : storage_(std::make_unique<Storage>(device, hidden, streams, rank, epsilon)) {
     if (!hidden || hidden > 2048 || streams != 4 || !rank || rank > 1024 ||
         !std::isfinite(epsilon) || epsilon <= 0)
@@ -166,9 +199,15 @@ Qwen4CudaHc::Qwen4CudaHc(int device, size_t hidden, size_t streams, size_t rank,
             throw std::invalid_argument("invalid CUDA HC weight shapes");
 
     const DeviceScope current(device);
-    check(cudaMalloc(&w.arena, (2 * w.projection_elements() + w.scratch_elements()) * sizeof(float)),
+    check(cudaMalloc(&w.arena, (2 * w.projection_elements() + w.scratch_elements() +
+                               (fast ? width : 0)) * sizeof(float)),
           "allocate CUDA HC weights and scratch");
     check(cudaStreamCreateWithFlags(&w.stream, cudaStreamNonBlocking), "create CUDA HC stream");
+    if (fast) {
+        check(cublasCreate(&w.blas), "create CUDA HC cuBLAS handle");
+        check(cublasSetStream(w.blas, w.stream), "select CUDA HC cuBLAS stream");
+        check(cublasSetMathMode(w.blas, CUBLAS_PEDANTIC_MATH), "select CUDA HC FP32 math");
+    }
     std::vector<float> transposed(width * std::max(rank, streams));
     const std::array sources{attention, ffn};
     for (size_t i = 0; i < sources.size(); ++i) {
@@ -190,6 +229,8 @@ Qwen4CudaHc::Qwen4CudaHc(int device, size_t hidden, size_t streams, size_t rank,
     w.lowrank = w.normalized + width;
     w.mixed = w.lowrank + rank;
     w.injection = w.mixed + hidden;
+    if (fast)
+        w.logits = w.injection + streams;
 }
 
 Qwen4CudaHc::~Qwen4CudaHc() = default;
@@ -209,12 +250,30 @@ void Qwen4CudaHc::mix(bool ffn, std::span<const float> residual, std::vector<flo
         normalize<<<w.streams, threads, 0, w.stream>>>(w.residual, weights.norm, w.normalized,
                                                      w.hidden, w.epsilon);
         check(cudaGetLastError(), "launch CUDA HC normalization");
-        down_and_inject<<<(std::max(w.rank, w.streams) + threads - 1) / threads, threads, 0, w.stream>>>(
-            weights.down, weights.inject, w.normalized, w.lowrank, w.injection, w.streams, w.rank, w.width());
-        check(cudaGetLastError(), "launch CUDA HC down projection and injection gate");
-        up_and_collapse<<<(w.hidden + threads - 1) / threads, threads, 0, w.stream>>>(
-            weights.up, w.lowrank, w.normalized, w.mixed, w.hidden, w.streams, w.rank);
-        check(cudaGetLastError(), "launch CUDA HC up projection and stream collapse");
+        if (w.blas) {
+            const auto project = [&](const float* matrix, size_t rows, size_t columns,
+                                     const float* x, float* y) {
+                constexpr float scale = 1, beta = 0;
+                check(cublasSgemv(w.blas, CUBLAS_OP_N, rows, columns, &scale, matrix, rows,
+                                  x, 1, &beta, y, 1), "CUDA HC SGEMV");
+            };
+            project(weights.down, w.rank, w.width(), w.normalized, w.lowrank);
+            project(weights.inject, w.streams, w.width(), w.normalized, w.injection);
+            prepare_gates<<<(std::max(w.rank, w.streams) + threads - 1) / threads, threads, 0, w.stream>>>(
+                w.lowrank, w.injection, w.rank, w.streams);
+            check(cudaGetLastError(), "launch CUDA HC gates");
+            project(weights.up, w.width(), w.rank, w.lowrank, w.logits);
+            collapse_gates<<<(w.hidden + threads - 1) / threads, threads, 0, w.stream>>>(
+                w.logits, w.normalized, w.mixed, w.hidden, w.streams);
+            check(cudaGetLastError(), "launch CUDA HC collapse");
+        } else {
+            down_and_inject<<<(std::max(w.rank, w.streams) + threads - 1) / threads, threads, 0, w.stream>>>(
+                weights.down, weights.inject, w.normalized, w.lowrank, w.injection, w.streams, w.rank, w.width());
+            check(cudaGetLastError(), "launch CUDA HC down projection and injection gate");
+            up_and_collapse<<<(w.hidden + threads - 1) / threads, threads, 0, w.stream>>>(
+                weights.up, w.lowrank, w.normalized, w.mixed, w.hidden, w.streams, w.rank);
+            check(cudaGetLastError(), "launch CUDA HC up projection and stream collapse");
+        }
         check(cudaMemcpyAsync(mixed.data(), w.mixed, mixed.size() * sizeof(float), cudaMemcpyDeviceToHost,
                               w.stream), "read CUDA HC mixed input");
         check(cudaMemcpyAsync(injection.data(), w.injection, injection.size() * sizeof(float),

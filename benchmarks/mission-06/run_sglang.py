@@ -34,8 +34,8 @@ def main():
     return run_guarded(command, name, spec.manifest)
 
 
-def run_guarded(command, name, manifest):
-    record = {"command": command, "samples": [], "git_head": guard.command("git", "rev-parse", "HEAD")}
+def run_guarded(command, name, manifest, timeout_seconds=240):
+    record = {"command": command, "samples": [], "timeout_seconds": timeout_seconds, "git_head": guard.command("git", "rev-parse", "HEAD")}
     common_git_directory = Path(guard.command("git", "rev-parse", "--path-format=absolute", "--git-common-dir"))
     lock = os.open(common_git_directory.parent / "experiments/mission-02", os.O_RDONLY)
     try:
@@ -48,7 +48,7 @@ def run_guarded(command, name, manifest):
             if issue:
                 raise RuntimeError(issue)
             time.sleep(0.35)
-        deadline = time.monotonic() + 240
+        deadline = time.monotonic() + timeout_seconds
         with subprocess.Popen(command) as child:
             try:
                 while child.poll() is None:
@@ -56,7 +56,7 @@ def run_guarded(command, name, manifest):
                     record["samples"].append(state)
                     issue = guard.safety_issue(state, comfy, name)
                     if issue or time.monotonic() > deadline:
-                        raise RuntimeError(issue or "SGLang offline run timed out")
+                        raise RuntimeError(issue or "Guarded run timed out")
                     time.sleep(0.35)
             finally:
                 if child.poll() is None:

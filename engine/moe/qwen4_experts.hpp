@@ -2,6 +2,7 @@
 
 #include "../model_formats/qwen4_weights.hpp"
 #include "../backends/qwen4_dense_cuda.hpp"
+#include "../backends/qwen4_router_cuda.hpp"
 
 #include <numeric>
 
@@ -316,8 +317,25 @@ public:
                                   Format::nvfp4));
     }
 
+    struct RouterWeights {
+        size_t experts, hidden, selected;
+        std::vector<unsigned char> weights, shared;
+    };
+
+    RouterWeights router_weights() {
+        const auto read_router = [&](const Matrix& m) {
+            const size_t stride = m.columns * 2;
+            validate_bytes(m, m.parent_rows * stride);
+            uint64_t bytes_read = 0;
+            return read(m, m.first_row * stride, m.rows * stride, bytes_read);
+        };
+        return {experts_, hidden_, top_k_,
+                read_router(matrix("router", experts_, hidden_, Format::bf16)),
+                read_router(matrix("shared_score", 1, hidden_, Format::bf16))};
+    }
+
     Qwen4MoeResult forward(std::span<const float> input, Qwen4Nvfp4Projection* device = nullptr,
-                           const Qwen4SharedFfn* shared = nullptr) {
+                           const Qwen4SharedFfn* shared = nullptr, const Qwen4RouteProjector* routing = nullptr) {
         if (input.size() != hidden_)
             throw std::runtime_error("invalid Qwen4 MoE input size");
         std::vector<float> x(hidden_);
@@ -327,25 +345,34 @@ public:
         auto& bytes_read = result.packed_bytes_read;
         {
             qwen4_profile::Scope phase("moe_router");
-            result.logits = bf16_projection(matrix("router", experts_, hidden_, Format::bf16), x, bytes_read);
-            result.shared_logit = bf16_projection(matrix("shared_score", 1, hidden_, Format::bf16),
-                                                 x, bytes_read).front();
-            result.shared_weight = qwen4_moe_sigmoid(result.shared_logit);
-            result.expert_ids.resize(experts_);
-            std::iota(result.expert_ids.begin(), result.expert_ids.end(), size_t{0});
-            std::partial_sort(result.expert_ids.begin(), result.expert_ids.begin() + top_k_,
-                              result.expert_ids.end(), [&](size_t left, size_t right) {
-                if (result.logits[left] == result.logits[right])
-                    return left < right;
-                return result.logits[left] > result.logits[right];
-            });
-            result.expert_ids.resize(top_k_);
-            const float max_logit = result.logits[result.expert_ids.front()];
-            for (const auto id : result.expert_ids)
-                result.expert_weights.push_back(std::exp(result.logits[id] - max_logit));
-            const float normalizer = std::accumulate(result.expert_weights.begin(), result.expert_weights.end(), 0.0F);
-            for (auto& weight : result.expert_weights)
-                weight /= normalizer;
+            if (routing) {
+                auto selected = routing->forward(x);
+                result.logits = std::move(selected.logits);
+                result.expert_ids = std::move(selected.expert_ids);
+                result.expert_weights = std::move(selected.expert_weights);
+                result.shared_logit = selected.shared_logit;
+                result.shared_weight = selected.shared_weight;
+            } else {
+                result.logits = bf16_projection(matrix("router", experts_, hidden_, Format::bf16), x, bytes_read);
+                result.shared_logit = bf16_projection(matrix("shared_score", 1, hidden_, Format::bf16),
+                                                     x, bytes_read).front();
+                result.shared_weight = qwen4_moe_sigmoid(result.shared_logit);
+                result.expert_ids.resize(experts_);
+                std::iota(result.expert_ids.begin(), result.expert_ids.end(), size_t{0});
+                std::partial_sort(result.expert_ids.begin(), result.expert_ids.begin() + top_k_,
+                                  result.expert_ids.end(), [&](size_t left, size_t right) {
+                    if (result.logits[left] == result.logits[right])
+                        return left < right;
+                    return result.logits[left] > result.logits[right];
+                });
+                result.expert_ids.resize(top_k_);
+                const float max_logit = result.logits[result.expert_ids.front()];
+                for (const auto id : result.expert_ids)
+                    result.expert_weights.push_back(std::exp(result.logits[id] - max_logit));
+                const float normalizer = std::accumulate(result.expert_weights.begin(), result.expert_weights.end(), 0.0F);
+                for (auto& weight : result.expert_weights)
+                    weight /= normalizer;
+            }
         }
 
         {

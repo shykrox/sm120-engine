@@ -64,7 +64,12 @@ static void block_trace(const sm120::Qwen4BlockTrace& trace,
 static int run_graph(std::string_view operation, int argc, char** argv) {
     const bool detailed = operation == "graph-trace";
     const bool probe = operation == "graph-probe" || detailed;
-    const bool shared = operation == "generate-m12-shared";
+    const bool ple = operation == "generate-m12-ple";
+    const bool fast_hc = operation == "generate-m12-fast" || ple;
+    const bool router = operation == "generate-m12-router" || fast_hc;
+    const bool greedy = operation == "generate-m12-greedy" || router;
+    const bool routed = operation == "generate-m12-routed" || greedy;
+    const bool shared = operation == "generate-m12-shared" || routed;
     const bool qsa = operation == "generate-m12-qsa" || shared;
     const bool dense = operation == "generate-m12-dense" || qsa;
     const bool hc = operation == "generate-m12-hc" || dense;
@@ -150,7 +155,7 @@ static int run_graph(std::string_view operation, int argc, char** argv) {
         const int device = dual_head ? -2 : hybrid ? static_cast<int>(gpu) : -1;
         const auto result = sm120::qwen4_generate(pack, ids, parameter,
             {.head_device = device, .recurrence = recurrence, .experts = gpu_experts,
-             .resident = resident, .hc = hc, .dense = dense, .qsa = qsa, .shared = shared});
+             .resident = resident, .hc = hc, .dense = dense, .qsa = qsa, .shared = shared, .routed = routed, .greedy = greedy, .router = router, .fast_hc = fast_hc, .ple = ple});
         std::cout << "{\"backend\":\"" << (resident ? operation.substr(9) : gpu_experts ? "cpu+cuda-gdn+w4a16+q6-head-tp2" :
                       recurrence ? "cpu+cuda-gdn+cuda-q6-head-tp2" :
                       dual_head ? "cpu+cuda-q6-head-tp2" : hybrid ? "cpu+cuda-q6-head" : "cpu") << "\",\"layers_executed\":"
@@ -161,6 +166,19 @@ static int run_graph(std::string_view operation, int argc, char** argv) {
         std::cout << ",\"load_ms\":" << result.load_ms << ",\"prefill_ms\":" << result.prefill_ms
                   << ",\"decode_ms\":";
         array(result.decode_ms);
+        std::cout << ",\"expert_traffic_by_rank\":[";
+        for (size_t i = 0; i < result.expert_traffic.size(); ++i) {
+            const auto& t = result.expert_traffic[i];
+            std::cout << (i ? "," : "") << "{\"resident_bytes\":" << t.resident_bytes
+                      << ",\"load_weight_h2d_bytes\":" << t.load_weight_h2d_bytes
+                      << ",\"weight_h2d_bytes\":" << t.weight_h2d_bytes
+                      << ",\"activation_h2d_bytes\":" << t.activation_h2d_bytes
+                      << ",\"routing_h2d_bytes\":" << t.routing_h2d_bytes
+                      << ",\"output_d2h_bytes\":" << t.output_d2h_bytes
+                      << ",\"projections\":" << t.projections
+                      << ",\"routed_layers\":" << t.routed_layers << "}";
+        }
+        std::cout << ']';
         std::cout << ",\"last_logits\":";
         array(result.logits);
     }
@@ -175,7 +193,9 @@ int main(int argc, char** argv) try {
         operation == "generate-dual-gdn" || operation == "generate-dual-ops" ||
         operation == "generate-m12-resident" || operation == "generate-m12-hc" ||
         operation == "generate-m12-dense" || operation == "generate-m12-qsa" ||
-        operation == "generate-m12-shared" ||
+        operation == "generate-m12-shared" || operation == "generate-m12-routed" ||
+        operation == "generate-m12-greedy" || operation == "generate-m12-router" ||
+        operation == "generate-m12-fast" || operation == "generate-m12-ple" ||
         operation == "forward" || operation == "graph-probe" || operation == "graph-trace")
         return run_graph(operation, argc, argv);
     if (operation == "tokenizer-json" && argc == 3) {
