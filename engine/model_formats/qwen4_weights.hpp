@@ -1,6 +1,7 @@
 #pragma once
 
 #include "model.hpp"
+#include "../profiling/qwen4_profile.hpp"
 
 #include <array>
 #include <bit>
@@ -199,6 +200,7 @@ private:
     }
 
     void read_payload(Size offset, std::span<unsigned char> destination) {
+        qwen4_profile::Scope timing("payload_read");
         for (auto& part : parts_) {
             if (offset >= part.bytes) {
                 offset -= part.bytes;

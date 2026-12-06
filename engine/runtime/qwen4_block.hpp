@@ -315,13 +315,20 @@ public:
             throw std::runtime_error("invalid Qwen4 input residual geometry");
         Qwen4BlockTrace trace;
         trace.attention_residual = std::move(residual);
-        mix(attention_, trace.attention_residual, trace.attention_input, trace.attention_inject);
-        if (is_gdn_)
+        {
+            qwen4_profile::Scope phase("hc");
+            mix(attention_, trace.attention_residual, trace.attention_input, trace.attention_inject);
+        }
+        if (is_gdn_) {
+            qwen4_profile::Scope phase("gdn");
             gdn(trace);
-        else
+        } else
             trace.gdn_output = attention(trace.attention_input);
-        combine(trace.attention_residual, trace.attention_inject, trace.gdn_output);
-        mix(ffn_, trace.attention_residual, trace.ffn_input, trace.ffn_inject);
+        {
+            qwen4_profile::Scope phase("hc");
+            combine(trace.attention_residual, trace.attention_inject, trace.gdn_output);
+            mix(ffn_, trace.attention_residual, trace.ffn_input, trace.ffn_inject);
+        }
         return trace;
     }
 

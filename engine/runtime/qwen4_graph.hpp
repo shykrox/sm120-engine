@@ -1,6 +1,7 @@
 #pragma once
 
 #include "qwen4_block.hpp"
+#include "../profiling/qwen4_profile.hpp"
 #include "../moe/qwen4_experts.hpp"
 
 #include <memory>
@@ -115,20 +116,35 @@ public:
         validate_cache_position();
         if (position_ == max_positions_)
             throw std::out_of_range("Qwen4 context limit reached");
-        auto residual = layers_.front()->block.embed(token);
+        auto residual = [&] {
+            qwen4_profile::Scope phase("embedding");
+            return layers_.front()->block.embed(token);
+        }();
         failed_ = true;
         for (size_t index = 0; index < layers_.size(); ++index) {
+            qwen4_profile::at_layer(static_cast<int>(index));
+            qwen4_profile::Scope layer_scope("layer");
             auto& layer = *layers_[index];
-            if (ple_ && index == ple_layer_)
+            if (ple_ && index == ple_layer_) {
+                qwen4_profile::Scope phase("ple");
                 ple_->apply(token, residual);
+            }
             auto trace = layer.block.step_residual(std::move(residual), [&layer](auto input) {
+                qwen4_profile::Scope phase("qsa");
                 return layer.qsa->forward(input);
             });
-            auto moe = layer.experts.forward(trace.ffn_input, expert_projection_[index % expert_projection_.size()]);
+            auto moe = [&] {
+                qwen4_profile::Scope phase("moe");
+                return layer.experts.forward(trace.ffn_input, expert_projection_[index % expert_projection_.size()]);
+            }();
             residual = std::move(trace.attention_residual);
-            layer.block.combine(residual, trace.ffn_inject, moe.output);
+            {
+                qwen4_profile::Scope phase("residual");
+                layer.block.combine(residual, trace.ffn_inject, moe.output);
+            }
             observe(index, trace, moe, residual);
         }
+        qwen4_profile::at_layer(-1);
         ++position_;
         failed_ = false;
         return residual;

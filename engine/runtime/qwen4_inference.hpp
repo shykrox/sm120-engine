@@ -85,6 +85,8 @@ inline Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint
     if (std::ranges::any_of(input, [&](auto id) { return id >= pack.vocab_size(); }))
         throw std::invalid_argument("token ID outside Qwen4 vocabulary");
 
+    [[maybe_unused]] qwen4_profile::Run profiler;
+    qwen4_profile::at("load");
     const auto started = Clock::now();
     const Qwen4TokenPolicy tokens(pack);
 #ifdef SM120_QWEN4_CUDA
@@ -131,11 +133,17 @@ inline Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint
     const auto loaded = Clock::now();
 
     std::vector<float> residual;
-    for (auto id : input)
+    for (auto id : input) {
+        qwen4_profile::at("prefill", static_cast<int>(graph.position()));
+        qwen4_profile::Scope token_scope("token", true);
         residual = graph.step(id);
+    }
 
     Qwen4Generation result;
-    result.logits = project(residual);
+    {
+        qwen4_profile::Scope head_scope("head");
+        result.logits = project(residual);
+    }
     const auto prefilled = Clock::now();
     result.load_ms = elapsed(started, loaded);
     result.prefill_ms = elapsed(loaded, prefilled);
@@ -146,7 +154,13 @@ inline Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint
         if (std::ranges::find(tokens.stop_ids, token) != tokens.stop_ids.end() || i + 1 == count)
             break;
         const auto before = Clock::now();
-        result.logits = project(graph.step(token));
+        qwen4_profile::at("decode", static_cast<int>(graph.position()));
+        {
+            qwen4_profile::Scope token_scope("token", true);
+            auto state = graph.step(token);
+            qwen4_profile::Scope head_scope("head");
+            result.logits = project(state);
+        }
         result.decode_ms.push_back(elapsed(before, Clock::now()));
     }
     return result;
