@@ -75,3 +75,7 @@ SM120 Engine exécute les 40 couches de Feyd89 avec PLE, QSA et tête Q6. Le CPU
 ## Mission 12
 
 Qwen4 Feyd89 génère avec les banques d'experts routés résidentes sur les deux RTX 5080. La médiane courte passe de 1 069,52 à 113,69 ms/token. La SGEMV et les projections PLE Q8 expérimentales atteignent 32,84 ms/token sur un passage court et changent la trajectoire de référence. L'amplification numérique au bloc 4 s'explique principalement par le remplacement de l'expert 15 par 253. [Campagne et limites](reports/mission-12/campaign.md)
+
+## Mission 13
+
+Le chemin Qwen4 résiduel P2P atteint 28,37 ms/token sur le témoin court avec logits et IDs identiques au témoin rapide M12. Le prefill parcourt les couches par segments, avec projections Q8 multi-token pour GDN et QSA. La capture par sous-couche MoE reproduit le routage dynamique. Les experts W4A4 SM120a sont exécutés dans le forward réel et restent expérimentaux. [Résultats et limites](reports/mission-13/campaign.md)

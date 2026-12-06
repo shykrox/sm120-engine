@@ -65,3 +65,7 @@ Lire le [rapport M11](reports/mission-11/campaign.md) et le [point de reprise](r
 ## Mission 12
 
 Conserver le chemin Qwen4 CPU comme oracle. Les variantes GPU M12 restent explicites tant que la parité complète du checkpoint Feyd89 est ouverte. Lire le [rapport de campagne](reports/mission-12/campaign.md) et le [point de reprise](reports/mission-12/roadmap.md) avant modification. Sérialiser les essais GPU et utiliser le garde de campagne.
+
+## Mission 13
+
+Le chemin `generate-m13-residual` utilise les résidus CUDA avec P2P, la capture MoE et le chemin numérique rapide expérimental. Les chemins W4A4 et SGEMV ne sont pas promus automatiquement. Préserver la comparaison à historique forcé et sérialiser les essais GPU avec le garde commun. [Campagne et reprise](reports/mission-13/campaign.md)

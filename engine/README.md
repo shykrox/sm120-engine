@@ -89,3 +89,7 @@ Le TP2 BF16 avec draft peut activer --dflash2-tiled-top-k. Le contrôle --verify
 ### Qwen4 hybride M12
 
 `sm120-qwen4-cuda generate-m12-greedy PACK.ninfer NEW_TOKENS ID...` utilise les experts routés résidents, les projections Q8 résidentes, les hyper-connexions CUDA sérielles, le cache QSA CUDA et la tête greedy CUDA. `generate-m12-fast` active la SGEMV des hyper-connexions et le routeur CUDA. `generate-m12-ple` porte en plus deux projections PLE sur CUDA. Ces modes restent explicites. Le mode CPU `generate` fournit le témoin. [Exécution, fallbacks et reproduction](../reports/mission-12/gpu-runtime.md)
+
+### Qwen4 M13
+
+`sm120-qwen4-cuda generate-m13-residual PACK.ninfer NEW_TOKENS --prefill-chunk 32 ID...` active le chemin résiduel P2P, le MoE CUDA capturé et le prefill layer-major. Les projections Q8 GDN et QSA utilisent des lots multi-token, tandis que certaines opérations causales et les experts restent ordonnés token par token. Les variantes `generate-m13-device-route`, `generate-m13-route-graph` et `generate-m13-grouped` servent aux ablations. `generate-m13-residual-w4a4` active la quantification CUDA expérimentale des activations des experts routés. La valeur de chunk par défaut est 1. [Reproduction et contrat](../reports/mission-13/benchmark.md)

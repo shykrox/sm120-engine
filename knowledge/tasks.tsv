@@ -103,3 +103,7 @@ M12-PROFILE	hardware_profiler	Completed	reports/mission-12/critical-path.md	Rejo
 M12-RESIDENCY	model_compiler_specialist	Completed	reports/mission-12/residency.md	Charger les banques routées du pack sur deux GPU
 M12-PARITY	independent_validator	Review	reports/mission-12/numerical-parity.md	Amplification MoE caractérisée et parité globale encore ouverte
 M12-QWEN4-GPU	cuda_kernel_specialist	Review	reports/mission-12/gpu-runtime.md	Portage hybride et génération mesurés avec transitions hôte restantes
+M13-ATTRIBUTION	independent_validator	Completed	reports/mission-13/sgemv-parity.md	Abaisser et attribuer les écarts en contrôlant SGEMV et PLE à historiques égaux
+M13-RESIDENCY	cuda_kernel_specialist	Review	reports/mission-13/device-residency.md	Résidus CUDA par P2P et sous-graphe MoE intégré, frontières hôte restantes
+M13-PREFILL	attention_kv_cache_specialist	Review	reports/mission-13/qwen4-prefill.md	GDN et projections QSA par segments, MoE et préparation encore mono-token
+M13-W4A4	nvfp4_specialist	Review	reports/mission-13/native-moe.md	OMMA sur experts réels intégré et mesuré, parité globale ouverte

@@ -1,0 +1,1967 @@
+{
+  "position_index": 16,
+  "layer_count": 40,
+  "totals": {
+    "copy_2_bytes": 4922016,
+    "copy_1_bytes": 3259904,
+    "copy_10_bytes": 1245184,
+    "graph_node_kernels": 480,
+    "device_kernels": 1464,
+    "device_graph_activities": 0,
+    "device_graph_ns": 0,
+    "device_copies": 900,
+    "unmatched_copies": 2
+  },
+  "layers": [
+    {
+      "layer": 0,
+      "stage": "residual_boundary",
+      "copy_1_bytes": 32768,
+      "copy_1_calls": 1
+    },
+    {
+      "layer": 0,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 0,
+      "stage": "gdn",
+      "launch_calls": 8,
+      "sync_calls": 3,
+      "copy_1_bytes": 57600,
+      "copy_1_calls": 7,
+      "copy_2_bytes": 73984,
+      "copy_2_calls": 8,
+      "device_kernels": 8
+    },
+    {
+      "layer": 0,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 0,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 1,
+      "stage": "residual_boundary",
+      "sync_calls": 1,
+      "copy_2_bytes": 32768,
+      "copy_2_calls": 1
+    },
+    {
+      "layer": 1,
+      "stage": "ple",
+      "launch_calls": 2,
+      "sync_calls": 2,
+      "copy_1_bytes": 49152,
+      "copy_1_calls": 3,
+      "copy_2_bytes": 40960,
+      "copy_2_calls": 2,
+      "device_kernels": 2
+    },
+    {
+      "layer": 1,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 1,
+      "stage": "gdn",
+      "launch_calls": 8,
+      "sync_calls": 3,
+      "copy_1_bytes": 57600,
+      "copy_1_calls": 7,
+      "copy_2_bytes": 73984,
+      "copy_2_calls": 8,
+      "device_kernels": 8
+    },
+    {
+      "layer": 1,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 1,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 2,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 2,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 2,
+      "stage": "gdn",
+      "launch_calls": 8,
+      "sync_calls": 3,
+      "copy_1_bytes": 57600,
+      "copy_1_calls": 7,
+      "copy_2_bytes": 73984,
+      "copy_2_calls": 8,
+      "device_kernels": 8
+    },
+    {
+      "layer": 2,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 2,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 3,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 3,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 3,
+      "stage": "qsa",
+      "launch_calls": 10,
+      "sync_calls": 3,
+      "copy_1_bytes": 45056,
+      "copy_1_calls": 5,
+      "copy_2_bytes": 61952,
+      "copy_2_calls": 7,
+      "device_kernels": 10
+    },
+    {
+      "layer": 3,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 3,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 4,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 4,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 4,
+      "stage": "gdn",
+      "launch_calls": 8,
+      "sync_calls": 3,
+      "copy_1_bytes": 57600,
+      "copy_1_calls": 7,
+      "copy_2_bytes": 73984,
+      "copy_2_calls": 8,
+      "device_kernels": 8
+    },
+    {
+      "layer": 4,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 4,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 5,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 5,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 5,
+      "stage": "gdn",
+      "launch_calls": 8,
+      "sync_calls": 3,
+      "copy_1_bytes": 57600,
+      "copy_1_calls": 7,
+      "copy_2_bytes": 73984,
+      "copy_2_calls": 8,
+      "device_kernels": 8
+    },
+    {
+      "layer": 5,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 5,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 6,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 6,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 6,
+      "stage": "gdn",
+      "launch_calls": 8,
+      "sync_calls": 3,
+      "copy_1_bytes": 57600,
+      "copy_1_calls": 7,
+      "copy_2_bytes": 73984,
+      "copy_2_calls": 8,
+      "device_kernels": 8
+    },
+    {
+      "layer": 6,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 6,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 7,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 7,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 7,
+      "stage": "qsa",
+      "launch_calls": 10,
+      "sync_calls": 3,
+      "copy_1_bytes": 45056,
+      "copy_1_calls": 5,
+      "copy_2_bytes": 61952,
+      "copy_2_calls": 7,
+      "device_kernels": 10
+    },
+    {
+      "layer": 7,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 7,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 8,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 8,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 8,
+      "stage": "gdn",
+      "launch_calls": 8,
+      "sync_calls": 3,
+      "copy_1_bytes": 57600,
+      "copy_1_calls": 7,
+      "copy_2_bytes": 73984,
+      "copy_2_calls": 8,
+      "device_kernels": 8
+    },
+    {
+      "layer": 8,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 8,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 9,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 9,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 9,
+      "stage": "gdn",
+      "launch_calls": 8,
+      "sync_calls": 3,
+      "copy_1_bytes": 57600,
+      "copy_1_calls": 7,
+      "copy_2_bytes": 73984,
+      "copy_2_calls": 8,
+      "device_kernels": 8
+    },
+    {
+      "layer": 9,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 9,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 10,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 10,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 10,
+      "stage": "gdn",
+      "launch_calls": 8,
+      "sync_calls": 3,
+      "copy_1_bytes": 57600,
+      "copy_1_calls": 7,
+      "copy_2_bytes": 73984,
+      "copy_2_calls": 8,
+      "device_kernels": 8
+    },
+    {
+      "layer": 10,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 10,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 11,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 11,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 11,
+      "stage": "qsa",
+      "launch_calls": 10,
+      "sync_calls": 3,
+      "copy_1_bytes": 45056,
+      "copy_1_calls": 5,
+      "copy_2_bytes": 61952,
+      "copy_2_calls": 7,
+      "device_kernels": 10
+    },
+    {
+      "layer": 11,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 11,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 12,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 12,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 12,
+      "stage": "gdn",
+      "launch_calls": 8,
+      "sync_calls": 3,
+      "copy_1_bytes": 57600,
+      "copy_1_calls": 7,
+      "copy_2_bytes": 73984,
+      "copy_2_calls": 8,
+      "device_kernels": 8
+    },
+    {
+      "layer": 12,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 12,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 13,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 13,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 13,
+      "stage": "gdn",
+      "launch_calls": 8,
+      "sync_calls": 3,
+      "copy_1_bytes": 57600,
+      "copy_1_calls": 7,
+      "copy_2_bytes": 73984,
+      "copy_2_calls": 8,
+      "device_kernels": 8
+    },
+    {
+      "layer": 13,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 13,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 14,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 14,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 14,
+      "stage": "gdn",
+      "launch_calls": 8,
+      "sync_calls": 3,
+      "copy_1_bytes": 57600,
+      "copy_1_calls": 7,
+      "copy_2_bytes": 73984,
+      "copy_2_calls": 8,
+      "device_kernels": 8
+    },
+    {
+      "layer": 14,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 14,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 15,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 15,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 15,
+      "stage": "qsa",
+      "launch_calls": 10,
+      "sync_calls": 3,
+      "copy_1_bytes": 45056,
+      "copy_1_calls": 5,
+      "copy_2_bytes": 61952,
+      "copy_2_calls": 7,
+      "device_kernels": 10
+    },
+    {
+      "layer": 15,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 15,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 16,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 16,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 16,
+      "stage": "gdn",
+      "launch_calls": 8,
+      "sync_calls": 3,
+      "copy_1_bytes": 57600,
+      "copy_1_calls": 7,
+      "copy_2_bytes": 73984,
+      "copy_2_calls": 8,
+      "device_kernels": 8
+    },
+    {
+      "layer": 16,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 16,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 17,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 17,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 17,
+      "stage": "gdn",
+      "launch_calls": 8,
+      "sync_calls": 3,
+      "copy_1_bytes": 57600,
+      "copy_1_calls": 7,
+      "copy_2_bytes": 73984,
+      "copy_2_calls": 8,
+      "device_kernels": 8
+    },
+    {
+      "layer": 17,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 17,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 18,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 18,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 18,
+      "stage": "gdn",
+      "launch_calls": 8,
+      "sync_calls": 3,
+      "copy_1_bytes": 57600,
+      "copy_1_calls": 7,
+      "copy_2_bytes": 73984,
+      "copy_2_calls": 8,
+      "device_kernels": 8
+    },
+    {
+      "layer": 18,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 18,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 19,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 19,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 19,
+      "stage": "qsa",
+      "launch_calls": 10,
+      "sync_calls": 3,
+      "copy_1_bytes": 45056,
+      "copy_1_calls": 5,
+      "copy_2_bytes": 61952,
+      "copy_2_calls": 7,
+      "device_kernels": 10
+    },
+    {
+      "layer": 19,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 19,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 20,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 20,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 20,
+      "stage": "gdn",
+      "launch_calls": 8,
+      "sync_calls": 3,
+      "copy_1_bytes": 57600,
+      "copy_1_calls": 7,
+      "copy_2_bytes": 73984,
+      "copy_2_calls": 8,
+      "device_kernels": 8
+    },
+    {
+      "layer": 20,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 20,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 21,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 21,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 21,
+      "stage": "gdn",
+      "launch_calls": 8,
+      "sync_calls": 3,
+      "copy_1_bytes": 57600,
+      "copy_1_calls": 7,
+      "copy_2_bytes": 73984,
+      "copy_2_calls": 8,
+      "device_kernels": 8
+    },
+    {
+      "layer": 21,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 21,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 22,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 22,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 22,
+      "stage": "gdn",
+      "launch_calls": 8,
+      "sync_calls": 3,
+      "copy_1_bytes": 57600,
+      "copy_1_calls": 7,
+      "copy_2_bytes": 73984,
+      "copy_2_calls": 8,
+      "device_kernels": 8
+    },
+    {
+      "layer": 22,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 22,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 23,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 23,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 23,
+      "stage": "qsa",
+      "launch_calls": 10,
+      "sync_calls": 3,
+      "copy_1_bytes": 45056,
+      "copy_1_calls": 5,
+      "copy_2_bytes": 61952,
+      "copy_2_calls": 7,
+      "device_kernels": 10
+    },
+    {
+      "layer": 23,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 23,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 24,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 24,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 24,
+      "stage": "gdn",
+      "launch_calls": 8,
+      "sync_calls": 3,
+      "copy_1_bytes": 57600,
+      "copy_1_calls": 7,
+      "copy_2_bytes": 73984,
+      "copy_2_calls": 8,
+      "device_kernels": 8
+    },
+    {
+      "layer": 24,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 24,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 25,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 25,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 25,
+      "stage": "gdn",
+      "launch_calls": 8,
+      "sync_calls": 3,
+      "copy_1_bytes": 57600,
+      "copy_1_calls": 7,
+      "copy_2_bytes": 73984,
+      "copy_2_calls": 8,
+      "device_kernels": 8
+    },
+    {
+      "layer": 25,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 25,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 26,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 26,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 26,
+      "stage": "gdn",
+      "launch_calls": 8,
+      "sync_calls": 3,
+      "copy_1_bytes": 57600,
+      "copy_1_calls": 7,
+      "copy_2_bytes": 73984,
+      "copy_2_calls": 8,
+      "device_kernels": 8
+    },
+    {
+      "layer": 26,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 26,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 27,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 27,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 27,
+      "stage": "qsa",
+      "launch_calls": 10,
+      "sync_calls": 3,
+      "copy_1_bytes": 45056,
+      "copy_1_calls": 5,
+      "copy_2_bytes": 61952,
+      "copy_2_calls": 7,
+      "device_kernels": 10
+    },
+    {
+      "layer": 27,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 27,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 28,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 28,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 28,
+      "stage": "gdn",
+      "launch_calls": 8,
+      "sync_calls": 3,
+      "copy_1_bytes": 57600,
+      "copy_1_calls": 7,
+      "copy_2_bytes": 73984,
+      "copy_2_calls": 8,
+      "device_kernels": 8
+    },
+    {
+      "layer": 28,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 28,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 29,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 29,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 29,
+      "stage": "gdn",
+      "launch_calls": 8,
+      "sync_calls": 3,
+      "copy_1_bytes": 57600,
+      "copy_1_calls": 7,
+      "copy_2_bytes": 73984,
+      "copy_2_calls": 8,
+      "device_kernels": 8
+    },
+    {
+      "layer": 29,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 29,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 30,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 30,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 30,
+      "stage": "gdn",
+      "launch_calls": 8,
+      "sync_calls": 3,
+      "copy_1_bytes": 57600,
+      "copy_1_calls": 7,
+      "copy_2_bytes": 73984,
+      "copy_2_calls": 8,
+      "device_kernels": 8
+    },
+    {
+      "layer": 30,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 30,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 31,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 31,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 31,
+      "stage": "qsa",
+      "launch_calls": 10,
+      "sync_calls": 3,
+      "copy_1_bytes": 45056,
+      "copy_1_calls": 5,
+      "copy_2_bytes": 61952,
+      "copy_2_calls": 7,
+      "device_kernels": 10
+    },
+    {
+      "layer": 31,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 31,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 32,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 32,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 32,
+      "stage": "gdn",
+      "launch_calls": 8,
+      "sync_calls": 3,
+      "copy_1_bytes": 57600,
+      "copy_1_calls": 7,
+      "copy_2_bytes": 73984,
+      "copy_2_calls": 8,
+      "device_kernels": 8
+    },
+    {
+      "layer": 32,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 32,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 33,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 33,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 33,
+      "stage": "gdn",
+      "launch_calls": 8,
+      "sync_calls": 3,
+      "copy_1_bytes": 57600,
+      "copy_1_calls": 7,
+      "copy_2_bytes": 73984,
+      "copy_2_calls": 8,
+      "device_kernels": 8
+    },
+    {
+      "layer": 33,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 33,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 34,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 34,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 34,
+      "stage": "gdn",
+      "launch_calls": 8,
+      "sync_calls": 3,
+      "copy_1_bytes": 57600,
+      "copy_1_calls": 7,
+      "copy_2_bytes": 73984,
+      "copy_2_calls": 8,
+      "device_kernels": 8
+    },
+    {
+      "layer": 34,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 34,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 35,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 35,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 35,
+      "stage": "qsa",
+      "launch_calls": 10,
+      "sync_calls": 3,
+      "copy_1_bytes": 45056,
+      "copy_1_calls": 5,
+      "copy_2_bytes": 61952,
+      "copy_2_calls": 7,
+      "device_kernels": 10
+    },
+    {
+      "layer": 35,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 35,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 36,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 36,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 36,
+      "stage": "gdn",
+      "launch_calls": 8,
+      "sync_calls": 3,
+      "copy_1_bytes": 57600,
+      "copy_1_calls": 7,
+      "copy_2_bytes": 73984,
+      "copy_2_calls": 8,
+      "device_kernels": 8
+    },
+    {
+      "layer": 36,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 36,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 37,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 37,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 37,
+      "stage": "gdn",
+      "launch_calls": 8,
+      "sync_calls": 3,
+      "copy_1_bytes": 57600,
+      "copy_1_calls": 7,
+      "copy_2_bytes": 73984,
+      "copy_2_calls": 8,
+      "device_kernels": 8
+    },
+    {
+      "layer": 37,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 37,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 38,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 38,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 38,
+      "stage": "gdn",
+      "launch_calls": 8,
+      "sync_calls": 3,
+      "copy_1_bytes": 57600,
+      "copy_1_calls": 7,
+      "copy_2_bytes": 73984,
+      "copy_2_calls": 8,
+      "device_kernels": 8
+    },
+    {
+      "layer": 38,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 38,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": 39,
+      "stage": "residual_boundary",
+      "copy_10_bytes": 32768,
+      "copy_10_calls": 1
+    },
+    {
+      "layer": 39,
+      "stage": "hc",
+      "launch_calls": 15,
+      "sync_calls": 2,
+      "copy_2_bytes": 16384,
+      "copy_2_calls": 2,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 15
+    },
+    {
+      "layer": 39,
+      "stage": "qsa",
+      "launch_calls": 10,
+      "sync_calls": 3,
+      "copy_1_bytes": 45056,
+      "copy_1_calls": 5,
+      "copy_2_bytes": 61952,
+      "copy_2_calls": 7,
+      "device_kernels": 10
+    },
+    {
+      "layer": 39,
+      "stage": "moe_device_route",
+      "launch_calls": 1,
+      "graph_launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 8196,
+      "copy_2_calls": 2,
+      "device_kernels": 12
+    },
+    {
+      "layer": 39,
+      "stage": "residual",
+      "launch_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "device_kernels": 1
+    },
+    {
+      "layer": null,
+      "stage": "orchestration",
+      "sync_calls": 1,
+      "copy_2_bytes": 32768,
+      "copy_2_calls": 1
+    },
+    {
+      "layer": null,
+      "stage": "head",
+      "launch_calls": 1,
+      "sync_calls": 1,
+      "copy_1_bytes": 8192,
+      "copy_1_calls": 1,
+      "copy_2_bytes": 496640,
+      "copy_2_calls": 1,
+      "device_kernels": 1
+    }
+  ]
+}

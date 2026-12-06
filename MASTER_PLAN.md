@@ -72,3 +72,7 @@ Le [rapport M11](reports/mission-11/campaign.md) établit la génération Feyd89
 ## Mission 12
 
 La résidence des banques MoE et l'exécution CUDA par sous-opération accélèrent le forward Qwen4 complet. La prochaine étape ferme les transitions entre sous-opérations sur GPU et sépare la qualification de la SGEMV des gains de placement. [Reprise technique](reports/mission-12/roadmap.md)
+
+## Mission 13
+
+Le moteur Qwen4 passe à des flux résiduels persistants CUDA, à un MoE capturable et à un prefill partiellement matriciel. La suite doit relier les sous-opérations sur CUDA, qualifier le chemin numérique rapide et traiter les experts par lots. [Feuille de route](reports/mission-13/roadmap.md)

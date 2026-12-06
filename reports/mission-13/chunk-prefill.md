@@ -12,7 +12,7 @@ Pour la géométrie Feyd89, les entrées et sorties CUDA réservées atteignent 
 - Sur les quatre premières couches du vrai pack Feyd89, le chemin CPU et le chemin GDN + QSA CUDA reproduisent leurs témoins séquentiels respectifs. Le test démarre avec un préfixe de trois IDs, restaure après un segment de quatre IDs, traite les mêmes IDs en segments 3 + 1, puis compare les résidus de quatre pas de decode. Un ID invalide en fin de segment laisse le curseur et les caches valides.
 - Les 11 tests CLI CPU Qwen4, 4 tests QSA, contrôles runtime et pack, et 18 transactions synthétiques passent. Le test de transaction CPU Feyd89 à quatre couches passe également aux trois longueurs d’acceptation habituelles.
 
-Les sorties et le manifeste sous garde résident dans `engine/build/m13-prefill/engine/build/m13-prefill/evidence` depuis la racine du dépôt principal. Le manifeste épingle le HEAD de base avant commit. Le test GPU à quatre couches a été exécuté avant une retouche qui rétablit la construction des vecteurs Q/K par copie directe pour le chemin à un jeton. Les commandes suivantes construisent le code final et permettent une comparaison de génération sur 40 couches.
+Les sorties et le manifeste sous garde résident dans `engine/build/m13/prefill-oracles` depuis la racine du dépôt principal. Le manifeste épingle le HEAD de base avant commit. Le test GPU à quatre couches a été exécuté avant une retouche qui rétablit la construction des vecteurs Q/K par copie directe pour le chemin à un jeton. Les commandes suivantes construisent le code final et permettent une comparaison de génération sur 40 couches.
 
 ```bash
 pack=/srv/ai/models/qwen4-35b-a3b-capy-flash-9b2eaac5/qwen4_35b_a3b_nvfp4_a16_vision.ninfer
