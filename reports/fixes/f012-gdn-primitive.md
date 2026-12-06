@@ -14,3 +14,7 @@ pack=/srv/ai/models/qwen4-35b-a3b-capy-flash-9b2eaac5/qwen4_35b_a3b_nvfp4_a16_vi
 python3 -B benchmarks/mission-13/run_cuda_test.py engine/build/f012-gdn/test-qwen4-gdn-tp2 "$pack" engine/build/f012-gdn/tp2-full.manifest.json --timeout 120
 python3 -B benchmarks/fixes/f009_validation.py engine/build/f012-gdn/test-qwen4-gdn-tp2 "$pack" engine/build/f012-gdn/tp2-memcheck.manifest.json --memcheck --timeout 180
 ```
+
+## Revue indépendante et limites de sûreté
+
+L'appelant doit attendre **tous** les lecteurs des deux vues exposées (`recurrent` et `gated`) : l'unique événement accepté par rang doit représenter leur jonction. Après une erreur de soumission, l'API draine mais n'empêche pas un nouvel appel sans restauration ; le propriétaire doit interdire ce rejeu. Une erreur pendant `prepare_output` ou la restauration peut laisser l'objet partiellement initialisé ou restauré : le détruire et le reconstruire. Le test ne couvre ni erreur injectée après soumission du premier rang, ni lecteurs concurrents, ni capture CUDA Graph, ni état convolutionnel. Ces limitations interdisent son intégration au forward de production en l'état.

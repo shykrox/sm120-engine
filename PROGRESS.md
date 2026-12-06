@@ -99,3 +99,7 @@ Trois paires courtes non instrumentées donnent 12,025 ms/token F009 et 5,339 ms
 ## Correctif F011
 
 La fusion des projections Q8 partageant une entrée réduit la médiane de 11,970 à 11,138 ms/token sur le témoin court, avec 32 IDs et logits finaux identiques sur trois paires par contexte. L’index NInfer sans requantification et un prototype partiel QSA sur deux GPU sont disponibles ; TP2 GDN/QSA complet, EP2 et qualification générale restent ouverts. [Résultats et limites](reports/fixes/f011.md)
+
+## Correctif F012
+
+Une primitive expérimentale répartit récurrence et gating GDN sur deux rangs synthétiques ; le forward Qwen4 ne l’utilise pas encore. Le runtime peut consommer le profil de placement F009 d’un index vérifié ; les codes et échelles Q8 de sortie QSA ont été shardés et reconstruits sans perte. TP2 complet, EP2 et localisation intra-bloc de la divergence Capy restent ouverts. [Rapport](reports/fixes/f012.md)

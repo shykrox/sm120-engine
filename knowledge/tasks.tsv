@@ -122,3 +122,7 @@ F010-FORMAT	model_compiler_specialist	Review	reports/fixes/f010-model-format.md	
 F011-COMPILER	model_compiler_specialist	Review	reports/fixes/f011-compiler.md	Index vérifié sur le pack réel ; intégration au chargement du runtime et profils de placement complets restent ouverts
 F011-TP2	multi_gpu_specialist	Review	reports/fixes/f011-tp2.md	Seules les projections Q et gate QSA sont réparties ; TP2 complet et gain reproductible restent à démontrer
 F011-NUMERICS	independent_validator	Review	reports/fixes/f011-numerics.md	Résidus F009 et fusion identiques sur un témoin ; première opération divergente CapyFlash non localisée
+F012-GDN	multi_gpu_specialist	Review	reports/fixes/f012-gdn-tp2.md	Primitive synthétique deux rangs ; projections, convolution et transactions distribuées non intégrées
+F012-QSA	attention_specialist	Review	reports/fixes/f012-qsa-tp2.md	Découpage des colonnes Q8 sans perte ; attention TP2 et caches distribués restent à faire
+F012-EP2	multi_gpu_specialist	Review	reports/fixes/f012-ep2.md	Chargeur et dispatch par tranches à implémenter ; aucun EP2 nouveau exécuté
+F012-NUMERICS	independent_validator	Review	reports/fixes/f012-numerics.md	Captures intra-bloc Capy appariées absentes ; premier opérateur divergent inconnu

@@ -21,3 +21,9 @@ python3 -B engine/tests/f011_ninfer_index_test.py --probe engine/build/f012-comp
 engine/build/f012-compiler-test/sm120-f011-ninfer-probe "$pack" "$INDEX" --profile 40
 # Pour un lancement CUDA résident, exporter SM120_F012_INDEX="$INDEX" dans son environnement.
 ```
+
+## Rejeu intégré et portée du placement
+
+Sur le pack réel, une paire courte de 32 émissions compare le F011 reconstruit au runtime F012 utilisant le profil de l'index intégralement vérifié. Les 32 IDs et les 248 320 logits sont identiques bit à bit ; médianes de 11,165 et 11,149 ms/token. Une paire ne démontre aucun gain. [Mesures compactes](f012-index-forward.json). Le contrôle des demi-vocabulaires vérifie la cohérence du profil, mais ne configure pas le placement de la tête. L'index ne configure pas les autres sous-couches.
+
+La revue a détecté que le binaire CPU ignorait la variable. La garde est désormais commune aux builds CPU et CUDA ; un appel CPU avec `SM120_F012_INDEX` échoue explicitement avec `requires resident expert mode`. Le rejeu intégré utilise le binaire après cette correction. Le runner accepte `--placement-index` et monte l'index en lecture seule ; cette option ne remplace pas la vérification cryptographique préalable.

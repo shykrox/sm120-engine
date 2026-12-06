@@ -1,0 +1,66 @@
+{
+  "scope": "one short pair, 32 greedy emissions; no TP2 claim or speed qualification",
+  "context_ids": [
+    2229,
+    5631,
+    1725,
+    56485,
+    13,
+    1900,
+    5631,
+    1725,
+    56485,
+    13
+  ],
+  "generated_ids": [
+    271,
+    13682,
+    59,
+    1272,
+    313,
+    220,
+    16,
+    13,
+    333,
+    1088,
+    7038,
+    90,
+    45569,
+    92,
+    594,
+    1088,
+    1272,
+    313,
+    220,
+    16,
+    13,
+    333,
+    24193,
+    594,
+    1088,
+    1272,
+    313,
+    220,
+    17,
+    13,
+    333,
+    24193
+  ],
+  "baseline_median_decode_ms": 11.164975,
+  "indexed_median_decode_ms": 11.148724,
+  "ids_equal": true,
+  "logits_count": [
+    248320,
+    248320
+  ],
+  "logits_f32_bitwise_equal": true,
+  "logits_sha256": [
+    "03d9660839da5b167ba7c23244bbd7981937b746b95af5d360c1e52bb4932620",
+    "03d9660839da5b167ba7c23244bbd7981937b746b95af5d360c1e52bb4932620"
+  ],
+  "binary_sha256": [
+    "7926d42b4daca822a382dfed54f75ee790b447389ee0d9ce16452548f1934f48",
+    "49a3e9311370da7dd29e62fb5f0486a8d1d669988550a15c2e2d937c24e8ed8c"
+  ],
+  "index_sha256": "9958f6ebaed930cca35372792c9a3008323c7dc6162e7f89304dfb88d4701992"
+}
