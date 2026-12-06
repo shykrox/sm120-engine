@@ -80,6 +80,8 @@ public:
         const Qwen4CudaShared&, Qwen4DeviceActivation, bool) {
         throw std::runtime_error("Qwen4 backend has no device output path");
     }
+    virtual void begin_device_token() {}
+    virtual void verify_device_token() {}
     virtual void wait_device_output(Qwen4DeviceActivation) {
         throw std::runtime_error("Qwen4 backend has no device output dependency");
     }

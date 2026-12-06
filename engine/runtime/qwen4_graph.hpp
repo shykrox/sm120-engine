@@ -348,6 +348,8 @@ public:
             qwen4_profile::Scope phase("embedding");
             return layers_.front()->block.embed(token);
         }();
+        for (auto* expert : expert_projection_)
+            expert->begin_device_token();
         failed_ = true;
         Qwen4CudaHc* previous = nullptr;
         std::vector<float> output;
@@ -397,6 +399,8 @@ public:
             }
             qwen4_profile::at_layer(-1);
             output = previous->download_residual();
+            for (auto* expert : expert_projection_)
+                expert->verify_device_token();
         } catch (...) {
             for (auto& layer : layers_)
                 layer->block.cuda_residual().synchronize();

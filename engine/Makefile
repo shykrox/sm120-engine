@@ -171,3 +171,10 @@ $(BUILD)/qwen4-qsa-batch-test.o: tests/qwen4_qsa_batch.cpp runtime/qwen4_qsa.hpp
 
 $(BUILD)/test-qwen4-qsa-batch: $(BUILD)/qwen4-qsa-batch-test.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o
 	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -o $@
+
+$(BUILD)/qwen4-token-status-test.o: tests/qwen4_token_status.cu backends/qwen4_experts_cuda.cu
+	mkdir -p $(BUILD)
+	$(NVCC) -std=c++20 -O3 -arch=sm_120 -Xcompiler=-fopenmp -c $< -o $@
+
+$(BUILD)/test-qwen4-token-status: $(BUILD)/qwen4-token-status-test.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-router-cuda.o
+	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -o $@
