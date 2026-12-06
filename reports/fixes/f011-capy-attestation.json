@@ -1,0 +1,48 @@
+{
+  "format": "f011-capy-forced-history/1",
+  "witness_request_id": "chatcmpl-f4974c6419e6ea8e",
+  "probe_request_id": "chatcmpl-fb9e845a0a956f72",
+  "witness_cached_prompt_tokens": 0,
+  "forced_ids_sha256": "58a60d7d631218a3d03386178cbb9f5e613a5f5f48575d57378e8fb46d37ca73",
+  "prompt_ids": [
+    2229,
+    5631,
+    1725,
+    56485,
+    13,
+    1900,
+    5631,
+    1725,
+    56485,
+    13
+  ],
+  "generated_ids": [
+    271,
+    13682,
+    59,
+    13
+  ],
+  "prefill_miss": {
+    "directory": "prefill-miss/20261206T191943Z-001",
+    "history_sha256": "11da5d38307a116b9810bf5720105811f0bea2a5ff63dec000dc5ea198e21c6d",
+    "probe_prompt_sha256": "7befddb15df03ede2cf28ae796cbb4054dcdacfc94da1cb233563f97703b4d49",
+    "summary_sha256": "b09ab617e85456eff9f3510af2a08746e33d8ea42175b2e6d46903e425ad350b"
+  },
+  "logits": {
+    "10": {
+      "consumed_id": 271,
+      "forced_next_id": 13682,
+      "sha256": "770069b1168a6e0d1fba7d6d1b96a20a46b8793b5d36873973d1ff7cf7159938"
+    },
+    "11": {
+      "consumed_id": 13682,
+      "forced_next_id": 59,
+      "sha256": "cac082b3beec17df72aa390c98d7d42ec30ae97a5ca5c7043266faa9f33fbc36"
+    },
+    "12": {
+      "consumed_id": 59,
+      "forced_next_id": 13,
+      "sha256": "ab35a93cfe7a56f8da3aacf28b8ada3372cdfce733e320fe5cf7efa0472e7058"
+    }
+  }
+}
