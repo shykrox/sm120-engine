@@ -41,6 +41,18 @@ public:
 };
 
 constexpr unsigned threads = 128;
+constexpr unsigned feyd_hidden = 2048;
+
+#ifdef SM120_F009_HC_INJECT
+constexpr unsigned feyd_streams = 4;
+constexpr unsigned feyd_rank = 256;
+constexpr unsigned feyd_width = feyd_hidden * feyd_streams;
+constexpr unsigned warp_size = 32;
+
+bool feyd_geometry(size_t hidden, size_t streams, size_t rank) {
+    return hidden == feyd_hidden && streams == feyd_streams && rank == feyd_rank;
+}
+#endif
 
 __device__ float bf16(float value) {
     return __bfloat162float(__float2bfloat16_rn(value));
@@ -68,9 +80,7 @@ __global__ void normalize(const float* residual, const float* norm, float* norma
     }
 }
 
-#ifdef SM120_F008_HC_NORMALIZE
-constexpr unsigned feyd_hidden = 2048;
-
+#if defined(SM120_F008_HC_NORMALIZE) && !defined(SM120_F009_HC_NORMALIZE)
 __global__ void normalize_feyd(const float* residual, const float* norm, float* normalized,
                                float epsilon) {
     constexpr unsigned per_thread = feyd_hidden / threads;
@@ -98,6 +108,57 @@ __global__ void normalize_feyd(const float* residual, const float* norm, float* 
         const unsigned index = start + i * threads;
         const float scaled = __fmul_rn(values[i], inverse_rms);
         normalized[index] = bf16(__fmul_rn(scaled, __fadd_rn(1.0f, norm[index])));
+    }
+}
+#endif
+
+#ifdef SM120_F009_HC_NORMALIZE
+__device__ float scale_normalized(float value, float norm, float inverse_rms) {
+    return bf16(__fmul_rn(__fmul_rn(value, inverse_rms), __fadd_rn(1.0f, norm)));
+}
+
+__global__ void normalize_feyd_vectorized(const float4* residual, const float4* norm,
+                                         float4* normalized, float epsilon) {
+    constexpr unsigned vectors = feyd_hidden / 4;
+    constexpr unsigned per_thread = vectors / threads;
+    const unsigned start = blockIdx.x * vectors + threadIdx.x;
+    __shared__ float4 squared[vectors];
+    __shared__ float inverse_rms;
+    float4 values[per_thread];
+
+    #pragma unroll
+    for (unsigned i = 0; i < per_thread; ++i) {
+        const unsigned offset = i * threads;
+        const auto v = residual[start + offset];
+        values[i] = v;
+        squared[threadIdx.x + offset] = make_float4(__fmul_rn(v.x, v.x), __fmul_rn(v.y, v.y),
+                                                   __fmul_rn(v.z, v.z), __fmul_rn(v.w, v.w));
+    }
+    __syncthreads();
+    if (threadIdx.x == 0) {
+        float sum = 0;
+        // Group the loads without regrouping any of the additions.
+        #pragma unroll 8
+        for (unsigned i = 0; i < vectors; ++i) {
+            const auto v = squared[i];
+            sum = __fadd_rn(sum, v.x);
+            sum = __fadd_rn(sum, v.y);
+            sum = __fadd_rn(sum, v.z);
+            sum = __fadd_rn(sum, v.w);
+        }
+        inverse_rms = __fdiv_rn(1.0f, sqrtf(__fadd_rn(__fdiv_rn(sum, float(feyd_hidden)), epsilon)));
+    }
+    __syncthreads();
+
+    #pragma unroll
+    for (unsigned i = 0; i < per_thread; ++i) {
+        const auto v = values[i];
+        const unsigned index = start + i * threads;
+        const auto n = norm[index];
+        normalized[index] = make_float4(scale_normalized(v.x, n.x, inverse_rms),
+                                        scale_normalized(v.y, n.y, inverse_rms),
+                                        scale_normalized(v.z, n.z, inverse_rms),
+                                        scale_normalized(v.w, n.w, inverse_rms));
     }
 }
 #endif
@@ -140,15 +201,55 @@ __global__ void up_and_collapse(const float* up, const float* lowrank, const flo
     mixed[h] = bf16(__fdiv_rn(sum, float(streams)));
 }
 
+__device__ float lowrank_gate(float projection, float streams) {
+    const float x = __fdiv_rn(bf16(projection), streams);
+    return bf16(__fmul_rn(x, sigmoid(x)));
+}
+
+__device__ float injection_gate(float projection, float streams) {
+    return 2.0f * sigmoid(__fdiv_rn(bf16(projection), streams));
+}
+
 __global__ void prepare_gates(float* lowrank, float* injection, size_t rank, size_t streams) {
     const size_t row = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
-    if (row < rank) {
-        const float x = __fdiv_rn(bf16(lowrank[row]), float(streams));
-        lowrank[row] = bf16(__fmul_rn(x, sigmoid(x)));
-    }
+    if (row < rank)
+        lowrank[row] = lowrank_gate(lowrank[row], float(streams));
     if (row < streams)
-        injection[row] = 2.0f * sigmoid(__fdiv_rn(bf16(injection[row]), float(streams)));
+        injection[row] = injection_gate(injection[row], float(streams));
 }
+
+#ifdef SM120_F009_HC_INJECT
+__global__ void inject_and_prepare_feyd(const float4* inject, const float4* normalized,
+                                       float* lowrank, float* injection) {
+    const unsigned row = blockIdx.x;
+    const unsigned lane = threadIdx.x;
+    if (row >= feyd_streams) {
+        const unsigned rank_row = (row - feyd_streams) * warp_size + lane;
+        lowrank[rank_row] = lowrank_gate(lowrank[rank_row], float(feyd_streams));
+        return;
+    }
+
+    // Match the pinned F008 cuBLAS gemvNSP kernel's four consecutive FMAs per
+    // lane, 128-column stride, and reduction tree. The row-major weights
+    // let each warp load consecutive 128-bit vectors from a separate row.
+    constexpr unsigned columns = feyd_width / 4;
+    const float4* weights = inject + row * columns;
+    float sum = 0;
+    #pragma unroll 4
+    for (unsigned c = lane; c < columns; c += warp_size) {
+        const auto w = weights[c];
+        const auto x = normalized[c];
+        sum = __fmaf_rn(w.x, x.x, sum);
+        sum = __fmaf_rn(w.y, x.y, sum);
+        sum = __fmaf_rn(w.z, x.z, sum);
+        sum = __fmaf_rn(w.w, x.w, sum);
+    }
+    for (int step = warp_size / 2; step; step /= 2)
+        sum = __fadd_rn(sum, __shfl_down_sync(0xffffffffu, sum, step));
+    if (lane == 0)
+        injection[row] = injection_gate(sum, float(feyd_streams));
+}
+#endif
 
 __global__ void collapse_gates(const float* logits, const float* normalized, float* mixed,
                                size_t hidden, size_t streams) {
@@ -266,7 +367,13 @@ Qwen4CudaHc::Qwen4CudaHc(int device, size_t hidden, size_t streams, size_t rank,
               "upload CUDA HC norm");
         upload_matrix(target.down, source.down, rank, width, transposed);
         upload_matrix(target.up, source.up, width, rank, transposed);
-        upload_matrix(target.inject, source.inject, streams, width, transposed);
+#ifdef SM120_F009_HC_INJECT
+        if (fast && feyd_geometry(hidden, streams, rank))
+            check(cudaMemcpy(target.inject, source.inject.data(), source.inject.size_bytes(),
+                             cudaMemcpyHostToDevice), "upload row-major CUDA HC injection projection");
+        else
+#endif
+            upload_matrix(target.inject, source.inject, streams, width, transposed);
     }
     check(cudaStreamSynchronize(nullptr), "finish CUDA HC weight uploads");
     w.residual = w.arena + 2 * w.projection_elements();
@@ -282,7 +389,13 @@ Qwen4CudaHc::~Qwen4CudaHc() = default;
 
 void Qwen4CudaHc::Storage::enqueue_mix(bool ffn) const {
     const auto& projections = weights[ffn];
-#ifdef SM120_F008_HC_NORMALIZE
+#ifdef SM120_F009_HC_NORMALIZE
+    if (hidden == feyd_hidden)
+        normalize_feyd_vectorized<<<streams, threads, 0, stream>>>(
+            reinterpret_cast<const float4*>(residual), reinterpret_cast<const float4*>(projections.norm),
+            reinterpret_cast<float4*>(normalized), epsilon);
+    else
+#elif defined(SM120_F008_HC_NORMALIZE)
     if (hidden == feyd_hidden)
         normalize_feyd<<<streams, threads, 0, stream>>>(residual, projections.norm, normalized, epsilon);
     else
@@ -297,9 +410,18 @@ void Qwen4CudaHc::Storage::enqueue_mix(bool ffn) const {
                               x, 1, &beta, y, 1), "CUDA HC SGEMV");
         };
         project(projections.down, rank, width(), normalized, lowrank);
-        project(projections.inject, streams, width(), normalized, injection);
-        prepare_gates<<<(std::max(rank, streams) + threads - 1) / threads, threads, 0, stream>>>(
-            lowrank, injection, rank, streams);
+#ifdef SM120_F009_HC_INJECT
+        if (feyd_geometry(hidden, streams, rank))
+            inject_and_prepare_feyd<<<feyd_streams + feyd_rank / warp_size, warp_size, 0, stream>>>(
+                reinterpret_cast<const float4*>(projections.inject),
+                reinterpret_cast<const float4*>(normalized), lowrank, injection);
+        else
+#endif
+        {
+            project(projections.inject, streams, width(), normalized, injection);
+            prepare_gates<<<(std::max(rank, streams) + threads - 1) / threads, threads, 0, stream>>>(
+                lowrank, injection, rank, streams);
+        }
         check(cudaGetLastError(), "launch CUDA HC gates");
         project(projections.up, width(), rank, lowrank, logits);
         collapse_gates<<<(hidden + threads - 1) / threads, threads, 0, stream>>>(

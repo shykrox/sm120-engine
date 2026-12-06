@@ -133,6 +133,13 @@ $(BUILD)/qwen4-hc-cuda.o: backends/qwen4_hc_cuda.cu backends/qwen4_hc_cuda.hpp
 	mkdir -p $(BUILD)
 	$(NVCC) $(QWEN4_PROFILE_FLAGS) -std=c++20 -O3 -arch=sm_120 -c $< -o $@
 
+$(BUILD)/qwen4-f009-hc-test.o: tests/qwen4_f009_hc.cu backends/qwen4_hc_cuda.hpp
+	mkdir -p $(BUILD)
+	$(NVCC) -std=c++20 -O3 -arch=sm_120 -Xcompiler=-ffp-contract=off -c $< -o $@
+
+$(BUILD)/test-qwen4-f009-hc: $(BUILD)/qwen4-f009-hc-test.o $(BUILD)/qwen4-hc-cuda.o
+	$(NVCC) -arch=sm_120 $^ -lcublas -o $@
+
 $(BUILD)/qwen4-dense-cuda.o: backends/qwen4_dense_cuda.cu backends/qwen4_dense_cuda.hpp model_formats/qwen4_weights.hpp profiling/qwen4_cuda_events.cuh
 	mkdir -p $(BUILD)
 	$(NVCC) $(QWEN4_PROFILE_FLAGS) -std=c++20 -O3 -arch=sm_120 -c $< -o $@
