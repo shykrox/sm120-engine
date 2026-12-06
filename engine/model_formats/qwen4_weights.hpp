@@ -8,6 +8,7 @@
 #include <set>
 #include <span>
 #include <string_view>
+#include <unordered_map>
 
 namespace sm120 {
 
@@ -34,6 +35,7 @@ private:
 
     std::vector<Part> parts_;
     detail::Json directory_;
+    std::unordered_map<std::string, const detail::Json*> objects_;
     Size payload_bytes_ = 0;
     Size embedding_offset_ = 0;
     Size vocab_ = 0;
@@ -125,18 +127,11 @@ private:
         return value.list;
     }
 
-    static const detail::Json& find_tensor(const detail::Json& directory, const std::string& id) {
-        const detail::Json* descriptor = nullptr;
-        for (const auto& object : array(directory.at("objects"))) {
-            if (object.at("id").str() != id)
-                continue;
-            if (descriptor)
-                throw std::runtime_error("duplicate NInfer tensor object: " + id);
-            descriptor = &object;
-        }
-        if (!descriptor || descriptor->at("kind").str() != "tensor")
-            throw std::runtime_error("missing NInfer tensor object: " + id);
-        return *descriptor;
+    const detail::Json& find_object(const std::string& id, const char* kind) const {
+        const auto found = objects_.find(id);
+        if (found == objects_.end() || found->second->at("kind").str() != kind)
+            throw std::runtime_error(std::string("missing NInfer ") + kind + " object: " + id);
+        return *found->second;
     }
 
     bool valid_range(Size offset, Size bytes) const {
@@ -150,7 +145,7 @@ private:
             throw std::runtime_error("invalid Qwen4 vocabulary size");
 
         const auto id = directory.at("bindings").at("text/token_embedding").at("object").str();
-        const auto& descriptor = find_tensor(directory, id);
+        const auto& descriptor = find_object(id, "tensor");
         if (descriptor.at("format").str() != "q8_g32_fp16" ||
             descriptor.at("layout").str() != "row_split_k128_v1")
             throw std::runtime_error("unsupported embedding format or layout");
@@ -179,7 +174,7 @@ private:
         if (parts.size() != 1)
             throw std::runtime_error("expected one Qwen4 router slice");
         const auto id = parts.front().at("object").str();
-        const auto& descriptor = find_tensor(directory, id);
+        const auto& descriptor = find_object(id, "tensor");
         if (descriptor.at("format").str() != "bf16" ||
             descriptor.at("layout").str() != "contiguous_le_v1")
             throw std::runtime_error("unsupported Qwen4 router format or layout");
@@ -217,6 +212,9 @@ private:
     }
 
 public:
+    Qwen4Weights(const Qwen4Weights&) = delete;
+    Qwen4Weights& operator=(const Qwen4Weights&) = delete;
+
     Qwen4Weights(const std::filesystem::path& path, Tensor tensor) {
         const auto entry = std::filesystem::canonical(path);
         auto file = open(entry);
@@ -235,6 +233,13 @@ public:
         read(file, header.size(), {reinterpret_cast<unsigned char*>(metadata.data()), metadata.size()});
         directory_ = detail::parse(metadata);
         const auto& directory = directory_;
+        const auto& objects = array(directory.at("objects"));
+        objects_.reserve(objects.size());
+        for (const auto& descriptor : objects) {
+            const auto id = descriptor.at("id").str();
+            if (!objects_.emplace(id, &descriptor).second)
+                throw std::runtime_error("duplicate NInfer object: " + id);
+        }
 
         const auto& files = array(directory.at("files"));
         if (files.empty() || files.front().at("path").type != detail::Json::null)
@@ -279,20 +284,15 @@ public:
 
     std::string text_resource(const std::string& name) {
         const auto id = directory_.at("components").at("text").at("resources").at(name).str();
-        for (const auto& descriptor : array(directory_.at("objects"))) {
-            if (descriptor.at("id").str() != id)
-                continue;
-            const auto offset = descriptor.at("offset").integer();
-            const auto size = descriptor.at("bytes").integer();
-            if (descriptor.at("kind").str() != "resource" ||
-                descriptor.at("encoding").str() != "raw_bytes_v1" || !size ||
-                size > 32 * 1024 * 1024 || offset > payload_bytes_ || size > payload_bytes_ - offset)
-                throw std::runtime_error("invalid NInfer text resource: " + name);
-            std::string data(size, '\0');
-            read_payload(offset, {reinterpret_cast<unsigned char*>(data.data()), data.size()});
-            return data;
-        }
-        throw std::runtime_error("missing NInfer text resource: " + name);
+        const auto& descriptor = find_object(id, "resource");
+        const auto offset = descriptor.at("offset").integer();
+        const auto size = descriptor.at("bytes").integer();
+        if (descriptor.at("encoding").str() != "raw_bytes_v1" || !size ||
+            size > 32 * 1024 * 1024 || offset > payload_bytes_ || size > payload_bytes_ - offset)
+            throw std::runtime_error("invalid NInfer text resource: " + name);
+        std::string data(size, '\0');
+        read_payload(offset, {reinterpret_cast<unsigned char*>(data.data()), data.size()});
+        return data;
     }
 
     const detail::Json& configuration() const {
@@ -308,7 +308,7 @@ public:
     }
 
     const detail::Json& tensor(const std::string& id) const {
-        return find_tensor(directory_, id);
+        return find_object(id, "tensor");
     }
 
     std::vector<unsigned char> tensor_bytes(const detail::Json& descriptor, Size relative_offset,
