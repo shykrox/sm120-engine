@@ -16,21 +16,41 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--length", type=int, default=128)
+    parser.add_argument("--ids-file", type=Path)
     parser.add_argument("--chunk", type=int)
     parser.add_argument("--compensated", action="store_true")
     parser.add_argument("--partitioned", action="store_true")
     parser.add_argument("--transport", choices=("p2p", "nccl"), default="p2p")
     parser.add_argument("--generate", type=int, default=1)
+    parser.add_argument("--checkpoints", type=Path, default=ROOT / "engine/checkpoints")
+    parser.add_argument("--draft", type=str)
+    parser.add_argument("--tiled-top-k", action="store_true")
+    parser.add_argument("--decode-partitioned", action="store_true")
     args = parser.parse_args()
     if args.generate < 1:
         parser.error("generate must be positive")
     if (args.compensated or args.partitioned) and args.chunk is None:
         parser.error("projection and attention variants require --chunk")
-    if not 1 <= args.length <= 32768:
-        parser.error("length outside experiment range")
+    if args.ids_file:
+        ids = json.loads(args.ids_file.read_text())
+    else:
+        if not 1 <= args.length <= 32768:
+            parser.error("length outside experiment range")
+        ids = ([155, 284, 220, 17] * ((args.length + 3) // 4))[:args.length]
+    if (not isinstance(ids, list) or not 1 <= len(ids) <= 32768 or
+            any(type(token) is not int or token < 0 for token in ids)):
+        parser.error("expected a list of 1–32768 nonnegative token IDs")
+    checkpoints = args.checkpoints.resolve()
+    if not (checkpoints / "Qwen3-8B").is_dir():
+        parser.error("Qwen3-8B must be present in --checkpoints")
+    if args.draft and (Path(args.draft).name != args.draft or args.draft in (".", "..") or
+                       not (checkpoints / args.draft).is_dir() or (checkpoints / args.draft).is_symlink()):
+        parser.error("--draft expects a named model directory directly under --checkpoints")
+    if args.tiled_top_k and not args.draft:
+        parser.error("--tiled-top-k requires --draft")
     output = args.output.resolve()
     output.mkdir()
-    ids = ",".join(map(str, ([155, 284, 220, 17] * ((args.length + 3) // 4))[:args.length]))
+    ids = ",".join(map(str, ids))
     name = "m07-profile-" + uuid4().hex[:12]
     binary = "sm120-tp2-nccl" if args.transport == "nccl" else "sm120-tp2"
     with (ROOT / "engine/build" / binary).open("rb") as source:
@@ -41,10 +61,11 @@ def main():
         "--device", "nvidia.com/gpu=all", "--memory=35g", "--env", "OMP_NUM_THREADS=4",
         "--tmpfs", "/tmp:rw,exec,size=512m", "--env", "HOME=/tmp",
         "-v", f"{ROOT / 'engine'}:/src:ro,z", "-v", f"{output}:/results:rw,z",
+        "-v", f"{checkpoints}:/checkpoints:ro",
         "--entrypoint", "/usr/local/bin/nsys", guard.IMAGE,
         "profile", "--trace=cuda", "--sample=none", "--cpuctxsw=none",
         "--output=/results/tp2", f"/src/build/{binary}",
-        "/src/checkpoints/Qwen3-8B", "--fused-projections", "--ids", ids,
+        "/checkpoints/Qwen3-8B", "--fused-projections", "--ids", ids,
         "--generate", str(args.generate), "--timings", "--collective", args.transport,
     ]
     if args.chunk is not None:
@@ -53,6 +74,12 @@ def main():
         command.append("--prefill-bf16x2")
     if args.partitioned:
         command.append("--prefill-partitioned")
+    if args.decode_partitioned:
+        command.append("--decode-partitioned")
+    if args.draft:
+        command += ["--dflash2", f"/checkpoints/{args.draft}", "--verify-bf16x2"]
+    if args.tiled_top_k:
+        command.append("--dflash2-tiled-top-k")
     (output / "binary.json").write_text(json.dumps({"name": binary, "sha256": binary_sha256}) + "\n")
     return run_guarded(command, name, output / "manifest.json")
 
