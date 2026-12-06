@@ -1,0 +1,71 @@
+{
+  "checks/f009-head.manifest.json": {
+    "returncode": 0,
+    "container_removed": true
+  },
+  "checks/f009-moe-overlap.manifest.json": {
+    "returncode": 0,
+    "container_removed": true
+  },
+  "checks/f007-resident-transaction.manifest.json": {
+    "returncode": 0,
+    "container_removed": true
+  },
+  "checks/f007-hc-error-recovery-retry-1.manifest.json": {
+    "returncode": 0,
+    "container_removed": true
+  },
+  "checks/f007-error-recovery-retry-1.manifest.json": {
+    "returncode": 0,
+    "container_removed": true
+  },
+  "checks/f006-error-recovery-retry-1.manifest.json": {
+    "returncode": 0,
+    "container_removed": true
+  },
+  "checks/f004-final.manifest.json": {
+    "returncode": 0,
+    "container_removed": true
+  },
+  "head-memcheck.manifest.json": {
+    "returncode": 0,
+    "container_removed": true
+  },
+  "hc-memcheck-clean-0.manifest.json": {
+    "returncode": 0,
+    "container_removed": true
+  },
+  "hc-memcheck-clean-1.manifest.json": {
+    "returncode": 0,
+    "container_removed": true
+  },
+  "moe-memcheck.manifest.json": {
+    "returncode": 0,
+    "container_removed": true
+  },
+  "grouped.manifest.json": {
+    "returncode": 0,
+    "container_removed": true
+  },
+  "grouped-memcheck.manifest.json": {
+    "returncode": 137,
+    "container_removed": true
+  },
+  "binary_sha256": {
+    "sm120-qwen4-cuda": "50c4a52097f446b8cc1db76669182fb7e7f778f942540b48fe69f37039e24403",
+    "test-qwen4-f009-head": "9496017c4093c51c500d51f403baa233eef81f79d490aec65c2ff8ff8dcffd7e",
+    "test-qwen4-f009-moe-overlap": "b9fa062eff51cb3bcce779aaa71f8cb0d8d9cd97c4c27c3e089c3a36149858dc",
+    "test-qwen4-f009-hc": "36eb8adb11005e6ec122c81986a0ea76a4341251577a3f0ce5aac8acfb8ff8f9",
+    "test-qwen4-f009-grouped": "9df5199ef624fe6854dcaf3e5ceb4ec864a9c6b016bd1176121463e17bfad66a",
+    "test-qwen4-f007-resident-transaction": "039c0790da7a2a40507756a8cc4eccb9be5ca0b699225cbf038f7b882c51dc1f",
+    "test-qwen4-f007-error-recovery": "efa1a9e7de0ad3c77fb171eef5454b84ad176d0eb883464c6e7547d532b95623",
+    "test-qwen4-f007-hc-error-recovery": "8e45c059d07c7d18502d2b0d7cac71f84985d362b1abbfd3d2389aaedb3ebe68",
+    "test-qwen4-f006-error-recovery": "24c78197331e1902064237f14948598e55980f33206e5c56a5631088e8c0dbfb",
+    "test-qwen4-error-recovery": "26814cb8adbeffee62f40d97fdea6db3cc3032b878ad58265229cc012b6814b4"
+  },
+  "grouped-memcheck-quick.manifest.json": {
+    "returncode": 0,
+    "container_removed": true,
+    "binary_sha256": "034b6e7286b0fa833fa1c68c49fab0e270bd5feb36ec45c81901922bee26f7a5"
+  }
+}

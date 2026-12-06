@@ -1,0 +1,46 @@
+{
+  "reference": {
+    "0": {
+      "samples": 200,
+      "selector_disagreements": 0,
+      "bad_status": 0,
+      "top_k_values": [
+        8
+      ],
+      "margin_min": 0.00013303756713867188,
+      "margin_median": 0.03618121147155762
+    },
+    "1": {
+      "samples": 200,
+      "selector_disagreements": 0,
+      "bad_status": 0,
+      "top_k_values": [
+        8
+      ],
+      "margin_min": 0.0002942085266113281,
+      "margin_median": 0.02536940574645996
+    }
+  },
+  "candidate": {
+    "0": {
+      "samples": 200,
+      "selector_disagreements": 0,
+      "bad_status": 0,
+      "top_k_values": [
+        8
+      ],
+      "margin_min": 0.00013303756713867188,
+      "margin_median": 0.03618121147155762
+    },
+    "1": {
+      "samples": 200,
+      "selector_disagreements": 0,
+      "bad_status": 0,
+      "top_k_values": [
+        8
+      ],
+      "margin_min": 0.0002942085266113281,
+      "margin_median": 0.02536940574645996
+    }
+  }
+}

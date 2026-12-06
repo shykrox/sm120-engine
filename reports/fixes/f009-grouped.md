@@ -8,7 +8,9 @@ Le témoin utilise une projection F008 Gate/Up et une Down par token. L’ablati
 
 La mesure événementielle couvre les projections, SwiGLU et l’agrégation des opérandes résidents. Elle peut inclure les intervalles pendant lesquels le GPU attend les soumissions hôte. Elle exclut le routage, la lecture et le transfert des poids ainsi que le dispatch hôte des couples de tokens et son transfert. Chaque paire d’entrées d’un même expert est formée sans reclasser le top-8. La sonde relève séparément le temps du dispatch hôte et les nombres d’experts distincts, de paires et de lignes seules. Chaque temps CUDA est la médiane de trois intervalles de 20 blocs, en rotation d’ordre des variantes.
 
-La compilation CUDA SM120 et le contrôle CPU des slots stables réussissent. Les comparaisons et temps sur le GPU restent à exécuter. SHA-256 du binaire préparé `e9f4b549dd9a81c8937fcdbdcd0ba5eb2296750fec3bf3613107d3e1717cf827`.
+La compilation CUDA SM120 et le contrôle CPU des slots stables réussissent. La sonde GPU intégrée, reconstruite avec les quatre options F008, compare exactement les intermédiaires et la sortie routée pour les trois tailles sur les deux cartes. Sur GPU0, les médianes de la chaîne sérielle et groupée sont respectivement 411,605 → 293,947 µs pour 16 tokens, 827,630 → 563,003 µs pour 32 et 1 679,420 → 1 116,010 µs pour 64. Sur GPU1 : 418,565 → 297,632 µs, 837,130 → 564,139 µs et 1 661,340 → 1 081,110 µs. Ces mesures n'incluent pas tous les coûts de dispatch ni le reste du modèle et ne démontrent pas un gain de prefill complet. [Mesures compactes](f009-grouped-results.json)
+
+Le rejeu `--check-only`, qui supprime uniquement les répétitions de chronométrage, passe les six comparaisons sous Compute Sanitizer memcheck avec zéro erreur mémoire rapportée. La tentative complète sous instrumentation a été arrêtée avant son terme ; elle ne produit pas de mesure valide.
 
 ```bash
 pack=/srv/ai/models/qwen4-35b-a3b-capy-flash-9b2eaac5/qwen4_35b_a3b_nvfp4_a16_vision.ninfer

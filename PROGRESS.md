@@ -87,3 +87,7 @@ Une variante QSA résidente relie les dix couches de decode Qwen4 à HC et conse
 ## Correctif F008
 
 Le routeur parallèle et les variantes HC, Q8 et W4A16 restent activables explicitement à la compilation. Ensemble, sur trois paires par contexte, ils réduisent la médiane de decode de 21,397 à 15,320 ms/token sur le témoin court, de 22,143 à 16,148 ms à 4 096 IDs et de 22,144 à 16,210 ms à 8 192 IDs, avec logits finaux et IDs identiques. Le prototype EP2 est conservé sous forme de patch expérimental ; un gain n'est pas démontré. Les compteurs Nsight Compute restent inaccessibles sans modification du pilote. [Rapport](reports/fixes/f008.md)
+
+## Correctif F009
+
+Sur trois paires alternées, le mode expérimental combinant HC spécialisé, tête résidente et chevauchement MoE atteint 12,015 ms/token sur le témoin court, 12,851 ms à 4 096 IDs et 12,877 ms à 8 192 IDs, contre 15,287, 16,174 et 16,211 ms pour F008. Les 16 IDs et les logits finaux sont identiques sur les paires exécutées. Les tests de rollback et d'erreurs intégrés passent. Le prototype W4A16 groupé reste séparé du prefill ; la qualification numérique générale et les compteurs Nsight Compute restent ouverts. [Rapport](reports/fixes/f009.md)

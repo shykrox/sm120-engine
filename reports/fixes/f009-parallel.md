@@ -10,7 +10,9 @@ Sur la trace F008 avec le routeur et le W4A16 optimisés, les 80 projections rou
 
 La piste retenue réutilise la branche partagée Q8 et le W4A16 existants. La preuve Grouped GEMM CUTLASS M10 utilise huit groupes avec poids synthétiques et un chemin W4A4. L’OMMA W4A4 M13 utilise les poids réels mais requantifie les activations et modifie les logits du modèle. La qualification de ces deux pistes reste distincte de l’ablation à routage et précision identiques. [Grouped GEMM M10](../mission-10/grouped-gemm.md) · [W4A4 M13](../mission-13/native-moe.md)
 
-## Faisabilité de la GEMM groupée sur 16, 32 et 64 experts réels
+## Faisabilité de la GEMM groupée pour 16, 32 et 64 tokens
+
+Les dimensions ci-dessous sont une estimation de stockage pour plusieurs nombres d'experts. Le prototype W4A16 ultérieurement mesuré sur des blocs de 16, 32 et 64 tokens et des poids réels est documenté séparément dans [son rapport](f009-grouped.md) ; il ne réalise pas une GEMM W4A4 native.
 
 Le routeur Feyd89 sélectionne huit experts par token. Seize, 32 ou 64 groupes actifs correspondent donc à plusieurs tokens, par exemple dans `step_chunk`, qui traite jusqu’à 64 tokens layer-major mais envoie encore chaque entrée MoE séparément. Les classes de charge doivent compter les experts distincts et les lignes par expert. Le regroupement stable `group_routes` fournit un point de départ pour conserver la permutation inverse `(token, slot)` et combiner en ordre de routeur. Cette étape doit conserver la validation des IDs et les coefficients du routeur F008. [Prefill](../../engine/runtime/qwen4_graph.hpp) · [Primitives de dispatch](../../engine/moe/route.cuh)
 
@@ -53,7 +55,7 @@ La paire hors profilage donne une médiane à sept latences de decode de 15,336 
 | F008 profil | `fe0a5c7bbd7cf1963d9d5bb777307eed6af9e6e1f989d0324e89a4d3c3879a66` |
 | F009 profil | `d2632efab1abdce9b18c5290a4343a80e8d2259e79889c3e4ee84099c893184d` |
 
-Le code GPU mesuré correspond au commit `c391c02a864e281999603578d07db15b5468523f`. Le SHA-256 des logits FP32 little-endian des deux exécutions est `68263c511b7a340aa07eb260c9913875e8239ef7d7c9aaa2c9d51b249cd8794c`. Les manifestes, traces et séries brutes sont conservés dans `engine/build/f009-parallel/engine/build/f009-evidence` du dépôt principal. Les commandes de mesure sont à exécuter depuis le worktree isolé avec les chemins de sortie vierges.
+Le code GPU mesuré correspond au commit `c391c02a864e281999603578d07db15b5468523f`. Le SHA-256 des logits FP32 little-endian des deux exécutions est `68263c511b7a340aa07eb260c9913875e8239ef7d7c9aaa2c9d51b249cd8794c`. Les manifestes, traces et séries brutes sont conservés dans `engine/build/f009/agents/parallel/f009-evidence` du dépôt principal. Les commandes de mesure sont à exécuter depuis le worktree isolé avec les chemins de sortie vierges.
 
 ```bash
 pack=/srv/ai/models/qwen4-35b-a3b-capy-flash-9b2eaac5/qwen4_35b_a3b_nvfp4_a16_vision.ninfer
@@ -78,6 +80,6 @@ python3 -B benchmarks/mission-13/run_cuda_test.py engine/build/f009-overlap/test
 ## Vérification du nettoyage
 
 - Les neuf manifestes gardés consignent le retrait de leurs conteneurs. `podman container exists` retourne 1 pour chacun. Les conteneurs de compilation du chantier ont quitté Podman. Ces commandes ne publient aucun port et `findmnt` ne montre aucun montage de test sous le worktree.
-- Le répertoire utilisé pour les essais CPU sous `/dev/shm/f009-parallel.*` a été retiré par `rmdir` après exécution. Le worktree isolé reste disponible pour la consolidation, avec 73 Mio de fichiers au total dont 26 Mio de preuves. Aucun cache de dépendances supplémentaire n’est conservé.
+- Le répertoire utilisé pour les essais CPU sous `/dev/shm/f009-parallel.*` a été retiré par `rmdir` après exécution. Le worktree isolé a été retiré après intégration ; les builds et les 26 Mio de preuves sont conservés sous `engine/build/f009/agents/parallel`. Aucun cache de dépendances supplémentaire n’est conservé.
 - `/srv/ai` affiche 17 Gio libres avant et après. Les packs, sauvegardes, témoins et journaux précédents sont conservés.
 - `ai-lan`, `comfyui`, `gpustack` et `opencode-ai` sont actifs. La variante reste activable par macro. Une reconstruction sans `SM120_F009_MOE_OVERLAP` reprend le chemin F008.

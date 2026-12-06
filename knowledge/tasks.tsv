@@ -113,3 +113,6 @@ F007-ASYNC	failure_regression_auditor	Validated	reports/fixes/f007.md	Préserver
 F008-KERNELS	cuda_kernel_specialist	Review	reports/fixes/f008-kernels.md	Conserver les quatre options explicites et suivre les validations de qualité et de contextes supplémentaires
 F008-PROFILE	hardware_profiler	Review	reports/fixes/f008-critical-path.md	Compteurs Nsight Compute indisponibles avec les permissions actuelles ; ne pas supposer la bande passante effective
 F008-EP2	multi_gpu_specialist	Review	reports/fixes/f008-multi-gpu.md	Prototype en patch non intégré ; corriger le contrat concurrent avant réutilisation et mesurer plusieurs contextes
+F009-KERNELS	cuda_kernel_specialist	Review	reports/fixes/f009.md	Variantes expérimentales exactes sur témoins appariés ; étendre la couverture numérique et de récupération P2P
+F009-GROUPED	cuda_kernel_specialist	Review	reports/fixes/f009-grouped.md	Prototype W4A16 SIMT sur experts réels ; intégration au prefill et memcheck complet non réalisés
+F009-PROFILE	hardware_profiler	Review	reports/fixes/f009.md	Nsight Systems avant et après ; compteurs Nsight Compute refusés par permissions actuelles

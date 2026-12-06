@@ -14,7 +14,7 @@ Le changement de bibliothèque d’exponentielle peut modifier les arrondis. La 
 
 ## Reproduction
 
-Le code essayé est celui du commit `b6043cb526b2cd26be31f78ac69528ac1e7de247`. Les manifestes ont été écrits avant le commit et indiquent le HEAD de base `580df9a0b9fe42880d6e5057516506116ee0f30b`. Le binaire de génération a pour SHA-256 `8c0768ae196515d4a2df0c33c756f382cfe47ad4676c5fff02fe040b10773016`. Les preuves locales sont dans `engine/build/f009-head/engine/build/f009-witness` depuis le dépôt principal. Le SHA-256 de `paired-summary.json` est `3339ddf3d6432aa4a961266862647922af5b62b019aaca8c7c3dc405c357145a`.
+Le code essayé est celui du commit `b6043cb526b2cd26be31f78ac69528ac1e7de247`. Les manifestes ont été écrits avant le commit et indiquent le HEAD de base `580df9a0b9fe42880d6e5057516506116ee0f30b`. Le binaire de génération a pour SHA-256 `8c0768ae196515d4a2df0c33c756f382cfe47ad4676c5fff02fe040b10773016`. Les preuves locales sont dans `engine/build/f009/agents/head/f009-witness` depuis le dépôt principal. Le SHA-256 de `paired-summary.json` est `3339ddf3d6432aa4a961266862647922af5b62b019aaca8c7c3dc405c357145a`.
 
 Depuis le worktree et après coordination du créneau GPU, créer un dossier de résultats neuf. Les runners utilisent le verrou GPU commun.
 
@@ -36,6 +36,6 @@ python3 -B benchmarks/fixes/f008_analyze.py "$out/paired" --output "$out/paired-
 ## Vérification du nettoyage
 
 - Les conteneurs `f008-memcheck-bbe642af`, `m12-profile-b44057b9` et `m12-profile-126fc010` ont quitté avec le code 0. Leurs manifestes et `podman container exists` attestent leur retrait. Les conteneurs de compilation portent le nom `m03-build-*` et sont retirés par `--rm`. Aucun port n’a été publié. `findmnt` ne montre aucun montage du worktree ni des preuves.
-- Les tests Python ont utilisé `/dev/shm/f009-head-test.Hor8oA`, retiré après leur exécution. Le worktree, la base compilée (108 Kio), le candidat compilé (8,8 Mio) et les preuves (4,8 Mio) sont conservés pour la reproduction. Aucun téléchargement ni cache additionnel.
+- Les tests Python ont utilisé `/dev/shm/f009-head-test.Hor8oA`, retiré après leur exécution. La base compilée (108 Kio), le candidat compilé (8,8 Mio) et les preuves (4,8 Mio) sont conservés sous `engine/build/f009/agents/head` ; le worktree a été retiré après intégration. Aucun téléchargement ni cache additionnel.
 - `df -hT` affichait 17 Gio libres sur `/srv/ai` avant et après. Le pack Feyd89, les preuves F008, les autres worktrees et les installations actives ont été préservés.
 - Les services `comfyui`, `opencode-ai`, `ai-lan` et `gpustack` étaient actifs au dernier contrôle. Pour revenir à F008, utiliser `generate-f007-device` avec les quatre options F008 ou reprendre son binaire de référence.
