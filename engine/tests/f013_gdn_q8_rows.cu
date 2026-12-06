@@ -3,16 +3,20 @@
 #include <array>
 #include <bit>
 #include <iostream>
+#include <fstream>
 #include <stdexcept>
 
 int main(int argc, char** argv) {
-    if (argc != 2) throw std::invalid_argument("expected checkpoint");
+    if (argc < 2 || argc > 3) throw std::invalid_argument("expected checkpoint and optional activation file");
     using W = sm120::Qwen4Weights;
     W pack(argv[1], W::Tensor::embedding);
     const std::array<std::pair<const char*, size_t>, 6> shapes{{
         {"a_projection",32},{"b_projection",32},{"query",2048},{"key",2048},{"value",4096},{"z",4096}}};
     std::vector<float> input(2048);
-    for (size_t i=0;i<input.size();++i) input[i]=float(int(i%101)-50)/100.0f;
+    if (argc == 3) {
+        std::ifstream source(argv[2]);
+        for (auto& value : input) if (!(source >> value)) throw std::runtime_error("invalid activation fixture");
+    } else for (size_t i=0;i<input.size();++i) input[i]=float(int(i%101)-50)/100.0f;
     for (const auto& [name, rows]:shapes) {
         auto whole=pack.packed_q8_rows(std::string("text/layers/0/gdn/")+name,rows,2048);
         auto left=W::q8_row_shard(whole,0,rows/2);

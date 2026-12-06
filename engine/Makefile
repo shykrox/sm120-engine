@@ -359,6 +359,6 @@ $(BUILD)/f013-gdn-prepare.o: tests/f013_gdn_prepare.cu backends/qwen4_gdn_tp2_la
 $(BUILD)/test-f013-gdn-prepare: $(BUILD)/f013-gdn-prepare.o $(BUILD)/qwen4-gdn-prepare-cuda.o $(BUILD)/qwen4-dense-cuda.o
 	$(NVCC) -arch=sm_120 $^ -lcublas -o $@
 
-$(BUILD)/test-f013-q8-tp2: tests/f013_q8_tp2.cu backends/qwen4_q8_tp2.cuh model_formats/qwen4_weights.hpp
+$(BUILD)/test-f013-q8-tp2: tests/f013_q8_tp2.cu backends/qwen4_q8_tp2.cuh model_formats/qwen4_weights.hpp $(BUILD)/qwen4-dense-cuda.o
 	mkdir -p $(BUILD)
-	$(NVCC) -std=c++20 -O3 -arch=sm_120 $< -o $@
+	$(NVCC) -std=c++20 -O3 -arch=sm_120 $< $(BUILD)/qwen4-dense-cuda.o -lcublas -o $@
