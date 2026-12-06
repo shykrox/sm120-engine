@@ -32,6 +32,7 @@ private:
     static constexpr std::string_view part_magic{"NINPRT\0\3", 8};
 
     std::vector<Part> parts_;
+    detail::Json directory_;
     Size payload_bytes_ = 0;
     Size embedding_offset_ = 0;
     Size vocab_ = 0;
@@ -70,10 +71,22 @@ private:
         const int exponent = (word >> 10) & 31;
         const int fraction = word & 1023;
         if (exponent == 31)
-            throw std::runtime_error("non-finite embedding scale");
+            throw std::runtime_error("non-finite NInfer Q8 scale");
         const float value = exponent ? std::ldexp(float(1024 + fraction), exponent - 25)
                                      : std::ldexp(float(fraction), -24);
         return word & 0x8000 ? -value : value;
+    }
+
+    static void decode_q8_row(std::span<const unsigned char> codes, const unsigned char* scales,
+                              std::span<float> values) {
+        for (Size first = 0; first < codes.size(); first += group_width) {
+            const float scale = fp16(scales + first / group_width * 2);
+            const Size end = std::min<Size>(codes.size(), first + group_width);
+            for (Size column = first; column < end; ++column) {
+                const int code = codes[column];
+                values[column] = (code < 128 ? code : code - 256) * scale;
+            }
+        }
     }
 
     static std::ifstream open(const std::filesystem::path& path) {
@@ -218,7 +231,8 @@ public:
         const Size start = aligned(header.size() + metadata_bytes, payload_alignment);
         std::string metadata(static_cast<size_t>(metadata_bytes), '\0');
         read(file, header.size(), {reinterpret_cast<unsigned char*>(metadata.data()), metadata.size()});
-        const auto directory = detail::parse(metadata);
+        directory_ = detail::parse(metadata);
+        const auto& directory = directory_;
 
         const auto& files = array(directory.at("files"));
         if (files.empty() || files.front().at("path").type != detail::Json::null)
@@ -261,6 +275,114 @@ public:
             register_router(directory, config);
     }
 
+    const detail::Json& configuration() const {
+        return directory_.at("components").at("text").at("config");
+    }
+
+    const detail::Json& binding(const std::string& name) const {
+        const auto& bindings = directory_.at("bindings");
+        const auto found = bindings.fields.find(name);
+        if (found == bindings.fields.end())
+            throw std::runtime_error("missing Qwen4 binding: " + name);
+        return found->second;
+    }
+
+    const detail::Json& tensor(const std::string& id) const {
+        return find_tensor(directory_, id);
+    }
+
+    std::vector<unsigned char> tensor_bytes(const detail::Json& descriptor, Size relative_offset,
+                                            Size length) {
+        const Size offset = descriptor.at("offset").integer();
+        const Size bytes = descriptor.at("bytes").integer();
+        if (!valid_range(offset, bytes) || relative_offset > bytes || length > bytes - relative_offset ||
+            length > std::numeric_limits<size_t>::max())
+            throw std::runtime_error("invalid NInfer tensor byte range");
+        std::vector<unsigned char> result(static_cast<size_t>(length));
+        if (!result.empty())
+            read_payload(offset + relative_offset, result);
+        return result;
+    }
+
+    std::vector<float> q8_rows(const std::string& name, Size rows, Size columns) {
+        const auto& operand = binding(name);
+        const auto direct = operand.fields.find("object");
+        const detail::Json* slice = nullptr;
+        if (direct == operand.fields.end()) {
+            const auto& slices = array(operand.at("parts"));
+            if (slices.size() != 1)
+                throw std::runtime_error("expected one Qwen4 Q8 slice: " + name);
+            slice = &slices.front();
+        }
+        const auto& descriptor = tensor((slice ? slice->at("object") : direct->second).str());
+        const auto& shape = array(descriptor.at("shape"));
+        if (descriptor.at("format").str() != "q8_g32_fp16" ||
+            descriptor.at("layout").str() != "row_split_k128_v1" ||
+            shape.size() != 2 || shape[1].integer() != columns || !rows || !columns)
+            throw std::runtime_error("unsupported Qwen4 Q8 matrix: " + name);
+        const Size parent_rows = shape[0].integer();
+        Size first_row = 0;
+        if (slice) {
+            const auto& range = array(slice->at("range"));
+            if (range.size() != 2)
+                throw std::runtime_error("invalid Qwen4 Q8 row range: " + name);
+            const Size first = range[0].integer();
+            const Size last = range[1].integer();
+            if (first % columns || last < first || last - first != multiply(rows, columns) ||
+                last > multiply(parent_rows, columns))
+                throw std::runtime_error("invalid Qwen4 Q8 row range: " + name);
+            first_row = first / columns;
+        } else if (parent_rows != rows) {
+            throw std::runtime_error("invalid Qwen4 Q8 row count: " + name);
+        }
+        const Size code_stride = aligned(columns, width_alignment);
+        const Size scale_stride = code_stride / group_width * 2;
+        const Size scale_start = aligned(multiply(parent_rows, code_stride), plane_alignment);
+        if (descriptor.at("bytes").integer() != add(scale_start, multiply(parent_rows, scale_stride)))
+            throw std::runtime_error("invalid Qwen4 Q8 matrix size: " + name);
+        const auto codes = tensor_bytes(descriptor, multiply(first_row, code_stride),
+                                        multiply(rows, code_stride));
+        const auto scales = tensor_bytes(descriptor, add(scale_start, multiply(first_row, scale_stride)),
+                                         multiply(rows, scale_stride));
+        std::vector<float> values(multiply(rows, columns));
+        for (Size row = 0; row < rows; ++row)
+            decode_q8_row({codes.data() + row * code_stride, static_cast<size_t>(columns)},
+                          scales.data() + row * scale_stride,
+                          {values.data() + row * columns, static_cast<size_t>(columns)});
+        return values;
+    }
+
+    std::vector<float> dense(const std::string& name, std::span<const size_t> dimensions,
+                             std::string_view format) {
+        const auto& descriptor = tensor(binding(name).at("object").str());
+        const auto& shape = array(descriptor.at("shape"));
+        if (descriptor.at("format").str() != format || (format != "bf16" && format != "fp32") ||
+            descriptor.at("layout").str() != "contiguous_le_v1" || shape.size() != dimensions.size())
+            throw std::runtime_error("unsupported dense Qwen4 tensor: " + name);
+        Size elements = 1;
+        for (size_t axis = 0; axis < dimensions.size(); ++axis) {
+            if (shape[axis].integer() != dimensions[axis] || !dimensions[axis])
+                throw std::runtime_error("invalid Qwen4 tensor shape: " + name);
+            elements = multiply(elements, dimensions[axis]);
+        }
+        const Size stride = format == "bf16" ? 2 : 4;
+        const Size length = multiply(elements, stride);
+        if (descriptor.at("bytes").integer() != length)
+            throw std::runtime_error("invalid dense Qwen4 tensor size: " + name);
+        const auto bytes = tensor_bytes(descriptor, 0, length);
+        std::vector<float> values(elements);
+        for (Size element = 0; element < elements; ++element) {
+            const auto* word = bytes.data() + element * stride;
+            const uint32_t low = uint32_t(word[0]) | (uint32_t(word[1]) << 8);
+            const uint32_t bits = stride == 2 ? low << 16 :
+                low | (uint32_t(word[2]) << 16) | (uint32_t(word[3]) << 24);
+            values[element] = std::bit_cast<float>(bits);
+            if (!std::isfinite(values[element]))
+                throw std::runtime_error("non-finite Qwen4 tensor value: " + name);
+        }
+        return values;
+    }
+
     Size vocab_size() const { return vocab_; }
     Size hidden_size() const { return hidden_; }
 
@@ -273,14 +395,7 @@ public:
         read_payload(embedding_offset_ + scale_offset_ + token * scale_row_bytes_, scales);
 
         std::vector<float> values(hidden_);
-        for (Size group = 0; group < scales.size() / 2; ++group) {
-            const float scale = fp16(scales.data() + group * 2);
-            const Size end = std::min(hidden_, (group + 1) * group_width);
-            for (Size column = group * group_width; column < end; ++column) {
-                const int code = codes[column];
-                values[column] = (code < 128 ? code : code - 256) * scale;
-            }
-        }
+        decode_q8_row(codes, scales.data(), values);
         return values;
     }
 
