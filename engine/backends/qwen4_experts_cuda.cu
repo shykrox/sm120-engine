@@ -168,6 +168,28 @@ __global__ void routed_projection_vectorized(const unsigned char* banks, const Q
         output[blockIdx.y * rows + row] = __bfloat162float(__float2bfloat16_rn(sum / divisor));
     }
 }
+#ifdef SM120_F014_FUSED_GATE
+// A warp computes the same two independent reductions as the vectorized
+// Gate/Up kernels. Preserve each BF16 rounding before SwiGLU.
+__global__ void f014_gate_up_swiglu(const unsigned char* banks, const Qwen4RoutedMatrix* matrices,
+                                    const uint32_t* experts, const __nv_bfloat16* input,
+                                    const float* sigmoid, __nv_bfloat16* output) {
+    const unsigned lane = threadIdx.x % warp_size;
+    const unsigned row = blockIdx.x * warps + threadIdx.x / warp_size;
+    const unsigned selection = blockIdx.y;
+    const auto& gate = matrices[experts[selection] * 3];
+    const auto& up = matrices[experts[selection] * 3 + 1];
+    const float gate_sum = w4a16_dot_vectorized<feyd89_hidden>(banks + gate.code_offset,
+                                      banks + gate.scale_offset, input, row, lane);
+    const float up_sum = w4a16_dot_vectorized<feyd89_hidden>(banks + up.code_offset,
+                                      banks + up.scale_offset, input, row, lane);
+    if (lane == 0) {
+        const float gv = __bfloat162float(__float2bfloat16_rn(gate_sum / *reinterpret_cast<const float*>(banks + gate.divisor_offset)));
+        const float uv = __bfloat162float(__float2bfloat16_rn(up_sum / *reinterpret_cast<const float*>(banks + up.divisor_offset)));
+        output[selection * feyd89_intermediate + row] = __float2bfloat16_rn(gv * sigmoid[__float_as_uint(gv) >> 16] * uv);
+    }
+}
+#endif
 #endif
 
 __global__ void routed_swiglu(const float* gate_up, const float* sigmoid, __nv_bfloat16* output,
@@ -508,24 +530,34 @@ void Qwen4CudaExperts::Storage::enqueue_routed(size_t layer, const uint32_t* ids
     constexpr unsigned threads = warp_size * warps;
     const dim3 gate_grid((intermediate + warps - 1) / warps, 2 * top_k);
     const dim3 down_grid((hidden + warps - 1) / warps, top_k);
+    bool fused_gate = false;
     if (native_w4a4) {
         check(qwen4_w4a4_quantize(activation, packed, hidden, 1, stream), "quantize Qwen4 W4A4 Gate/Up input");
         check(qwen4_w4a4_project(resident, matrices, ids, packed, projected,
                                  intermediate, hidden, top_k, true, stream), "launch Qwen4 W4A4 Gate/Up");
 #ifdef SM120_F008_W4A16
     } else if (vectorized_w4a16) {
+#ifdef SM120_F014_FUSED_GATE
+        const dim3 fused_grid((intermediate + warps - 1) / warps, top_k);
+        f014_gate_up_swiglu<<<fused_grid, threads, 0, stream>>>(resident, matrices, ids, activation, sigmoid, gated);
+        check(cudaGetLastError(), "launch Qwen4 fused Gate/Up/SwiGLU");
+        fused_gate = true;
+#else
         routed_projection_vectorized<true><<<gate_grid, threads, 0, stream>>>(
             resident, matrices, ids, activation, projected);
         check(cudaGetLastError(), "launch Qwen4 vectorized routed Gate/Up");
+#endif
 #endif
     } else {
         routed_projection<true><<<gate_grid, threads, 0, stream>>>(
             resident, matrices, ids, activation, projected, intermediate, hidden);
         check(cudaGetLastError(), "launch Qwen4 routed Gate/Up");
     }
-    routed_swiglu<<<(gate_count + threads - 1) / threads, threads, 0, stream>>>(
-        projected, sigmoid, gated, intermediate, gate_count);
-    check(cudaGetLastError(), "launch Qwen4 routed SwiGLU");
+    if (!fused_gate) {
+        routed_swiglu<<<(gate_count + threads - 1) / threads, threads, 0, stream>>>(
+            projected, sigmoid, gated, intermediate, gate_count);
+        check(cudaGetLastError(), "launch Qwen4 routed SwiGLU");
+    }
     if (native_w4a4) {
         check(qwen4_w4a4_quantize(gated, packed, intermediate, top_k, stream), "quantize Qwen4 W4A4 Down input");
         check(qwen4_w4a4_project(resident, matrices, ids, packed, projected,
