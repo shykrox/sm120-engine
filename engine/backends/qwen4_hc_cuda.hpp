@@ -20,6 +20,7 @@ public:
                 Qwen4HcWeightsView attention, Qwen4HcWeightsView ffn, bool fast = false);
     ~Qwen4CudaHc();
 
+    void synchronize() noexcept;
     void prepare_resident(const Qwen4CudaHc* predecessor);
     void upload_residual(std::span<const float> residual);
     void receive_residual(const Qwen4CudaHc& predecessor);

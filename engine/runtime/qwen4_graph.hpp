@@ -15,8 +15,13 @@ class Qwen4Graph {
         Qwen4Block block;
         Qwen4Experts experts;
         std::unique_ptr<Qsa> qsa;
+#ifdef SM120_QWEN4_CUDA
+        std::unique_ptr<Qwen4CudaShared> shared;
+        std::unique_ptr<Qwen4CudaRouter> router;
+#else
         std::unique_ptr<Qwen4SharedFfn> shared;
         std::unique_ptr<Qwen4RouteProjector> router;
+#endif
 
         Layer(Qwen4Weights& pack, size_t index, int dense_device, bool gpu_shared, bool gpu_router)
             : block(pack, index, dense_device), experts(pack, index) {
@@ -58,8 +63,8 @@ class Qwen4Graph {
             if (device_route_)
                 return layer.experts.forward_device_route(trace.ffn_input,
                     *expert_projection_[index % expert_projection_.size()],
-                    static_cast<const Qwen4CudaShared&>(*layer.shared),
-                    static_cast<const Qwen4CudaRouter&>(*layer.router), route_graph_);
+                    *layer.shared,
+                    *layer.router, route_graph_);
 #endif
             return layer.experts.forward(trace.ffn_input, expert_projection_[index % expert_projection_.size()],
                                          layer.shared.get(), layer.router.get());
@@ -102,6 +107,15 @@ public:
     }
 
 #ifdef SM120_QWEN4_CUDA
+    ~Qwen4Graph() {
+        if (resident_residual_)
+            for (auto& layer : layers_)
+                layer->block.cuda_residual().synchronize();
+        if (route_graph_)
+            for (size_t i = 0; i < layers_.size(); ++i)
+                expert_projection_[i % expert_projection_.size()]->release_device_route(i, *layers_[i]->router);
+    }
+
     class Checkpoint {
         friend class Qwen4Graph;
         struct HostState {
@@ -166,6 +180,9 @@ public:
         for (const auto& layer : layers_)
             if (layer->qsa && layer->qsa->size() < saved.position_)
                 throw std::logic_error("Qwen4 QSA prefix was overwritten");
+        if (resident_residual_ && failed_)
+            for (auto& layer : layers_)
+                layer->block.cuda_residual().synchronize();
         failed_ = true;
         for (const auto& item : saved.device_)
             item.state->restore(item.saved);
@@ -327,50 +344,57 @@ public:
         }();
         failed_ = true;
         Qwen4CudaHc* previous = nullptr;
-        for (size_t index = 0; index < layers_.size(); ++index) {
-            qwen4_profile::at_layer(static_cast<int>(index));
-            qwen4_profile::Scope layer_scope("layer");
-            auto& layer = *layers_[index];
-            auto& residual = layer.block.cuda_residual();
-            {
-                qwen4_profile::Scope phase("residual_boundary");
-                if (ple_ && index == ple_layer_) {
-                    if (previous)
-                        boundary = previous->download_residual();
-                    qwen4_profile::Scope phase("ple");
-                    ple_->apply(token, boundary);
-                    residual.upload_residual(boundary);
-                } else if (previous) {
-                    residual.receive_residual(*previous);
-                } else {
-                    residual.upload_residual(boundary);
+        std::vector<float> output;
+        try {
+            for (size_t index = 0; index < layers_.size(); ++index) {
+                qwen4_profile::at_layer(static_cast<int>(index));
+                qwen4_profile::Scope layer_scope("layer");
+                auto& layer = *layers_[index];
+                auto& residual = layer.block.cuda_residual();
+                {
+                    qwen4_profile::Scope phase("residual_boundary");
+                    if (ple_ && index == ple_layer_) {
+                        if (previous)
+                            boundary = previous->download_residual();
+                        qwen4_profile::Scope phase("ple");
+                        ple_->apply(token, boundary);
+                        residual.upload_residual(boundary);
+                    } else if (previous) {
+                        residual.receive_residual(*previous);
+                    } else {
+                        residual.upload_residual(boundary);
+                    }
                 }
-            }
 
-            const auto attention = layer.block.resident_attention([&](auto input) {
-                qwen4_profile::Scope phase("qsa");
-                return layer.qsa->forward(input);
-            });
-            std::vector<float> ffn;
-            {
-                qwen4_profile::Scope phase("hc");
-                residual.combine_resident(attention);
-                residual.mix_resident(true, ffn);
+                const auto attention = layer.block.resident_attention([&](auto input) {
+                    qwen4_profile::Scope phase("qsa");
+                    return layer.qsa->forward(input);
+                });
+                std::vector<float> ffn;
+                {
+                    qwen4_profile::Scope phase("hc");
+                    residual.combine_resident(attention);
+                    residual.mix_resident(true, ffn);
+                }
+                const auto moe = [&] {
+                    qwen4_profile::Scope phase("moe");
+                    return layer.experts.forward_device_route(ffn, *expert_projection_[index % expert_projection_.size()],
+                        *layer.shared,
+                        *layer.router, route_graph_);
+                }();
+                {
+                    qwen4_profile::Scope phase("residual");
+                    residual.combine_resident(moe.output);
+                }
+                previous = &residual;
             }
-            const auto moe = [&] {
-                qwen4_profile::Scope phase("moe");
-                return layer.experts.forward_device_route(ffn, *expert_projection_[index % expert_projection_.size()],
-                    static_cast<const Qwen4CudaShared&>(*layer.shared),
-                    static_cast<const Qwen4CudaRouter&>(*layer.router), route_graph_);
-            }();
-            {
-                qwen4_profile::Scope phase("residual");
-                residual.combine_resident(moe.output);
-            }
-            previous = &residual;
+            qwen4_profile::at_layer(-1);
+            output = previous->download_residual();
+        } catch (...) {
+            for (auto& layer : layers_)
+                layer->block.cuda_residual().synchronize();
+            throw;
         }
-        qwen4_profile::at_layer(-1);
-        auto output = previous->download_residual();
         ++position_;
         failed_ = false;
         return output;

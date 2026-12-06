@@ -36,17 +36,19 @@ public:
         cpu_ = pack.q8_rows(name, rows, columns);
     }
 
-    static std::vector<std::vector<float>> forward_group(
-        std::span<const Qwen4DenseMatrix* const> matrices, std::span<const float> input) {
+    static std::vector<std::vector<float>> forward_group(std::span<const Qwen4DenseMatrix* const> matrices,
+                                                         std::span<const float> input, size_t tokens = 1) {
 #ifdef SM120_QWEN4_CUDA
         if (!matrices.empty() && std::ranges::all_of(matrices, [](auto* matrix) { return bool(matrix->cuda_); })) {
             std::vector<const Qwen4CudaDense*> cuda;
             cuda.reserve(matrices.size());
             for (const auto* matrix : matrices)
                 cuda.push_back(matrix->cuda_.get());
-            return Qwen4CudaDense::forward_group(cuda, input);
+            return Qwen4CudaDense::forward_group(cuda, input, tokens);
         }
 #endif
+        if (tokens != 1)
+            throw std::invalid_argument("Qwen4 Q8 batches require CUDA weights");
         std::vector<std::vector<float>> result;
         result.reserve(matrices.size());
         for (const auto* matrix : matrices)

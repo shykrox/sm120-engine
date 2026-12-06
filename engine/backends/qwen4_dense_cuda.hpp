@@ -20,7 +20,7 @@ public:
     ~Qwen4CudaDense();
     std::vector<float> forward(std::span<const float> activation) const;
     static std::vector<std::vector<float>> forward_group(
-        std::span<const Qwen4CudaDense* const> matrices, std::span<const float> activation);
+        std::span<const Qwen4CudaDense* const> matrices, std::span<const float> activation, size_t tokens = 1);
 };
 
 class Qwen4SharedFfn {

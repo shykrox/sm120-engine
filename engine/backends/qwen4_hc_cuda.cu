@@ -283,9 +283,20 @@ void Qwen4CudaHc::Storage::enqueue_combine() const {
     check(cudaGetLastError(), "launch CUDA HC residual combine");
 }
 
+void Qwen4CudaHc::synchronize() noexcept {
+    const auto& w = *storage_;
+    int previous;
+    if (cudaGetDevice(&previous) != cudaSuccess || cudaSetDevice(w.device) != cudaSuccess)
+        return;
+    cudaStreamSynchronize(w.stream);
+    cudaSetDevice(previous);
+}
+
 void Qwen4CudaHc::prepare_resident(const Qwen4CudaHc* predecessor) {
     auto& w = *storage_;
     const DeviceScope current(w.device);
+    if (w.residual_ready)
+        return;
     if (predecessor && predecessor->storage_->device != w.device) {
         const auto peer = predecessor->storage_->device;
         int available = 0;
@@ -298,8 +309,13 @@ void Qwen4CudaHc::prepare_resident(const Qwen4CudaHc* predecessor) {
         else
             check(result, "enable Qwen4 residual P2P");
     }
-    check(cudaEventCreateWithFlags(&w.residual_ready, cudaEventDisableTiming), "allocate Qwen4 residual event");
-    check(cudaMallocHost(&w.pinned_output, w.hidden * sizeof(float)), "allocate pinned Qwen4 sublayer output");
+    cudaEvent_t ready;
+    check(cudaEventCreateWithFlags(&ready, cudaEventDisableTiming), "allocate Qwen4 residual event");
+    const auto pinned = cudaMallocHost(&w.pinned_output, w.hidden * sizeof(float));
+    if (pinned != cudaSuccess)
+        cudaEventDestroy(ready);
+    check(pinned, "allocate pinned Qwen4 sublayer output");
+    w.residual_ready = ready;
 }
 
 void Qwen4CudaHc::upload_residual(std::span<const float> input) {
@@ -339,8 +355,8 @@ std::vector<float> Qwen4CudaHc::download_residual() {
 void Qwen4CudaHc::mix_resident(bool ffn, std::vector<float>& mixed) {
     const auto& w = *storage_;
     const DeviceScope current(w.device);
-    mixed.resize(w.hidden);
     try {
+        mixed.resize(w.hidden);
         w.enqueue_mix(ffn);
         check(cudaMemcpyAsync(mixed.data(), w.mixed, mixed.size() * sizeof(float), cudaMemcpyDeviceToHost, w.stream),
               "read Qwen4 mixed input from resident residual");

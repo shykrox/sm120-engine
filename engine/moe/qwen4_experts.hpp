@@ -71,6 +71,7 @@ public:
         size_t, const Qwen4CudaRouter&, const Qwen4CudaShared&, std::span<const float>, bool) {
         throw std::runtime_error("Qwen4 backend has no device dispatch");
     }
+    virtual void release_device_route(size_t, const Qwen4CudaRouter&) noexcept {}
     virtual bool runs_routed_on_device() const noexcept { return false; }
     virtual std::vector<float> project_routed(size_t, std::span<const size_t>,
                                              std::span<const float>, std::span<const float>) {

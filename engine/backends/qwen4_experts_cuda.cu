@@ -400,6 +400,22 @@ void Qwen4CudaExperts::Storage::enqueue_routed(size_t layer, const uint32_t* ids
     check(cudaGetLastError(), "launch Qwen4 routed aggregation");
 }
 
+void Qwen4CudaExperts::release_device_route(size_t layer, const Qwen4CudaRouter& router) noexcept {
+    auto& w = *storage_;
+    if (layer >= w.captured_routes.size())
+        return;
+    auto& cached = w.captured_routes[layer];
+    if (!cached.executable || cached.router != &router)
+        return;
+    int previous;
+    if (cudaGetDevice(&previous) != cudaSuccess || cudaSetDevice(w.device) != cudaSuccess)
+        return;
+    cudaStreamSynchronize(w.stream);
+    cudaGraphExecDestroy(cached.executable);
+    cached = {};
+    cudaSetDevice(previous);
+}
+
 std::vector<float> Qwen4CudaExperts::project_device_route(
     size_t layer, const Qwen4CudaRouter& router, const Qwen4CudaShared& shared,
     std::span<const float> input, bool capture) {

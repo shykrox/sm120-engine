@@ -223,6 +223,10 @@ class Qwen4Block {
             }
             trace.gdn_z = z_.forward(trace.attention_input);
         }
+        gdn_prepare_state(trace);
+    }
+
+    void gdn_prepare_state(Qwen4BlockTrace& trace) {
         for (size_t head = 0; head < value_heads_; ++head) {
             const float control = trace.gdn_decay[head] + dt_bias_[head];
             // Keep the FP32 exp and BF16 boundaries. Double log1p avoids the
@@ -235,7 +239,7 @@ class Qwen4Block {
         convolve(trace.gdn_qkv, trace.gdn_convolution);
     }
 
-    void gdn_finish(Qwen4BlockTrace& trace) {
+    void gdn_gate(Qwen4BlockTrace& trace) {
         trace.gdn_gated.resize(value_width_);
         for (size_t head = 0; head < value_heads_; ++head) {
             const size_t start = head * dv_;
@@ -246,6 +250,10 @@ class Qwen4Block {
                 trace.gdn_gated[i] = bf16(values[d] * rms * norm_[d] * sigmoid(trace.gdn_z[i]));
             }
         }
+    }
+
+    void gdn_finish(Qwen4BlockTrace& trace) {
+        gdn_gate(trace);
         trace.gdn_output = output_.forward(trace.gdn_gated);
     }
 
@@ -434,10 +442,38 @@ public:
         traces.reserve(tokens);
         std::vector<float> q(tokens * key_width_), k(q.size()), v(tokens * value_width_);
         std::vector<float> alpha(tokens * value_heads_), beta(alpha.size());
+        for (auto& residual : residuals)
+            traces.push_back(prepare_attention(std::move(residual)));
+        if (grouped_q8_) {
+            qwen4_profile::Scope phase("gdn-projection-batch");
+            const std::array weights{&a_, &b_, &query_, &key_, &value_, &z_};
+            std::vector<float> input;
+            input.reserve(tokens * hidden_);
+            for (const auto& trace : traces)
+                input.insert(input.end(), trace.attention_input.begin(), trace.attention_input.end());
+            auto projections = Qwen4DenseMatrix::forward_group(weights, input, tokens);
+            const auto copy = [&](size_t matrix, size_t token, std::vector<float>& output) {
+                const auto width = projections[matrix].size() / tokens;
+                auto row = std::span(projections[matrix]).subspan(token * width, width);
+                output.insert(output.end(), row.begin(), row.end());
+            };
+            for (size_t i = 0; i < tokens; ++i) {
+                auto& trace = traces[i];
+                copy(0, i, trace.gdn_decay);
+                copy(1, i, trace.gdn_beta);
+                trace.gdn_qkv.reserve(conv_width_);
+                for (size_t term = 2; term < 5; ++term)
+                    copy(term, i, trace.gdn_qkv);
+                copy(5, i, trace.gdn_z);
+            }
+        }
         for (size_t i = 0; i < tokens; ++i) {
-            auto& trace = traces.emplace_back(prepare_attention(std::move(residuals[i])));
             qwen4_profile::Scope phase("gdn");
-            gdn_prepare(trace);
+            auto& trace = traces[i];
+            if (grouped_q8_)
+                gdn_prepare_state(trace);
+            else
+                gdn_prepare(trace);
             const auto convolution = std::span(trace.gdn_convolution);
             const auto token_q = std::span(q).subspan(i * key_width_, key_width_);
             const auto token_k = std::span(k).subspan(i * key_width_, key_width_);
@@ -455,15 +491,30 @@ public:
             recurrent_output = cuda_gdn_->step_chunk(tokens, q, k, v, alpha, beta, recurrent_scale());
         }
         for (size_t i = 0; i < tokens; ++i) {
+            qwen4_profile::Scope phase("gdn");
             auto& trace = traces[i];
-            {
-                qwen4_profile::Scope phase("gdn");
-                const auto output = std::span(recurrent_output).subspan(i * value_width_, value_width_);
-                trace.gdn_recurrent.assign(output.begin(), output.end());
+            const auto output = std::span(recurrent_output).subspan(i * value_width_, value_width_);
+            trace.gdn_recurrent.assign(output.begin(), output.end());
+            if (grouped_q8_)
+                gdn_gate(trace);
+            else
                 gdn_finish(trace);
-            }
-            prepare_ffn(trace);
         }
+        if (grouped_q8_) {
+            qwen4_profile::Scope phase("gdn-projection-batch");
+            const std::array weights{&output_};
+            std::vector<float> input;
+            input.reserve(tokens * value_width_);
+            for (const auto& trace : traces)
+                input.insert(input.end(), trace.gdn_gated.begin(), trace.gdn_gated.end());
+            auto projections = Qwen4DenseMatrix::forward_group(weights, input, tokens);
+            for (size_t i = 0; i < tokens; ++i) {
+                auto row = std::span(projections.front()).subspan(i * hidden_, hidden_);
+                traces[i].gdn_output.assign(row.begin(), row.end());
+            }
+        }
+        for (auto& trace : traces)
+            prepare_ffn(trace);
         return traces;
     }
 #endif

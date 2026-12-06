@@ -42,6 +42,8 @@ __global__ void q8_rows(const signed char* codes, const __half* scales, const fl
     if (row >= rows)
         return;
 
+    input += size_t(blockIdx.y) * columns;
+    output += size_t(blockIdx.y) * rows;
     codes += row * code_stride;
     scales += row * scale_stride;
     float sum = 0;
@@ -69,6 +71,8 @@ struct Qwen4CudaDense::Storage {
     signed char* codes = nullptr;
     __half* scales = nullptr;
     float *input = nullptr, *output = nullptr;
+    float *batch_input = nullptr, *batch_output = nullptr;
+    size_t input_capacity = 0, output_capacity = 0;
     cudaStream_t stream = nullptr;
     qwen4_profile::CudaEvents events;
 
@@ -82,6 +86,8 @@ struct Qwen4CudaDense::Storage {
         events.release();
         if (stream)
             cudaStreamDestroy(stream);
+        cudaFree(batch_output);
+        cudaFree(batch_input);
         cudaFree(output);
         cudaFree(input);
         cudaFree(scales);
@@ -140,33 +146,56 @@ std::vector<float> Qwen4CudaDense::forward(std::span<const float> activation) co
     return output;
 }
 std::vector<std::vector<float>> Qwen4CudaDense::forward_group(
-    std::span<const Qwen4CudaDense* const> matrices, std::span<const float> activation) {
+    std::span<const Qwen4CudaDense* const> matrices, std::span<const float> activation, size_t tokens) {
     if (matrices.empty())
         return {};
-    const auto& first = *matrices.front()->weights_;
+    auto& first = *matrices.front()->weights_;
+    if (!tokens || tokens > 64 || activation.size() != first.columns * tokens)
+        throw std::invalid_argument("invalid Qwen4 Q8 activation batch");
     std::vector<std::vector<float>> result;
     result.reserve(matrices.size());
     for (const auto* matrix : matrices) {
         const auto& w = *matrix->weights_;
-        if (w.device != first.device || w.columns != activation.size())
+        if (w.device != first.device || w.columns != first.columns)
             throw std::invalid_argument("incompatible Qwen4 Q8 projection group");
-        result.emplace_back(w.rows);
+        result.emplace_back(w.rows * tokens);
     }
     const DeviceScope current(first.device);
+    const auto reserve = [](float*& buffer, size_t& capacity, size_t count) {
+        if (capacity >= count)
+            return;
+        float* replacement = nullptr;
+        check(cudaMalloc(&replacement, count * sizeof(float)), "allocate CUDA Q8 batch");
+        if (buffer)
+            cudaFree(buffer);
+        buffer = replacement;
+        capacity = count;
+    };
+    float* input = first.input;
+    if (tokens > 1) {
+        reserve(first.batch_input, first.input_capacity, activation.size());
+        input = first.batch_input;
+        for (const auto* matrix : matrices) {
+            auto& w = *matrix->weights_;
+            reserve(w.batch_output, w.output_capacity, w.rows * tokens);
+        }
+    }
     try {
-        check(cudaMemcpyAsync(first.input, activation.data(), activation.size_bytes(), cudaMemcpyHostToDevice,
+        check(cudaMemcpyAsync(input, activation.data(), activation.size_bytes(), cudaMemcpyHostToDevice,
                               first.stream), "upload grouped CUDA Q8 input");
         for (const auto* matrix : matrices) {
             const auto& w = *matrix->weights_;
-            q8_rows<<<(w.rows + warps - 1) / warps, warp_size * warps, 0, first.stream>>>(
-                w.codes, w.scales, first.input, w.output, w.rows, w.columns,
+            const dim3 grid((w.rows + warps - 1) / warps, tokens);
+            q8_rows<<<grid, warp_size * warps, 0, first.stream>>>(
+                w.codes, w.scales, input, tokens == 1 ? w.output : w.batch_output, w.rows, w.columns,
                 w.code_stride, w.scale_stride / sizeof(__half));
             check(cudaGetLastError(), "launch grouped CUDA Q8 projection");
         }
         for (size_t i = 0; i < matrices.size(); ++i) {
             const auto& w = *matrices[i]->weights_;
-            check(cudaMemcpyAsync(result[i].data(), w.output, w.rows * sizeof(float), cudaMemcpyDeviceToHost,
-                                  first.stream), "read grouped CUDA Q8 output");
+            check(cudaMemcpyAsync(result[i].data(), tokens == 1 ? w.output : w.batch_output,
+                                  result[i].size() * sizeof(float), cudaMemcpyDeviceToHost, first.stream),
+                  "read grouped CUDA Q8 output");
         }
         check(cudaStreamSynchronize(first.stream), "complete grouped CUDA Q8 projection");
     } catch (...) {
