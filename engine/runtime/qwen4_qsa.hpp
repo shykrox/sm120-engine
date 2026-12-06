@@ -1,0 +1,360 @@
+#pragma once
+
+#include "../model_formats/qwen4_weights.hpp"
+
+#include <charconv>
+#include <numeric>
+
+namespace sm120 {
+
+struct Qwen4QsaTrace {
+    size_t position = 0;
+    std::vector<float> query, key, value, index_query, index_key, pooled_key, block_scores;
+    std::vector<size_t> selected;
+    std::vector<float> attended, gated, output;
+};
+
+// Single-sequence, text-only reference for the unquantized QSA cache profile.
+class Qwen4Qsa {
+    struct KvEntry {
+        std::vector<float> key, value;
+    };
+
+    size_t hidden_, max_positions_, heads_, kv_heads_, head_dim_, index_heads_, index_dim_;
+    size_t block_size_, block_budget_;
+    float epsilon_;
+    std::vector<float> inverse_frequency_;
+    std::vector<float> query_, key_, gate_, value_, output_, index_query_, index_key_;
+    std::vector<float> query_norm_, key_norm_, index_query_norm_, index_key_norm_;
+    std::vector<KvEntry> cache_;
+    std::vector<std::vector<float>> pooled_keys_;
+    std::vector<float> pending_index_sum_;
+
+    static size_t dimension(const detail::Json& config, const char* name, size_t limit) {
+        const size_t value = config.at(name).integer();
+        if (!value || value > limit)
+            throw std::runtime_error(std::string("unsupported Qwen4 QSA geometry: ") + name);
+        return value;
+    }
+
+    static float positive_number(const detail::Json& config, const char* name) {
+        const auto& node = config.at(name);
+        float value = 0;
+        const auto* end = node.text.data() + node.text.size();
+        const auto [parsed, error] = std::from_chars(node.text.data(), end, value);
+        if (node.type != detail::Json::number || error != std::errc{} || parsed != end ||
+            !std::isfinite(value) || value <= 0)
+            throw std::runtime_error(std::string("invalid Qwen4 QSA parameter: ") + name);
+        return value;
+    }
+
+    static float bf16(float x) {
+        const uint32_t bits = std::bit_cast<uint32_t>(x);
+        const float rounded = std::bit_cast<float>((bits + 0x7fffu + ((bits >> 16) & 1u)) & 0xffff0000u);
+        if (!std::isfinite(rounded))
+            throw std::runtime_error("non-finite Qwen4 QSA activation");
+        return rounded;
+    }
+
+    // Return the IEEE binary16 rounding as a float, including gradual underflow.
+    static float fp16(float x) {
+        constexpr float min_normal = 0x1p-14f;
+        const float magnitude = std::abs(x);
+        if (magnitude < min_normal) {
+            const float units = magnitude * 0x1p24f;
+            const auto lower = static_cast<unsigned>(units);
+            const float rest = units - lower;
+            const unsigned rounded = lower + (rest > 0.5f || (rest == 0.5f && (lower & 1u)));
+            return std::copysign(rounded * 0x1p-24f, x);
+        }
+        if (!std::isfinite(x) || magnitude >= 65520.0f)
+            throw std::runtime_error("Qwen4 QSA activation outside FP16 range");
+        const uint32_t bits = std::bit_cast<uint32_t>(x);
+        return std::bit_cast<float>((bits + 0xfffu + ((bits >> 13) & 1u)) & 0xffffe000u);
+    }
+
+    static float dot(std::span<const float> a, std::span<const float> b) {
+        return std::inner_product(a.begin(), a.end(), b.begin(), 0.0f);
+    }
+
+    static std::vector<float> project(std::span<const float> weights, std::span<const float> input) {
+        std::vector<float> output(weights.size() / input.size());
+        for (size_t r = 0; r < output.size(); ++r)
+            output[r] = bf16(dot(weights.subspan(r * input.size(), input.size()), input));
+        return output;
+    }
+
+    static std::vector<float> rotary_frequencies(const detail::Json& rope, size_t head_dim,
+                                                  size_t index_dim) {
+        const float factor = positive_number(rope, "partial_rotary_factor");
+        if (factor > 1 || index_dim < head_dim * factor)
+            throw std::runtime_error("unsupported Qwen4 QSA rotary width");
+        const auto width = static_cast<size_t>(head_dim * factor);
+        if (!width || width % 2)
+            throw std::runtime_error("unsupported Qwen4 QSA rotary width");
+        if (const auto type = rope.fields.find("rope_type");
+            type != rope.fields.end() && type->second.str() != "default")
+            throw std::runtime_error("unsupported Qwen4 QSA rotary type");
+        const auto& sections = rope.at("mrope_section");
+        if (sections.type != detail::Json::array || sections.list.size() != 3)
+            throw std::runtime_error("invalid Qwen4 QSA rotary sections");
+        size_t pairs = 0;
+        for (const auto& section : sections.list) {
+            const size_t count = section.integer();
+            if (count > width / 2 - pairs)
+                throw std::runtime_error("invalid Qwen4 QSA rotary sections");
+            pairs += count;
+        }
+        if (pairs != width / 2)
+            throw std::runtime_error("invalid Qwen4 QSA rotary sections");
+        const float theta = positive_number(rope, "rope_theta");
+        std::vector<float> frequencies(pairs);
+        for (size_t i = 0; i < pairs; ++i)
+            frequencies[i] = 1.0f / std::pow(theta, static_cast<float>(i) / pairs);
+        return frequencies;
+    }
+
+    void normalize(std::span<float> x, std::span<const float> weight) const {
+        const float inv = 1.0f / std::sqrt(dot(x, x) / x.size() + epsilon_);
+        for (size_t i = 0; i < x.size(); ++i)
+            x[i] *= inv * (1.0f + weight[i]);
+    }
+
+    // All three M-RoPE axes have this position for a text token.
+    void rotate(std::span<float> x, size_t position) const {
+        const size_t half = inverse_frequency_.size();
+        for (size_t i = 0; i < half; ++i) {
+            const float angle = static_cast<float>(position) * inverse_frequency_[i];
+            const float cosine = std::cos(angle), sine = std::sin(angle);
+            const float a = x[i], b = x[i + half];
+            x[i] = a * cosine - b * sine;
+            x[i + half] = b * cosine + a * sine;
+        }
+    }
+
+    void prepare_attention(std::span<float> x, std::span<const float> weight, size_t position) const {
+        for (size_t offset = 0; offset < x.size(); offset += head_dim_) {
+            auto head = x.subspan(offset, head_dim_);
+            normalize(head, weight);
+            for (float& v : head) v = bf16(v);
+            rotate(head, position);
+            for (float& v : head) v = bf16(v);
+        }
+    }
+
+    std::vector<size_t> select(std::span<const float> index_query, std::span<const float> new_pool,
+                               size_t visible, Qwen4QsaTrace* trace) const {
+        const size_t complete = visible / block_size_;
+        if (complete <= block_budget_) {
+            std::vector<size_t> selected(visible);
+            std::iota(selected.begin(), selected.end(), size_t{0});
+            return selected;
+        }
+
+        std::vector<float> scores(complete);
+        for (size_t b = 0; b < complete; ++b) {
+            const auto key = b < pooled_keys_.size() ? std::span<const float>(pooled_keys_[b]) : new_pool;
+            for (size_t head = 0; head < index_heads_; ++head) {
+                const float score = dot(index_query.subspan(head * index_dim_, index_dim_), key);
+                scores[b] += std::max(0.0f, score);
+            }
+            scores[b] /= std::sqrt(static_cast<float>(index_dim_));
+        }
+        std::vector<size_t> blocks(complete);
+        std::iota(blocks.begin(), blocks.end(), size_t{0});
+        const auto middle = blocks.begin() + block_budget_;
+        std::nth_element(blocks.begin(), middle, blocks.end(), [&](size_t a, size_t b) {
+            return scores[a] == scores[b] ? a < b : scores[a] > scores[b];
+        });
+        std::sort(blocks.begin(), middle);
+        std::vector<size_t> selected;
+        selected.reserve(block_budget_ * block_size_ + visible % block_size_);
+        for (auto block = blocks.begin(); block != middle; ++block)
+            for (size_t i = 0; i < block_size_; ++i)
+                selected.push_back(*block * block_size_ + i);
+        for (size_t i = complete * block_size_; i < visible; ++i)
+            selected.push_back(i);
+        if (trace) trace->block_scores = std::move(scores);
+        return selected;
+    }
+
+    size_t attention_split_width() const {
+        constexpr size_t key_alignment = 16;
+        constexpr size_t min_split_keys = 2 * key_alignment;
+        constexpr size_t split_target = 256;
+        const size_t max_selected = block_budget_ * block_size_ + block_size_ - 1;
+        const size_t splits = std::min((split_target + kv_heads_ - 1) / kv_heads_,
+                                       (max_selected + min_split_keys - 1) / min_split_keys);
+        const size_t tiles = (max_selected + key_alignment - 1) / key_alignment;
+        return (tiles + splits - 1) / splits * key_alignment;
+    }
+
+    std::vector<float> attend(std::span<const float> query, const KvEntry& current,
+                              std::span<const size_t> selected) const {
+        constexpr size_t tile_width = 32;
+        const size_t split_width = attention_split_width();
+        const size_t group_width = heads_ / kv_heads_;
+        const float scale = 1.0f / std::sqrt(static_cast<float>(head_dim_));
+        std::vector<float> output(query.size());
+        std::vector<float> logits(selected.size()), partial(head_dim_);
+        const auto entry = [&](size_t i) -> const KvEntry& {
+            return i == cache_.size() ? current : cache_[i];
+        };
+        for (size_t head = 0; head < heads_; ++head) {
+            const size_t kv_offset = head / group_width * head_dim_;
+            const auto q = query.subspan(head * head_dim_, head_dim_);
+            auto out = std::span(output).subspan(head * head_dim_, head_dim_);
+            for (size_t j = 0; j < selected.size(); ++j) {
+                const auto k = std::span(entry(selected[j]).key).subspan(kv_offset, head_dim_);
+                logits[j] = dot(q, k) * scale;
+            }
+            const float maximum = *std::max_element(logits.begin(), logits.end());
+            float denominator = 0;
+            for (size_t split = 0; split < selected.size(); split += split_width) {
+                const size_t split_end = std::min(selected.size(), split + split_width);
+                float split_max = -std::numeric_limits<float>::infinity(), split_sum = 0;
+                std::fill(partial.begin(), partial.end(), 0);
+                for (size_t tile = split; tile < split_end; tile += tile_width) {
+                    const size_t end = std::min(split_end, tile + tile_width);
+                    const float tile_max = *std::max_element(logits.begin() + tile, logits.begin() + end);
+                    const float new_max = std::max(split_max, tile_max);
+                    const float rescale = std::exp(split_max - new_max);
+                    split_sum *= rescale;
+                    for (float& v : partial) v *= rescale;
+                    for (size_t j = tile; j < end; ++j) {
+                        const float exp_score = std::exp(logits[j] - new_max);
+                        split_sum += exp_score;
+                        const float p = fp16(exp_score);
+                        const auto v = std::span(entry(selected[j]).value).subspan(kv_offset, head_dim_);
+                        for (size_t d = 0; d < head_dim_; ++d)
+                            partial[d] += p * v[d];
+                    }
+                    split_max = new_max;
+                }
+                const float rescale = std::exp(split_max - maximum);
+                denominator += rescale * split_sum;
+                for (size_t d = 0; d < head_dim_; ++d)
+                    out[d] += rescale * partial[d];
+            }
+            for (float& v : out) v = bf16(v / denominator);
+        }
+        return output;
+    }
+
+    std::vector<float> advance(std::span<const float> mixed_input, Qwen4QsaTrace* trace) {
+        const size_t position = cache_.size();
+        if (mixed_input.size() != hidden_ || position >= max_positions_)
+            throw std::runtime_error("invalid Qwen4 QSA input width or context length");
+        if (!std::all_of(mixed_input.begin(), mixed_input.end(), [](float v) { return std::isfinite(v); }))
+            throw std::runtime_error("non-finite Qwen4 QSA input");
+        auto query = project(query_, mixed_input);
+        KvEntry current{project(key_, mixed_input), project(value_, mixed_input)};
+        const auto gate = project(gate_, mixed_input);
+        prepare_attention(query, query_norm_, position);
+        prepare_attention(current.key, key_norm_, position);
+        for (float& v : current.value) v = fp16(v);
+
+        const auto index_key = project(index_key_, mixed_input);
+        auto index_sum = pending_index_sum_;
+        for (size_t i = 0; i < index_dim_; ++i)
+            index_sum[i] += index_key[i];
+        std::vector<float> pooled;
+        const size_t visible = position + 1;
+        if (visible % block_size_ == 0) {
+            pooled = index_sum;
+            for (float& v : pooled) v = bf16(v / block_size_);
+            normalize(pooled, index_key_norm_);
+            rotate(pooled, visible - block_size_);
+            for (float& v : pooled) v = fp16(bf16(v));
+            std::fill(index_sum.begin(), index_sum.end(), 0);
+        }
+
+        std::vector<float> index_query;
+        if (trace || visible / block_size_ > block_budget_) {
+            index_query = project(index_query_, mixed_input);
+            for (size_t head = 0; head < index_heads_; ++head) {
+                auto row = std::span(index_query).subspan(head * index_dim_, index_dim_);
+                normalize(row, index_query_norm_);
+                rotate(row, position);
+                for (float& v : row) v = fp16(v);
+            }
+        }
+        const auto selected = select(index_query, pooled, visible, trace);
+        const auto attended = attend(query, current, selected);
+        auto gated = attended;
+        for (size_t i = 0; i < gated.size(); ++i)
+            gated[i] = bf16(gated[i] / (1.0f + std::exp(-gate[i])));
+        auto output = project(output_, gated);
+
+        if (trace) {
+            trace->position = position;
+            trace->query = std::move(query);
+            trace->key = current.key;
+            trace->value = current.value;
+            trace->index_query = std::move(index_query);
+            trace->index_key = index_key;
+            trace->pooled_key = pooled;
+            trace->selected = selected;
+            trace->attended = attended;
+            trace->gated = std::move(gated);
+        }
+
+        // Publish the K/V and index state only after the output succeeds.
+        if (!pooled.empty() && pooled_keys_.size() == pooled_keys_.capacity())
+            pooled_keys_.reserve(pooled_keys_.size() * 2 + 1);
+        cache_.push_back(std::move(current));
+        if (!pooled.empty()) pooled_keys_.push_back(std::move(pooled));
+        pending_index_sum_ = std::move(index_sum);
+        return output;
+    }
+
+public:
+    Qwen4Qsa(Qwen4Weights& pack, size_t layer) : hidden_(pack.hidden_size()) {
+        const auto& config = pack.configuration();
+        const auto& layers = config.at("layer_types");
+        if (layers.type != detail::Json::array || layer >= layers.list.size() ||
+            layers.list[layer].str() != "full_attention" || config.at("output_gate_type").str() != "sigmoid")
+            throw std::runtime_error("unsupported Qwen4 QSA layer");
+        max_positions_ = dimension(config, "max_position_embeddings", 1U << 24);
+        heads_ = dimension(config, "num_attention_heads", 64);
+        kv_heads_ = dimension(config, "num_key_value_heads", 64);
+        head_dim_ = dimension(config, "head_dim", 256);
+        index_heads_ = dimension(config, "indexer_n_heads", 16);
+        index_dim_ = dimension(config, "indexer_head_dim", 256);
+        block_size_ = dimension(config, "indexer_compress_ratio", 4);
+        const size_t budget = dimension(config, "indexer_budget", 1U << 24);
+        if (heads_ % kv_heads_ || config.at("indexer_kv_heads").integer() != 1 ||
+            block_size_ != 4 || budget % block_size_)
+            throw std::runtime_error("unsupported Qwen4 QSA geometry");
+        block_budget_ = budget / block_size_;
+        epsilon_ = positive_number(config, "rms_norm_eps");
+        inverse_frequency_ = rotary_frequencies(config.at("rope_parameters"), head_dim_, index_dim_);
+
+        const std::string base = "text/layers/" + std::to_string(layer) + "/attention/";
+        const size_t query_width = heads_ * head_dim_, kv_width = kv_heads_ * head_dim_;
+        query_ = pack.q8_rows(base + "query", query_width, hidden_);
+        key_ = pack.q8_rows(base + "key", kv_width, hidden_);
+        gate_ = pack.q8_rows(base + "gate", query_width, hidden_);
+        value_ = pack.q8_rows(base + "value", kv_width, hidden_);
+        output_ = pack.q8_rows(base + "output", hidden_, query_width);
+        index_query_ = pack.q8_rows(base + "indexer_query", index_heads_ * index_dim_, hidden_);
+        index_key_ = pack.q8_rows(base + "indexer_key", index_dim_, hidden_);
+        query_norm_ = pack.dense(base + "query_norm", std::array{head_dim_}, "bf16");
+        key_norm_ = pack.dense(base + "key_norm", std::array{head_dim_}, "bf16");
+        index_query_norm_ = pack.dense(base + "indexer_query_norm", std::array{index_dim_}, "bf16");
+        index_key_norm_ = pack.dense(base + "indexer_key_norm", std::array{index_dim_}, "bf16");
+        pending_index_sum_.resize(index_dim_);
+    }
+
+    std::vector<float> forward(std::span<const float> mixed_input) {
+        return advance(mixed_input, nullptr);
+    }
+
+    Qwen4QsaTrace trace_forward(std::span<const float> mixed_input) {
+        Qwen4QsaTrace trace;
+        trace.output = advance(mixed_input, &trace);
+        return trace;
+    }
+};
+
+} // namespace sm120
