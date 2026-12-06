@@ -158,6 +158,11 @@ struct Qwen4CudaHc::Storage {
     float epsilon;
     cudaStream_t stream = nullptr;
     cublasHandle_t blas = nullptr;
+    cudaEvent_t residual_ready = nullptr;
+    float* pinned_output = nullptr;
+
+    void enqueue_mix(bool ffn) const;
+    void enqueue_combine() const;
     float* arena = nullptr;
     std::array<Projections, 2> weights{};
     float *residual = nullptr, *normalized = nullptr, *lowrank = nullptr;
@@ -175,6 +180,12 @@ struct Qwen4CudaHc::Storage {
         if (cudaGetDevice(&previous) != cudaSuccess ||
             (previous != device && cudaSetDevice(device) != cudaSuccess))
             return;
+        if (residual_ready) {
+            cudaStreamSynchronize(stream);
+            cudaEventDestroy(residual_ready);
+        }
+        if (pinned_output)
+            cudaFreeHost(pinned_output);
         if (blas)
             cublasDestroy(blas);
         if (stream)
@@ -235,6 +246,123 @@ Qwen4CudaHc::Qwen4CudaHc(int device, size_t hidden, size_t streams, size_t rank,
 
 Qwen4CudaHc::~Qwen4CudaHc() = default;
 
+void Qwen4CudaHc::Storage::enqueue_mix(bool ffn) const {
+    const auto& projections = weights[ffn];
+    normalize<<<streams, threads, 0, stream>>>(residual, projections.norm, normalized,
+                                                 hidden, epsilon);
+    check(cudaGetLastError(), "launch CUDA HC normalization");
+    if (blas) {
+        const auto project = [&](const float* matrix, size_t rows, size_t columns,
+                                 const float* x, float* y) {
+            constexpr float scale = 1, beta = 0;
+            check(cublasSgemv(blas, CUBLAS_OP_N, rows, columns, &scale, matrix, rows,
+                              x, 1, &beta, y, 1), "CUDA HC SGEMV");
+        };
+        project(projections.down, rank, width(), normalized, lowrank);
+        project(projections.inject, streams, width(), normalized, injection);
+        prepare_gates<<<(std::max(rank, streams) + threads - 1) / threads, threads, 0, stream>>>(
+            lowrank, injection, rank, streams);
+        check(cudaGetLastError(), "launch CUDA HC gates");
+        project(projections.up, width(), rank, lowrank, logits);
+        collapse_gates<<<(hidden + threads - 1) / threads, threads, 0, stream>>>(
+            logits, normalized, mixed, hidden, streams);
+        check(cudaGetLastError(), "launch CUDA HC collapse");
+    } else {
+        down_and_inject<<<(std::max(rank, streams) + threads - 1) / threads, threads, 0, stream>>>(
+            projections.down, projections.inject, normalized, lowrank, injection, streams, rank, width());
+        check(cudaGetLastError(), "launch CUDA HC down projection and injection gate");
+        up_and_collapse<<<(hidden + threads - 1) / threads, threads, 0, stream>>>(
+            projections.up, lowrank, normalized, mixed, hidden, streams, rank);
+        check(cudaGetLastError(), "launch CUDA HC up projection and stream collapse");
+    }
+}
+
+void Qwen4CudaHc::Storage::enqueue_combine() const {
+    combine_residual<<<(width() + threads - 1) / threads, threads, 0, stream>>>(
+        residual, injection, mixed, hidden, width());
+    check(cudaGetLastError(), "launch CUDA HC residual combine");
+}
+
+void Qwen4CudaHc::prepare_resident(const Qwen4CudaHc* predecessor) {
+    auto& w = *storage_;
+    const DeviceScope current(w.device);
+    if (predecessor && predecessor->storage_->device != w.device) {
+        const auto peer = predecessor->storage_->device;
+        int available = 0;
+        check(cudaDeviceCanAccessPeer(&available, w.device, peer), "query Qwen4 residual P2P");
+        if (!available)
+            throw std::runtime_error("Qwen4 resident residuals require bidirectional GPU P2P");
+        const auto result = cudaDeviceEnablePeerAccess(peer, 0);
+        if (result == cudaErrorPeerAccessAlreadyEnabled)
+            cudaGetLastError();
+        else
+            check(result, "enable Qwen4 residual P2P");
+    }
+    check(cudaEventCreateWithFlags(&w.residual_ready, cudaEventDisableTiming), "allocate Qwen4 residual event");
+    check(cudaMallocHost(&w.pinned_output, w.hidden * sizeof(float)), "allocate pinned Qwen4 sublayer output");
+}
+
+void Qwen4CudaHc::upload_residual(std::span<const float> input) {
+    const auto& w = *storage_;
+    if (input.size() != w.width())
+        throw std::invalid_argument("invalid Qwen4 resident residual width");
+    const DeviceScope current(w.device);
+    check(cudaMemcpyAsync(w.residual, input.data(), input.size_bytes(), cudaMemcpyHostToDevice, w.stream),
+          "upload Qwen4 residual boundary");
+}
+
+void Qwen4CudaHc::receive_residual(const Qwen4CudaHc& predecessor) {
+    const auto& w = *storage_;
+    const auto& source = *predecessor.storage_;
+    if (source.width() != w.width() || !source.residual_ready)
+        throw std::invalid_argument("invalid Qwen4 residual predecessor");
+    const DeviceScope current(w.device);
+    check(cudaStreamWaitEvent(w.stream, source.residual_ready, 0), "wait for Qwen4 residual producer");
+    if (w.device == source.device)
+        check(cudaMemcpyAsync(w.residual, source.residual, w.width() * sizeof(float), cudaMemcpyDeviceToDevice,
+                              w.stream), "copy Qwen4 device residual");
+    else
+        check(cudaMemcpyPeerAsync(w.residual, w.device, source.residual, source.device, w.width() * sizeof(float),
+                                  w.stream), "copy Qwen4 peer residual");
+}
+
+std::vector<float> Qwen4CudaHc::download_residual() {
+    const auto& w = *storage_;
+    const DeviceScope current(w.device);
+    std::vector<float> output(w.width());
+    check(cudaMemcpyAsync(output.data(), w.residual, output.size() * sizeof(float), cudaMemcpyDeviceToHost, w.stream),
+          "download Qwen4 residual boundary");
+    check(cudaStreamSynchronize(w.stream), "finish Qwen4 residual download");
+    return output;
+}
+
+void Qwen4CudaHc::mix_resident(bool ffn, std::vector<float>& mixed) {
+    const auto& w = *storage_;
+    const DeviceScope current(w.device);
+    mixed.resize(w.hidden);
+    try {
+        w.enqueue_mix(ffn);
+        check(cudaMemcpyAsync(mixed.data(), w.mixed, mixed.size() * sizeof(float), cudaMemcpyDeviceToHost, w.stream),
+              "read Qwen4 mixed input from resident residual");
+        check(cudaStreamSynchronize(w.stream), "finish resident Qwen4 mixing");
+    } catch (...) {
+        cudaStreamSynchronize(w.stream);
+        throw;
+    }
+}
+
+void Qwen4CudaHc::combine_resident(std::span<const float> output) {
+    const auto& w = *storage_;
+    if (!w.residual_ready || output.size() != w.hidden)
+        throw std::invalid_argument("invalid Qwen4 resident residual combine");
+    const DeviceScope current(w.device);
+    std::ranges::copy(output, w.pinned_output);
+    check(cudaMemcpyAsync(w.mixed, w.pinned_output, output.size_bytes(), cudaMemcpyHostToDevice, w.stream),
+          "upload Qwen4 sublayer result to resident residual");
+    w.enqueue_combine();
+    check(cudaEventRecord(w.residual_ready, w.stream), "publish Qwen4 residual");
+}
+
 void Qwen4CudaHc::mix(bool ffn, std::span<const float> residual, std::vector<float>& mixed,
                        std::vector<float>& injection) {
     const auto& w = *storage_;
@@ -242,38 +370,11 @@ void Qwen4CudaHc::mix(bool ffn, std::span<const float> residual, std::vector<flo
         throw std::invalid_argument("invalid CUDA HC residual shape");
     mixed.resize(w.hidden);
     injection.resize(w.streams);
-    const auto& weights = w.weights[ffn];
     const DeviceScope current(w.device);
     try {
         check(cudaMemcpyAsync(w.residual, residual.data(), residual.size_bytes(), cudaMemcpyHostToDevice,
                               w.stream), "upload CUDA HC residual");
-        normalize<<<w.streams, threads, 0, w.stream>>>(w.residual, weights.norm, w.normalized,
-                                                     w.hidden, w.epsilon);
-        check(cudaGetLastError(), "launch CUDA HC normalization");
-        if (w.blas) {
-            const auto project = [&](const float* matrix, size_t rows, size_t columns,
-                                     const float* x, float* y) {
-                constexpr float scale = 1, beta = 0;
-                check(cublasSgemv(w.blas, CUBLAS_OP_N, rows, columns, &scale, matrix, rows,
-                                  x, 1, &beta, y, 1), "CUDA HC SGEMV");
-            };
-            project(weights.down, w.rank, w.width(), w.normalized, w.lowrank);
-            project(weights.inject, w.streams, w.width(), w.normalized, w.injection);
-            prepare_gates<<<(std::max(w.rank, w.streams) + threads - 1) / threads, threads, 0, w.stream>>>(
-                w.lowrank, w.injection, w.rank, w.streams);
-            check(cudaGetLastError(), "launch CUDA HC gates");
-            project(weights.up, w.width(), w.rank, w.lowrank, w.logits);
-            collapse_gates<<<(w.hidden + threads - 1) / threads, threads, 0, w.stream>>>(
-                w.logits, w.normalized, w.mixed, w.hidden, w.streams);
-            check(cudaGetLastError(), "launch CUDA HC collapse");
-        } else {
-            down_and_inject<<<(std::max(w.rank, w.streams) + threads - 1) / threads, threads, 0, w.stream>>>(
-                weights.down, weights.inject, w.normalized, w.lowrank, w.injection, w.streams, w.rank, w.width());
-            check(cudaGetLastError(), "launch CUDA HC down projection and injection gate");
-            up_and_collapse<<<(w.hidden + threads - 1) / threads, threads, 0, w.stream>>>(
-                weights.up, w.lowrank, w.normalized, w.mixed, w.hidden, w.streams, w.rank);
-            check(cudaGetLastError(), "launch CUDA HC up projection and stream collapse");
-        }
+        w.enqueue_mix(ffn);
         check(cudaMemcpyAsync(mixed.data(), w.mixed, mixed.size() * sizeof(float), cudaMemcpyDeviceToHost,
                               w.stream), "read CUDA HC mixed input");
         check(cudaMemcpyAsync(injection.data(), w.injection, injection.size() * sizeof(float),
@@ -298,9 +399,7 @@ void Qwen4CudaHc::combine(std::span<float> residual, std::span<const float> inje
                               w.stream), "upload CUDA HC injection gates");
         check(cudaMemcpyAsync(w.mixed, output.data(), output.size_bytes(), cudaMemcpyHostToDevice,
                               w.stream), "upload CUDA HC sublayer output");
-        combine_residual<<<(w.width() + threads - 1) / threads, threads, 0, w.stream>>>(
-            w.residual, w.injection, w.mixed, w.hidden, w.width());
-        check(cudaGetLastError(), "launch CUDA HC residual combine");
+        w.enqueue_combine();
         check(cudaMemcpyAsync(residual.data(), w.residual, residual.size_bytes(), cudaMemcpyDeviceToHost,
                               w.stream), "read CUDA HC updated residual");
         check(cudaStreamSynchronize(w.stream), "finish CUDA HC residual combine");

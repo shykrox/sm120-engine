@@ -304,6 +304,26 @@ public:
         ffn_ = {};
     }
 
+    Qwen4CudaHc& cuda_residual() {
+        if (!cuda_hc_)
+            throw std::logic_error("Qwen4 CUDA hyper-connections are required");
+        return *cuda_hc_;
+    }
+
+    template<class Attention>
+    std::vector<float> resident_attention(Attention&& attention) {
+        Qwen4BlockTrace trace;
+        {
+            qwen4_profile::Scope phase("hc");
+            cuda_residual().mix_resident(false, trace.attention_input);
+        }
+        if (!is_gdn_)
+            return attention(trace.attention_input);
+        qwen4_profile::Scope phase("gdn");
+        gdn(trace);
+        return std::move(trace.gdn_output);
+    }
+
     Qwen4CudaGdn* cuda_recurrence() const noexcept { return cuda_gdn_.get(); }
 
     std::span<std::byte> convolution_state() {

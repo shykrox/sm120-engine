@@ -45,7 +45,7 @@ class Qwen4Graph {
     bool failed_ = false;
 #ifdef SM120_QWEN4_CUDA
     size_t transaction_revision_ = 0;
-    bool device_route_ = false, route_graph_ = false;
+    bool device_route_ = false, route_graph_ = false, resident_residual_ = false;
 #endif
     size_t max_positions_ = 0;
     size_t total_layers_ = 0;
@@ -168,6 +168,18 @@ public:
             }
         device_route_ = true;
         route_graph_ = capture;
+    }
+
+    void use_cuda_residuals() {
+        if (position_ || failed_ || resident_residual_ || !device_route_)
+            throw std::logic_error("Qwen4 resident residual placement must precede inference and use device MoE");
+        Qwen4CudaHc* predecessor = nullptr;
+        for (auto& layer : layers_) {
+            auto& current = layer->block.cuda_residual();
+            current.prepare_resident(predecessor);
+            predecessor = &current;
+        }
+        resident_residual_ = true;
     }
 
     void use_cuda_hc_tp2(bool fast = false) {
@@ -298,7 +310,72 @@ public:
         return residual;
     }
 
+#ifdef SM120_QWEN4_CUDA
+    std::vector<float> step_resident(uint64_t token) {
+        validate_cache_position();
+        if (position_ == max_positions_)
+            throw std::out_of_range("Qwen4 context limit reached");
+        auto boundary = [&] {
+            qwen4_profile::Scope phase("embedding");
+            return layers_.front()->block.embed(token);
+        }();
+        failed_ = true;
+        Qwen4CudaHc* previous = nullptr;
+        for (size_t index = 0; index < layers_.size(); ++index) {
+            qwen4_profile::at_layer(static_cast<int>(index));
+            qwen4_profile::Scope layer_scope("layer");
+            auto& layer = *layers_[index];
+            auto& residual = layer.block.cuda_residual();
+            {
+                qwen4_profile::Scope phase("residual_boundary");
+                if (ple_ && index == ple_layer_) {
+                    if (previous)
+                        boundary = previous->download_residual();
+                    qwen4_profile::Scope phase("ple");
+                    ple_->apply(token, boundary);
+                    residual.upload_residual(boundary);
+                } else if (previous) {
+                    residual.receive_residual(*previous);
+                } else {
+                    residual.upload_residual(boundary);
+                }
+            }
+
+            const auto attention = layer.block.resident_attention([&](auto input) {
+                qwen4_profile::Scope phase("qsa");
+                return layer.qsa->forward(input);
+            });
+            std::vector<float> ffn;
+            {
+                qwen4_profile::Scope phase("hc");
+                residual.combine_resident(attention);
+                residual.mix_resident(true, ffn);
+            }
+            const auto moe = [&] {
+                qwen4_profile::Scope phase("moe");
+                return layer.experts.forward_device_route(ffn, *expert_projection_[index % expert_projection_.size()],
+                    static_cast<const Qwen4CudaShared&>(*layer.shared),
+                    static_cast<const Qwen4CudaRouter&>(*layer.router), route_graph_);
+            }();
+            {
+                qwen4_profile::Scope phase("residual");
+                residual.combine_resident(moe.output);
+            }
+            previous = &residual;
+        }
+        qwen4_profile::at_layer(-1);
+        auto output = previous->download_residual();
+        ++position_;
+        failed_ = false;
+        return output;
+    }
+#endif
+
     std::vector<float> step(uint64_t token) {
+#ifdef SM120_QWEN4_CUDA
+        if (resident_residual_)
+            return step_resident(token);
+#endif
         return step(token, [](auto, const auto&, const auto&, const auto&) {});
     }
 };

@@ -181,8 +181,9 @@ static int run_graph(std::string_view operation, int argc, char** argv) {
     const auto ablation = operation.starts_with("generate-m13-") ? m13_ablation(operation.substr(13)) : std::nullopt;
     const bool detailed = operation == "graph-trace";
     const bool probe = operation == "graph-probe" || detailed;
-    const bool native_w4a4 = operation == "generate-m13-w4a4";
-    const bool grouped_q8 = operation == "generate-m13-grouped" || native_w4a4;
+    const bool resident_residual = operation == "generate-m13-residual" || operation == "generate-m13-residual-w4a4";
+    const bool native_w4a4 = operation == "generate-m13-w4a4" || operation == "generate-m13-residual-w4a4";
+    const bool grouped_q8 = operation == "generate-m13-grouped" || native_w4a4 || resident_residual;
     const bool route_graph = operation == "generate-m13-route-graph" || grouped_q8;
     const bool device_route = operation == "generate-m13-device-route" || route_graph;
     const bool ple = operation == "generate-m12-ple" || device_route;
@@ -279,7 +280,7 @@ static int run_graph(std::string_view operation, int argc, char** argv) {
              .resident = resident, .hc = hc, .dense = dense, .qsa = qsa, .shared = shared,
              .routed = routed, .greedy = greedy, .router = router, .fast_hc = fast_hc, .ple = ple,
              .device_route = device_route, .route_graph = route_graph, .grouped_q8 = grouped_q8,
-             .native_w4a4 = native_w4a4}));
+             .native_w4a4 = native_w4a4, .resident_residual = resident_residual}));
         std::cout << "{\"backend\":\"" << (resident ? operation.substr(9) : gpu_experts ? "cpu+cuda-gdn+w4a16+q6-head-tp2" :
                       recurrence ? "cpu+cuda-gdn+cuda-q6-head-tp2" :
                       dual_head ? "cpu+cuda-q6-head-tp2" : hybrid ? "cpu+cuda-q6-head" : "cpu") << "\",\"layers_executed\":"
@@ -324,6 +325,7 @@ int main(int argc, char** argv) try {
         operation == "generate-m12-fast" || operation == "generate-m12-ple" ||
         operation == "generate-m13-device-route" || operation == "generate-m13-route-graph" ||
         operation == "generate-m13-grouped" || operation == "generate-m13-w4a4" ||
+        operation == "generate-m13-residual" || operation == "generate-m13-residual-w4a4" ||
         (operation.starts_with("generate-m13-") && m13_ablation(operation.substr(13))) ||
         operation == "forward" || operation == "graph-probe" || operation == "graph-trace")
         return run_graph(operation, argc, argv);

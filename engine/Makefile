@@ -139,3 +139,10 @@ $(BUILD)/qwen4-experts-w4a4.o: backends/qwen4_experts_w4a4.cu backends/qwen4_exp
 
 $(BUILD)/test-qwen4-experts-w4a4: $(BUILD)/qwen4-experts-w4a4-probe.o $(BUILD)/qwen4-experts-w4a4.o
 	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -o $@
+
+$(BUILD)/qwen4-resident-transaction.o: tests/qwen4_resident_transaction.cpp $(wildcard runtime/qwen4_*.hpp) moe/qwen4_experts.hpp $(wildcard backends/qwen4_*_cuda.hpp)
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -DSM120_QWEN4_CUDA -c $< -o $@
+
+$(BUILD)/test-qwen4-resident-transaction: $(BUILD)/qwen4-resident-transaction.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-experts-cuda.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o
+	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@

@@ -20,6 +20,13 @@ public:
                 Qwen4HcWeightsView attention, Qwen4HcWeightsView ffn, bool fast = false);
     ~Qwen4CudaHc();
 
+    void prepare_resident(const Qwen4CudaHc* predecessor);
+    void upload_residual(std::span<const float> residual);
+    void receive_residual(const Qwen4CudaHc& predecessor);
+    std::vector<float> download_residual();
+    void mix_resident(bool ffn, std::vector<float>& mixed);
+    void combine_resident(std::span<const float> output);
+
     void mix(bool ffn, std::span<const float> residual, std::vector<float>& mixed,
              std::vector<float>& injection);
     void combine(std::span<float> residual, std::span<const float> injection,

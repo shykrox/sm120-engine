@@ -94,6 +94,7 @@ struct Qwen4GpuMode {
     bool route_graph = false;
     bool grouped_q8 = false;
     bool native_w4a4 = false;
+    bool resident_residual = false;
 };
 
 template<class Trace = std::nullptr_t>
@@ -139,6 +140,8 @@ Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>& 
         graph.use_cuda_recurrence_tp2();
     if (mode.hc)
         graph.use_cuda_hc_tp2(mode.fast_hc);
+    if (mode.resident_residual)
+        graph.use_cuda_residuals();
     if (mode.qsa)
         graph.use_cuda_qsa_tp2(input.size() + (count ? count - 1 : 0));
     std::unique_ptr<Qwen4CudaHead> cuda_head;
@@ -184,7 +187,7 @@ Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>& 
 #else
     if (mode.head_device != -1 || mode.recurrence || mode.experts || mode.resident || mode.hc || mode.dense ||
         mode.qsa || mode.shared || mode.routed || mode.greedy || mode.router || mode.fast_hc || mode.ple ||
-        mode.device_route || mode.route_graph || mode.grouped_q8 || mode.native_w4a4)
+        mode.device_route || mode.route_graph || mode.grouped_q8 || mode.native_w4a4 || mode.resident_residual)
         throw std::invalid_argument("this executable has no CUDA vocabulary backend");
     const auto project = [&](std::span<const float> residual) { return head.forward(residual); };
 #endif
