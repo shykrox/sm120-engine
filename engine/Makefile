@@ -96,7 +96,7 @@ $(BUILD)/qwen4-gdn-cuda.o: backends/qwen4_gdn_cuda.cu backends/qwen4_gdn_cuda.hp
 	mkdir -p $(BUILD)
 	$(NVCC) $(QWEN4_PROFILE_FLAGS) -std=c++20 -O3 -arch=sm_120 -c $< -o $@
 
-$(BUILD)/qwen4-experts-cuda.o: backends/qwen4_experts_cuda.cu backends/qwen4_experts_cuda.hpp moe/qwen4_experts.hpp model_formats/qwen4_weights.hpp backends/qwen4_router_cuda.hpp
+$(BUILD)/qwen4-experts-cuda.o: backends/qwen4_experts_cuda.cu backends/qwen4_experts_cuda.hpp moe/qwen4_experts.hpp model_formats/qwen4_weights.hpp backends/qwen4_router_cuda.hpp backends/qwen4_experts_w4a4.cuh
 	mkdir -p $(BUILD)
 	$(NVCC) $(QWEN4_PROFILE_FLAGS) -std=c++20 -O3 -arch=sm_120 -c $< -o $@
 
@@ -116,7 +116,7 @@ $(BUILD)/qwen4-router-cuda.o: backends/qwen4_router_cuda.cu backends/qwen4_route
 	mkdir -p $(BUILD)
 	$(NVCC) $(QWEN4_PROFILE_FLAGS) -std=c++20 -O3 -arch=sm_120 -c $< -o $@
 
-$(BUILD)/sm120-qwen4-cuda: $(BUILD)/qwen4-main-cuda.o $(BUILD)/qwen4-head-cuda.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-experts-cuda.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o
+$(BUILD)/sm120-qwen4-cuda: $(BUILD)/qwen4-main-cuda.o $(BUILD)/qwen4-head-cuda.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-experts-cuda.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o
 	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@
 
 $(BUILD)/qwen4-gpu-checkpoint-test.o: tests/qwen4_gpu_checkpoint.cpp $(wildcard runtime/qwen4_*.hpp) model_formats/qwen4_weights.hpp

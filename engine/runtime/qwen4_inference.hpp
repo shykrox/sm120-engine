@@ -92,6 +92,7 @@ struct Qwen4GpuMode {
     bool device_route = false;
     bool route_graph = false;
     bool grouped_q8 = false;
+    bool native_w4a4 = false;
 };
 
 inline Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>& input,
@@ -118,8 +119,8 @@ inline Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint
         std::array<std::vector<size_t>, 2> placement;
         for (size_t layer = 0; layer < depth; ++layer)
             placement[layer % 2].push_back(layer);
-        experts0 = std::make_unique<Qwen4CudaExperts>(pack, 0, placement[0], mode.routed);
-        experts1 = std::make_unique<Qwen4CudaExperts>(pack, 1, placement[1], mode.routed);
+        experts0 = std::make_unique<Qwen4CudaExperts>(pack, 0, placement[0], mode.routed, mode.native_w4a4);
+        experts1 = std::make_unique<Qwen4CudaExperts>(pack, 1, placement[1], mode.routed, mode.native_w4a4);
     } else if (mode.experts) {
         experts0 = std::make_unique<Qwen4CudaExperts>(pack, 0);
         experts1 = std::make_unique<Qwen4CudaExperts>(pack, 1);

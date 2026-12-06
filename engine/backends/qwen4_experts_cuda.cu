@@ -1,5 +1,6 @@
 #include "qwen4_experts_cuda.hpp"
 #include "nvfp4_pack.cuh"
+#include "qwen4_experts_w4a4.cuh"
 
 #include <cstring>
 
@@ -90,12 +91,8 @@ __global__ void combine_experts(float* routed, const float* shared,
         routed[row] = __bfloat162float(__float2bfloat16_rn(fmaf(route->shared_weight, shared[row], routed[row])));
 }
 
-struct RoutedMatrix {
-    size_t code_offset, scale_offset, divisor_offset;
-};
-
 template<bool GateUp>
-__global__ void routed_projection(const unsigned char* banks, const RoutedMatrix* matrices,
+__global__ void routed_projection(const unsigned char* banks, const Qwen4RoutedMatrix* matrices,
                                   const uint32_t* experts, const __nv_bfloat16* input,
                                   float* output, size_t rows, size_t columns) {
     const unsigned lane = threadIdx.x % warp_size;
@@ -158,11 +155,13 @@ struct Qwen4CudaExperts::Storage {
     std::vector<size_t> layer_offsets;
     std::vector<uint32_t> packet_staging;
     unsigned char* packet = nullptr;
-    RoutedMatrix* device_matrices = nullptr;
+    Qwen4RoutedMatrix* device_matrices = nullptr;
     float* sigmoid = nullptr;
     float* projected = nullptr;
     __nv_bfloat16* gated = nullptr;
     float* route_input = nullptr;
+    Qwen4W4A4Activation packed{};
+    bool native_w4a4 = false;
     struct CapturedRoute {
         cudaGraphExec_t executable = nullptr;
         const Qwen4CudaRouter* router = nullptr;
@@ -189,6 +188,9 @@ struct Qwen4CudaExperts::Storage {
         for (const auto& route : captured_routes)
             if (route.executable)
                 cudaGraphExecDestroy(route.executable);
+        cudaFree(packed.factors);
+        cudaFree(packed.scales);
+        cudaFree(packed.codes);
         cudaFree(route_input);
         cudaFree(gated);
         cudaFree(projected);
@@ -231,7 +233,7 @@ Qwen4CudaExperts::Qwen4CudaExperts(const Qwen4Weights& pack, int device, bool st
 }
 
 Qwen4CudaExperts::Qwen4CudaExperts(Qwen4Weights& pack, int device,
-                                   std::span<const size_t> resident_layers, bool device_routed)
+                                   std::span<const size_t> resident_layers, bool device_routed, bool native_w4a4)
     : Qwen4CudaExperts(pack, device, false) {
     if (resident_layers.empty())
         throw std::invalid_argument("Qwen4 expert residency requires at least one layer");
@@ -295,6 +297,9 @@ Qwen4CudaExperts::Qwen4CudaExperts(Qwen4Weights& pack, int device,
         }
     }
     w.traffic.resident_bytes = resident_bytes;
+    if (native_w4a4 && !device_routed)
+        throw std::invalid_argument("Qwen4 native W4A4 requires device-routed experts");
+    w.native_w4a4 = native_w4a4;
     if (device_routed)
         w.initialize_routed(resident_layers, config.at("num_experts_per_tok").integer());
 }
@@ -303,7 +308,7 @@ void Qwen4CudaExperts::Storage::initialize_routed(std::span<const size_t> reside
                                                   size_t selection_size) {
     top_k = selection_size;
     layer_offsets.resize(layers.size());
-    std::vector<RoutedMatrix> matrices;
+    std::vector<Qwen4RoutedMatrix> matrices;
     for (const auto layer : resident_layers) {
         layer_offsets[layer] = matrices.size();
         for (const auto& matrix : layers[layer])
@@ -317,9 +322,17 @@ void Qwen4CudaExperts::Storage::initialize_routed(std::span<const size_t> reside
                                                      : std::numeric_limits<float>::quiet_NaN();
     }
     const size_t packet_bytes = top_k * (sizeof(uint32_t) + sizeof(float)) + hidden * sizeof(__nv_bfloat16);
-    const size_t matrix_bytes = matrices.size() * sizeof(RoutedMatrix);
+    const size_t matrix_bytes = matrices.size() * sizeof(Qwen4RoutedMatrix);
     const size_t sigmoid_bytes = probabilities.size() * sizeof(float);
     packet_staging.resize((packet_bytes + sizeof(uint32_t) - 1) / sizeof(uint32_t));
+    if (native_w4a4) {
+        if (hidden % 64 || intermediate % 64)
+            throw std::invalid_argument("Qwen4 native W4A4 requires K divisible by 64");
+        const size_t elements = std::max(hidden, top_k * intermediate);
+        check(cudaMalloc(&packed.codes, elements / 2), "allocate Qwen4 W4A4 activation codes");
+        check(cudaMalloc(&packed.scales, elements / 16), "allocate Qwen4 W4A4 activation scales");
+        check(cudaMalloc(&packed.factors, top_k * sizeof(float)), "allocate Qwen4 W4A4 activation factors");
+    }
     captured_routes.resize(layers.size());
     check(cudaMalloc(&route_input, hidden * sizeof(float)), "allocate Qwen4 shared route activation");
     check(cudaMalloc(&packet, packet_bytes), "allocate Qwen4 routed request");
@@ -361,15 +374,27 @@ void Qwen4CudaExperts::Storage::enqueue_routed(size_t layer, const uint32_t* ids
     constexpr unsigned threads = warp_size * warps;
     const dim3 gate_grid((intermediate + warps - 1) / warps, 2 * top_k);
     const dim3 down_grid((hidden + warps - 1) / warps, top_k);
-    routed_projection<true><<<gate_grid, threads, 0, stream>>>(
-        resident, matrices, ids, activation, projected, intermediate, hidden);
-    check(cudaGetLastError(), "launch Qwen4 routed Gate/Up");
+    if (native_w4a4) {
+        check(qwen4_w4a4_quantize(activation, packed, hidden, 1, stream), "quantize Qwen4 W4A4 Gate/Up input");
+        check(qwen4_w4a4_project(resident, matrices, ids, packed, projected,
+                                 intermediate, hidden, top_k, true, stream), "launch Qwen4 W4A4 Gate/Up");
+    } else {
+        routed_projection<true><<<gate_grid, threads, 0, stream>>>(
+            resident, matrices, ids, activation, projected, intermediate, hidden);
+        check(cudaGetLastError(), "launch Qwen4 routed Gate/Up");
+    }
     routed_swiglu<<<(gate_count + threads - 1) / threads, threads, 0, stream>>>(
         projected, sigmoid, gated, intermediate, gate_count);
     check(cudaGetLastError(), "launch Qwen4 routed SwiGLU");
-    routed_projection<false><<<down_grid, threads, 0, stream>>>(
-        resident, matrices, ids, gated, projected, hidden, intermediate);
-    check(cudaGetLastError(), "launch Qwen4 routed Down");
+    if (native_w4a4) {
+        check(qwen4_w4a4_quantize(gated, packed, intermediate, top_k, stream), "quantize Qwen4 W4A4 Down input");
+        check(qwen4_w4a4_project(resident, matrices, ids, packed, projected,
+                                 hidden, intermediate, top_k, false, stream), "launch Qwen4 W4A4 Down");
+    } else {
+        routed_projection<false><<<down_grid, threads, 0, stream>>>(
+            resident, matrices, ids, gated, projected, hidden, intermediate);
+        check(cudaGetLastError(), "launch Qwen4 routed Down");
+    }
     routed_aggregate<<<(hidden + threads - 1) / threads, threads, 0, stream>>>(
         projected, probabilities, output, hidden, top_k);
     check(cudaGetLastError(), "launch Qwen4 routed aggregation");
