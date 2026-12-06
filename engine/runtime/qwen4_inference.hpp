@@ -6,6 +6,7 @@
 #include "qwen4_qsa.hpp"
 
 #include <chrono>
+#include <type_traits>
 
 #ifdef SM120_QWEN4_CUDA
 #include "../backends/qwen4_head_cuda.hpp"
@@ -91,8 +92,9 @@ struct Qwen4GpuMode {
     bool ple = false;
 };
 
-inline Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>& input,
-                                      size_t count, Qwen4GpuMode mode = {}) {
+template<class Trace = std::nullptr_t>
+Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>& input,
+                               size_t count, Qwen4GpuMode mode = {}, Trace* trace = nullptr) {
     using Clock = std::chrono::steady_clock;
     const auto elapsed = [](auto a, auto b) {
         return std::chrono::duration<double, std::milli>(b - a).count();
@@ -174,7 +176,8 @@ inline Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint
         return logits;
     };
 #else
-    if (mode.head_device != -1 || mode.recurrence || mode.experts || mode.resident || mode.hc || mode.dense || mode.qsa || mode.shared || mode.routed || mode.greedy || mode.router || mode.ple)
+    if (mode.head_device != -1 || mode.recurrence || mode.experts || mode.resident || mode.hc || mode.dense ||
+        mode.qsa || mode.shared || mode.routed || mode.greedy || mode.router || mode.fast_hc || mode.ple)
         throw std::invalid_argument("this executable has no CUDA vocabulary backend");
     const auto project = [&](std::span<const float> residual) { return head.forward(residual); };
 #endif
@@ -184,6 +187,16 @@ inline Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint
     for (auto id : input) {
         qwen4_profile::at("prefill", static_cast<int>(graph.position()));
         qwen4_profile::Scope token_scope("token", true);
+        if constexpr (!std::is_same_v<Trace, std::nullptr_t>) {
+            if (trace && trace->begin(graph.position())) {
+                residual = graph.step(id, *trace);
+                if (graph.position() < input.size()) {
+                    qwen4_profile::Scope head_scope("head");
+                    trace->head(graph.position() - 1, project(residual), tokens);
+                }
+                continue;
+            }
+        }
         residual = graph.step(id);
     }
 
@@ -210,6 +223,10 @@ inline Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint
         qwen4_profile::at("prefill-head");
         qwen4_profile::Scope head_scope("head");
         token = evaluate(residual, count <= 1);
+    }
+    if constexpr (!std::is_same_v<Trace, std::nullptr_t>) {
+        if (trace && trace->observes(graph.position() - 1))
+            trace->head(graph.position() - 1, result.logits, tokens);
     }
     result.prefill_ms = elapsed(loaded, Clock::now());
 
