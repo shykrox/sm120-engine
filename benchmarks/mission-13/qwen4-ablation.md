@@ -24,7 +24,7 @@ for mode in cpu serial sgemv serial-ple sgemv-ple; do
 done
 ```
 
-L'argument qui suit le mode indique la première position observée. Le moteur rejoue aussi les positions antérieures pour reconstruire les états GDN, QSA et PLE. Un jeton observé ajoute environ 22 Mio de trace pour Feyd89. Les comparaisons ci-dessous isolent chaque changement dans les deux réglages de l'autre facteur, puis comparent la cellule de référence à l'oracle CPU. Utiliser un Python existant avec NumPy.
+L'argument qui suit le mode indique la première position observée. Le moteur rejoue aussi les positions antérieures pour reconstruire les états GDN, QSA et PLE. La trace CPU Feyd89 de 11 positions occupe 334 Mio. Les comparaisons ci-dessous isolent chaque changement dans les deux réglages de l'autre facteur, puis comparent la cellule de référence à l'oracle CPU. Utiliser un Python existant avec NumPy.
 
 ```bash
 py=/srv/ai/projects/comfyui/.venv/bin/python
