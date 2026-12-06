@@ -19,7 +19,7 @@ ARTIFACT = bytes(range(16))
 REVISION = "0" * 40
 
 
-def fixture(folder, edit=lambda _directory: None, *, encoding="utf-8"):
+def fixture(folder, edit=lambda _directory: None, *, encoding="utf-8", plans=False):
     blobs = bytearray()
     objects = []
     bindings = {}
@@ -33,7 +33,7 @@ def fixture(folder, edit=lambda _directory: None, *, encoding="utf-8"):
     def sliced_binding(name, object_id, first, last):
         bindings[name] = {"parts": [{"object": object_id, "range": [first, last]}]}
 
-    width = 128
+    width = 512 if plans else 128
     for layer in range(2):
         root = f"text/layers/{layer}/moe"
         bank = f"layer{layer}-bank"
@@ -46,24 +46,39 @@ def fixture(folder, edit=lambda _directory: None, *, encoding="utf-8"):
             for id, term in enumerate(("gate", "up", "down"), expert * 3):
                 sliced_binding(f"{root}/experts/{expert}/{term}", bank,
                                id * width * width, (id + 1) * width * width)
-    tensor("embedding", [4, width], "q8_g32_fp16", "row_split_k128_v1", bytes(4 * (width + 8)))
+    tensor("embedding", [4, width], "q8_g32_fp16", "row_split_k128_v1", bytes(4 * (width + width // 16)))
     bindings["text/token_embedding"] = {"object": "embedding"}
-    tensor("head", [4, width], "q6_g64_fp16", "row_split_k128_v1", bytes(512 + 16))
+    tensor("head", [4, width], "q6_g64_fp16", "row_split_k128_v1", bytes(3 * width + width // 8 if plans else 528))
     bindings["text/output_head"] = {"object": "head"}
     ple = bytes(range(256)) + bytes(range(127, -1, -1)) + bytes(128) + struct.pack("<3H", 0x3f80, 0x4000, 0x4040)
-    tensor("ple", [3, width], "fp8_e4m3fn_row_bf16", "row_scale_v1", ple)
+    tensor("ple", [3, 128], "fp8_e4m3fn_row_bf16", "row_scale_v1", ple)
     bindings["text/layers/1/ple/table"] = {"object": "ple"}
     tensor("scalar", [], "fp32", "contiguous_le_v1", struct.pack("<I", 0x80000000))
     bindings["text/scalar"] = {"object": "scalar"}
     cut0 = objects[0]["offset"] + 17
     cut1 = objects[-2]["offset"] + 133
+    config = {"model_type": "qwen4_exp_text", "num_hidden_layers": 2, "num_experts": 2,
+              "hidden_size": width, "moe_intermediate_size": width, "vocab_size": 4}
+    if plans:
+        config.update(layer_types=["linear_attention", "full_attention"], num_experts_per_tok=1,
+                      linear_num_key_heads=2, linear_key_head_dim=32, linear_num_value_heads=4,
+                      linear_value_head_dim=32, num_attention_heads=4, num_key_value_heads=2,
+                      head_dim=32, indexer_n_heads=2, indexer_head_dim=32, indexer_budget=8,
+                      indexer_compress_ratio=4, max_position_embeddings=32, indexer_kv_heads=1,
+                      output_gate_type="sigmoid")
+        for layer, kind, shapes in (
+                (0, "gdn", {"a_projection": 4, "b_projection": 4, "query": 64, "key": 64, "value": 128, "z": 128}),
+                (1, "attention", {"query": 128, "key": 64, "value": 64, "gate": 128,
+                                  "indexer_key": 32, "indexer_query": 64})):
+            for term, rows in shapes.items():
+                id = f"{kind}-{term}"
+                tensor(id, [rows, width], "q8_g32_fp16", "row_split_k128_v1", bytes(rows * (width + width // 16)))
+                bindings[f"text/layers/{layer}/{kind}/{term}"] = {"object": id}
     parts = ["fixture.ninfer", "fixture.ninfer.part-0001", "fixture.ninfer.part-0002"]
     file_list = [{"path": name, "payload_bytes": count} for name, count in zip(
         [None, *parts[1:]], [cut0, cut1 - cut0, len(blobs) - cut1])]
     directory = {"files": file_list, "objects": objects, "bindings": bindings, "uses": [],
-                 "components": {"text": {"config": {"model_type": "qwen4_exp_text", "num_hidden_layers": 2,
-                                                      "num_experts": 2, "hidden_size": width,
-                                                      "moe_intermediate_size": width, "vocab_size": 4}}},
+                 "components": {"text": {"config": config}},
                  "metadata": {"name": "fixture"}}
     edit(directory)
     raw = json.dumps(directory).encode(encoding)
@@ -82,6 +97,58 @@ class ViewIndexTests(unittest.TestCase):
     def setUp(self):
         self.temp = self.enterContext(tempfile.TemporaryDirectory(prefix="f011-index-test-"))
         self.folder = Path(self.temp)
+
+    def test_execution_plans_are_opt_in_and_bound_the_resident_decode(self):
+        paths, _ = fixture(self.folder, plans=True)
+        base = list(index.records(paths[0], REVISION))
+        extended = list(index.records(paths[0], REVISION, execution_plans=True))
+        self.assertEqual(extended[:len(base)], base)
+        plans = extended[len(base):]
+        groups = [p for p in plans if p["kind"] == "q8-fused-decode"]
+        self.assertEqual([(group["layer"], group["rank"], group["positions"]) for group in groups],
+                         [(0, 0, [0, 32]), (1, 1, [0, 11]), (1, 1, [11, 32])])
+        gdn, dense, sparse = groups
+        self.assertEqual([item["binding"].split("/")[-1] for item in gdn["matrices"]],
+                         ["a_projection", "b_projection", "query", "key", "value", "z"])
+        self.assertEqual([item["first_block"] for item in gdn["matrices"]], [0, 1, 2, 10, 18, 34])
+        self.assertEqual(gdn["launch"], {"blocks": 50, "threads_per_block": 256})
+        self.assertEqual(gdn["device_buffer_bytes"]["outputs_fp32"], (4 + 4 + 64 + 64 + 128 + 128) * 4)
+        self.assertEqual(len(dense["matrices"]), 5)
+        self.assertEqual(len(sparse["matrices"]), 6)
+        moe = [p for p in plans if p["kind"] == "moe-routed-decode"]
+        self.assertEqual([p["rank"] for p in moe], [0, 1])
+        self.assertEqual(moe[0]["max_selected_experts"], 1)
+        self.assertEqual(moe[0]["max_projections_per_token"], 3)
+        self.assertEqual(moe[0]["device_buffer_bytes"]["matrix_offsets"], 2 * 3 * 24)
+        self.assertEqual(moe[0]["device_buffer_bytes"]["projection_scratch_fp32"], 1024 * 4)
+        manifest = self.folder / "fixture.planned.jsonl"
+        manifest.write_bytes(b"".join(index.lines(paths[0], REVISION, execution_plans=True)))
+        index.verify(paths[0], manifest, REVISION, execution_plans=True)
+        with self.assertRaisesRegex(ValueError, "trailing index record"):
+            index.verify(paths[0], manifest, REVISION)
+
+    def test_execution_plan_keeps_only_geometry_proven_variants(self):
+        def omit_optional_qsa_view(directory):
+            del directory["bindings"]["text/layers/1/attention/indexer_query"]
+
+        paths, _ = fixture(self.folder, omit_optional_qsa_view, plans=True)
+        plans = [row for row in index.records(paths[0], REVISION, execution_plans=True)
+                 if row["type"] == "execution-plan" and row.get("layer") == 1]
+        self.assertEqual([(plan["positions"], plan["status"]) for plan in plans],
+                         [([0, 11], "geometry-validated"), ([11, 32], "unavailable")])
+
+        def alias_qsa_views(directory):
+            bindings = directory["bindings"]
+            bindings["text/layers/1/attention/value"] = bindings["text/layers/1/attention/key"]
+            directory["components"]["text"]["config"]["num_experts_per_tok"] = 33
+
+        paths, _ = fixture(self.folder, alias_qsa_views, plans=True)
+        execution = [row for row in index.records(paths[0], REVISION, execution_plans=True)
+                     if row["type"] == "execution-plan"]
+        plans = [row for row in execution if row.get("layer") == 1]
+        self.assertEqual([plan["status"] for plan in plans], ["unavailable", "unavailable"])
+        self.assertTrue(all("overlapping source views" in plan["reason"] for plan in plans))
+        self.assertEqual([row["status"] for row in execution if row["kind"] == "moe-routed-decode"], ["unavailable"])
 
     def test_exact_multipart_views_and_profiles(self):
         paths, ple = fixture(self.folder)

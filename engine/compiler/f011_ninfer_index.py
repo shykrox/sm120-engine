@@ -376,7 +376,135 @@ def profiles(pack, tensors):
     return placement, ep2
 
 
-def records(entry, revision):
+def execution_record(kind, **fields):
+    return {"type": "execution-plan", "version": 1, "kind": kind,
+            "profile": "f009-layer-parity", **fields}
+
+
+def q8_decode_plan(pack, tensors, layer, prefix, terms, columns, positions):
+    bindings = pack.directory["bindings"]
+    plan = execution_record("q8-fused-decode", layer=layer, rank=layer % 2, positions=positions)
+    if not 2 <= len(terms) <= 8 or columns not in (512, 2048):
+        return {**plan, "status": "unavailable", "reason": "unsupported resident fused Q8 group size or width"}
+    matrices, intervals = [], defaultdict(list)
+    device_bytes = {"codes": 0, "scales_fp16": 0, "inputs_fp32": 0, "outputs_fp32": 0}
+    blocks = 0
+    for role, expected_rows in terms:
+        key = f"text/layers/{layer}/{prefix}/{role}"
+        parts = binding_parts(bindings[key]) if key in bindings else []
+        if len(parts) != 1:
+            return {**plan, "status": "unavailable", "reason": f"expected one view for {key}"}
+        descriptor = tensors[parts[0]["object"]][0]
+        projection = view(pack, tensors, parts[0], key)
+        start, stop = projection["elements"]
+        if (descriptor.get("format") != "q8_g32_fp16" or descriptor["shape"][1] != columns
+                or not 1 <= expected_rows <= 262144 or stop - start != expected_rows * columns):
+            return {**plan, "status": "unavailable", "reason": f"unsupported fused Q8 geometry for {key}"}
+        ranges = intervals[projection["object"]]
+        if any(start < high and low < stop for low, high in ranges):
+            return {**plan, "status": "unavailable", "reason": f"overlapping source views for {key}"}
+        ranges.append((start, stop))
+        warps = 8
+        if columns == 2048 and expected_rows <= 512:
+            warps = 1 if expected_rows <= 128 else 4
+        count = (expected_rows + warps - 1) // warps
+        matrices.append({"binding": key, "rows": expected_rows, "row_warps": warps,
+                         "first_block": blocks, "block_count": count})
+        blocks += count
+        device_bytes["codes"] += projection["planes"]["codes"][1]
+        device_bytes["scales_fp16"] += projection["planes"]["scales"][1]
+        device_bytes["inputs_fp32"] += columns * 4
+        device_bytes["outputs_fp32"] += expected_rows * 4
+    return {**plan, "status": "geometry-validated", "input_columns": columns, "matrices": matrices,
+            "launch": {"blocks": blocks, "threads_per_block": 256}, "device_buffer_bytes": device_bytes,
+            "build_flags": ["SM120_F008_Q8_KERNEL", "SM120_F011_Q8_GROUP"],
+            "runtime_checks": ["same_cuda_device", "input_ready_event", "input_output_disjoint",
+                               "distinct_matrix_instances"]}
+
+
+def q8_decode_plans(pack, tensors, config):
+    def dimension(key, maximum):
+        value = uint(config[key], key, 1)
+        if value > maximum:
+            raise ValueError(f"unsupported Qwen4 dimension {key}")
+        return value
+
+    types = config.get("layer_types")
+    if not isinstance(types, list) or len(types) != config["num_hidden_layers"]:
+        yield execution_record("q8-fused-decode", status="unavailable", reason="missing Qwen4 layer types")
+        return
+    for layer, kind in enumerate(types):
+        try:
+            context = dimension("max_position_embeddings", 1 << 24)
+            columns = config["hidden_size"]
+
+            if kind == "linear_attention":
+                key_heads = dimension("linear_num_key_heads", 64)
+                value_heads = dimension("linear_num_value_heads", 64)
+                key_rows = key_heads * dimension("linear_key_head_dim", 256)
+                value_rows = value_heads * dimension("linear_value_head_dim", 256)
+                if value_heads % key_heads:
+                    raise ValueError("unsupported GDN head geometry")
+                terms = (("a_projection", value_heads), ("b_projection", value_heads),
+                         ("query", key_rows), ("key", key_rows), ("value", value_rows), ("z", value_rows))
+                yield q8_decode_plan(pack, tensors, layer, "gdn", terms, columns, [0, context])
+            elif kind == "full_attention":
+                heads = dimension("num_attention_heads", 64)
+                kv_heads = dimension("num_key_value_heads", 64)
+                head_dim = dimension("head_dim", 256)
+                index_dim = dimension("indexer_head_dim", 256)
+                index_query_rows = dimension("indexer_n_heads", 16) * index_dim
+                block = dimension("indexer_compress_ratio", 4)
+                budget = dimension("indexer_budget", 1 << 24)
+                if (heads % kv_heads or block != 4 or budget % block or dimension("indexer_kv_heads", 1) != 1
+                        or config.get("output_gate_type") != "sigmoid"):
+                    raise ValueError("unsupported QSA head, gate or indexer geometry")
+                q_rows = heads * head_dim
+                kv_rows = kv_heads * head_dim
+                terms = (("query", q_rows), ("key", kv_rows), ("value", kv_rows),
+                         ("gate", q_rows), ("indexer_key", index_dim))
+                sparse = min(context, budget + block - 1)
+                yield q8_decode_plan(pack, tensors, layer, "attention", terms, columns, [0, sparse])
+                if sparse < context:
+                    yield q8_decode_plan(pack, tensors, layer, "attention", (*terms, ("indexer_query", index_query_rows)),
+                                         columns, [sparse, context])
+            else:
+                raise ValueError("unsupported Qwen4 layer type")
+        except (KeyError, ValueError) as error:
+            yield execution_record("q8-fused-decode", layer=layer, rank=layer % 2, status="unavailable",
+                                   reason=str(error))
+
+
+def moe_decode_plans(config, placement):
+    experts, top_k = config["num_experts"], config.get("num_experts_per_tok")
+    if type(top_k) is not int or not 0 < top_k <= min(32, experts) or experts > 256:
+        yield execution_record("moe-routed-decode", status="unavailable", reason="unsupported CUDA routing capacity")
+        return
+    hidden, intermediate = config["hidden_size"], config["moe_intermediate_size"]
+    for rank in placement["ranks"]:
+        if not rank["layers"]:
+            continue
+        matrix_count = checked(len(rank["layers"]) * experts * len(TERMS))
+        device_bytes = {
+            "token_status": 4,
+            "shared_activation_fp32": checked(hidden * 4),
+            "routed_request": checked(top_k * 8 + hidden * 2),
+            "matrix_offsets": checked(matrix_count * 3 * 8),
+            "sigmoid_lut_fp32": 65536 * 4,
+            "projection_scratch_fp32": checked(top_k * max(2 * intermediate, hidden) * 4),
+            "swiglu_scratch_bf16": checked(top_k * intermediate * 2),
+        }
+        yield execution_record(
+            "moe-routed-decode", rank=rank["rank"], layers=rank["layers"], status="bounds-only",
+            max_selected_experts=top_k, max_projections_per_token=top_k * len(TERMS),
+            projected_terms=list(TERMS), matrix_count=matrix_count, device_buffer_bytes=device_bytes,
+            matrix_offsets_per_layer=[layer_slot * experts * len(TERMS) for layer_slot in range(len(rank["layers"]))],
+            grid_w4a16={"gate_up": [(intermediate + 7) // 8, 2 * top_k], "down": [(hidden + 7) // 8, top_k],
+                         "swiglu": [(top_k * intermediate + 255) // 256], "aggregate": [(hidden + 255) // 256],
+                         "threads_per_block": 256})
+
+
+def records(entry, revision, *, execution_plans=False):
     if not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise ValueError("checkpoint revision must be a lowercase 40-hex commit")
     with ExitStack() as stack:
@@ -408,19 +536,23 @@ def records(entry, revision):
                 view(pack, tensors, auxiliary, key)
             yield {"type": "use", "descriptor": use}
         yield from placement
+        if execution_plans:
+            config = source["components"]["text"]["config"]
+            yield from q8_decode_plans(pack, tensors, config)
+            yield from moe_decode_plans(config, placement[0])
         pack.check_unchanged()
 
 
-def lines(entry, revision):
-    for record in records(entry, revision):
+def lines(entry, revision, *, execution_plans=False):
+    for record in records(entry, revision, execution_plans=execution_plans):
         line = (json.dumps(record, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n").encode("ascii")
         if len(line) > RECORD_LIMIT:
             raise ValueError("oversized F011 index record")
         yield line
 
 
-def verify(entry, index, revision):
-    with index.open("rb") as actual, closing(lines(entry, revision)) as expected_lines:
+def verify(entry, index, revision, *, execution_plans=False):
+    with index.open("rb") as actual, closing(lines(entry, revision, execution_plans=execution_plans)) as expected_lines:
         for number, expected in enumerate(expected_lines, 1):
             if actual.readline(len(expected) + 1) != expected:
                 raise ValueError(f"index record {number} differs from NInfer source or requested revision")
@@ -431,6 +563,7 @@ def verify(entry, index, revision):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--revision", required=True, help="immutable 40-hex checkpoint revision")
+    parser.add_argument("--execution-plans", action="store_true", help="include partial F009-placement CUDA decode plans")
     commands = parser.add_subparsers(dest="command", required=True)
     compile_command = commands.add_parser("compile", help="write deterministic JSON Lines to stdout")
     compile_command.add_argument("pack", type=Path)
@@ -440,10 +573,10 @@ def main():
     args = parser.parse_args()
     try:
         if args.command == "compile":
-            for line in lines(args.pack, args.revision):
+            for line in lines(args.pack, args.revision, execution_plans=args.execution_plans):
                 sys.stdout.buffer.write(line)
         else:
-            verify(args.pack, args.index, args.revision)
+            verify(args.pack, args.index, args.revision, execution_plans=args.execution_plans)
     except (OSError, ValueError, KeyError, TypeError, RecursionError) as error:
         parser.exit(1, f"NInfer index: {error}\n")
 
