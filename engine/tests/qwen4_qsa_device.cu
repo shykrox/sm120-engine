@@ -4,6 +4,7 @@
 
 #include <array>
 #include <iostream>
+#include <string_view>
 
 namespace {
 
@@ -25,10 +26,12 @@ struct Activation {
 } // namespace
 
 int main(int argc, char** argv) try {
-    if (argc != 2)
+    if (argc < 2 || argc > 3 || (argc == 3 && std::string_view(argv[2]) != "--quick"))
         return 2;
+    const bool quick = argc == 3;
     sm120::Qwen4Weights pack(argv[1], sm120::Qwen4Weights::Tensor::embedding);
-    constexpr size_t layer = 3, end = 2060;
+    constexpr size_t layer = 3;
+    const size_t end = quick ? 8 : 2060;
     for (const int device : {0, 1}) {
         check(cudaSetDevice(device));
         sm120::Qwen4Qsa reference(pack, layer, device), resident(pack, layer, device);
@@ -140,7 +143,8 @@ int main(int argc, char** argv) try {
         resident.truncate(end - 1);
         compare(end - 1, run_resident(embedding(end - 1)), last_output);
         std::cout << "device " << device << ": " << end
-                  << " position outputs exact, with hybrid transitions and sparse rollback PASS\n";
+                  << (quick ? " position outputs exact and nonfinite replay PASS\n"
+                            : " position outputs exact, with hybrid transitions and sparse rollback PASS\n");
     }
 } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';
