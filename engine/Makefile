@@ -201,6 +201,13 @@ $(BUILD)/test-qwen4-f008-router: tests/qwen4_f008_router.cu backends/qwen4_route
 	mkdir -p $(BUILD)
 	$(NVCC) -DSM120_F008_ROUTER_TEST -std=c++20 -O3 -arch=sm_120 $< -o $@
 
+$(BUILD)/qwen4-f008-w4a16-test.o: tests/qwen4_f008_w4a16.cu backends/qwen4_experts_cuda.cu backends/nvfp4_pack.cuh
+	mkdir -p $(BUILD)
+	$(NVCC) -DSM120_F008_W4A16 -std=c++20 -O3 -arch=sm_120 -Xcompiler=-fopenmp -c $< -o $@
+
+$(BUILD)/test-qwen4-f008-w4a16: $(BUILD)/qwen4-f008-w4a16-test.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-router-cuda.o
+	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -o $@
+
 $(BUILD)/qwen4-experts-f004.o: backends/qwen4_experts_cuda.cu backends/qwen4_experts_cuda.hpp
 	mkdir -p $(BUILD)
 	$(NVCC) -DSM120_F004_INJECT -std=c++20 -O3 -arch=sm_120 -c $< -o $@

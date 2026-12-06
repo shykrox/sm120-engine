@@ -36,6 +36,11 @@ using nvfp4_cuda::group_width;
 using nvfp4_cuda::row_tile;
 using nvfp4_cuda::scale_tile_bytes;
 
+#ifdef SM120_F008_W4A16
+constexpr unsigned feyd89_hidden = 2048;
+constexpr unsigned feyd89_intermediate = 512;
+#endif
+
 __device__ __forceinline__ float w4a16_dot(const unsigned char* codes, const unsigned char* scales,
                                            const __nv_bfloat16* input, size_t row, size_t columns,
                                            unsigned lane) {
@@ -110,6 +115,60 @@ __global__ void routed_projection(const unsigned char* banks, const Qwen4RoutedM
         output[blockIdx.y * rows + row] = __bfloat162float(__float2bfloat16_rn(sum / divisor));
     }
 }
+
+#ifdef SM120_F008_W4A16
+template<unsigned Columns>
+__device__ __forceinline__ float w4a16_dot_vectorized(const unsigned char* codes, const unsigned char* scales,
+                                                      const __nv_bfloat16* input, unsigned row, unsigned lane) {
+    constexpr unsigned groups = Columns / group_width;
+    constexpr unsigned code_stride = Columns / 2;
+    const unsigned scale_row = (row / row_tile) * (Columns / column_tile) * scale_tile_bytes +
+                               (row % 32) * 16 + (row % row_tile / 32) * 4;
+    float sum = 0;
+#pragma unroll
+    for (unsigned group = lane; group < groups; group += warp_size) {
+        __nv_fp8_e4m3 scale;
+        scale.__x = scales[scale_row + group / 4 * scale_tile_bytes + group % 4];
+        const auto* group_codes = codes + row * code_stride + group * sizeof(uint2);
+        uint2 packed;
+        asm("ld.global.v2.u32 {%0, %1}, [%2];" : "=r"(packed.x), "=r"(packed.y) : "l"(group_codes));
+        const auto* pairs = reinterpret_cast<const __nv_bfloat162*>(input + group * group_width);
+        float dot = 0;
+#pragma unroll
+        for (unsigned pair = 0; pair < group_width / 2; ++pair) {
+            __nv_fp4x2_e2m1 code;
+            code.__x = (pair < 4 ? packed.x : packed.y) >> (8 * (pair % 4));
+            const auto weights = static_cast<float2>(code);
+            const auto values = __bfloat1622float2(pairs[pair]);
+            dot = fmaf(weights.x, values.x, dot);
+            dot = fmaf(weights.y, values.y, dot);
+        }
+        sum = fmaf(dot, float(scale), sum);
+    }
+    for (int offset = warp_size / 2; offset; offset /= 2)
+        sum += __shfl_down_sync(0xffffffffu, sum, offset);
+    return sum;
+}
+
+template<bool GateUp>
+__global__ void routed_projection_vectorized(const unsigned char* banks, const Qwen4RoutedMatrix* matrices,
+                                              const uint32_t* experts, const __nv_bfloat16* input, float* output) {
+    constexpr unsigned rows = GateUp ? feyd89_intermediate : feyd89_hidden;
+    constexpr unsigned columns = GateUp ? feyd89_hidden : feyd89_intermediate;
+    const unsigned lane = threadIdx.x % warp_size;
+    const unsigned row = blockIdx.x * warps + threadIdx.x / warp_size;
+    const unsigned selection = GateUp ? blockIdx.y / 2 : blockIdx.y;
+    const unsigned term = GateUp ? blockIdx.y % 2 : 2;
+    const auto& matrix = matrices[experts[selection] * 3 + term];
+    const auto* activation = GateUp ? input : input + selection * columns;
+    const float sum = w4a16_dot_vectorized<columns>(banks + matrix.code_offset, banks + matrix.scale_offset,
+                                                    activation, row, lane);
+    if (lane == 0) {
+        const auto divisor = *reinterpret_cast<const float*>(banks + matrix.divisor_offset);
+        output[blockIdx.y * rows + row] = __bfloat162float(__float2bfloat16_rn(sum / divisor));
+    }
+}
+#endif
 
 __global__ void routed_swiglu(const float* gate_up, const float* sigmoid, __nv_bfloat16* output,
                                size_t intermediate, size_t elements) {
@@ -195,6 +254,9 @@ struct Qwen4CudaExperts::Storage {
     int* token_status = nullptr;
     Qwen4W4A4Activation packed{};
     bool native_w4a4 = false;
+#ifdef SM120_F008_W4A16
+    bool vectorized_w4a16 = false;
+#endif
     struct CapturedRoute {
         cudaGraphExec_t executable = nullptr;
         const Qwen4CudaRouter* router = nullptr;
@@ -278,6 +340,9 @@ Qwen4CudaExperts::Qwen4CudaExperts(Qwen4Weights& pack, int device,
     };
     auto& w = *storage_;
     const auto& config = pack.configuration();
+#ifdef SM120_F008_W4A16
+    w.vectorized_w4a16 = w.hidden == feyd89_hidden && w.intermediate == feyd89_intermediate;
+#endif
     const auto experts = config.at("num_experts").integer();
     w.layers.resize(config.at("num_hidden_layers").integer());
     std::map<const detail::Json*, size_t> bank_indices;
@@ -301,6 +366,9 @@ Qwen4CudaExperts::Qwen4CudaExperts(Qwen4Weights& pack, int device,
                     resident_bytes += slice.bank_bytes;
                 }
                 const auto base = banks[bank->second].offset;
+#ifdef SM120_F008_W4A16
+                w.vectorized_w4a16 &= (base + slice.code_offset) % sizeof(uint2) == 0;
+#endif
                 table.push_back({slice.rows, slice.columns, base + slice.code_offset,
                                  base + slice.scale_offset, base + slice.divisor_offset});
             }
@@ -416,6 +484,12 @@ void Qwen4CudaExperts::Storage::enqueue_routed(size_t layer, const uint32_t* ids
         check(qwen4_w4a4_quantize(activation, packed, hidden, 1, stream), "quantize Qwen4 W4A4 Gate/Up input");
         check(qwen4_w4a4_project(resident, matrices, ids, packed, projected,
                                  intermediate, hidden, top_k, true, stream), "launch Qwen4 W4A4 Gate/Up");
+#ifdef SM120_F008_W4A16
+    } else if (vectorized_w4a16) {
+        routed_projection_vectorized<true><<<gate_grid, threads, 0, stream>>>(
+            resident, matrices, ids, activation, projected);
+        check(cudaGetLastError(), "launch Qwen4 vectorized routed Gate/Up");
+#endif
     } else {
         routed_projection<true><<<gate_grid, threads, 0, stream>>>(
             resident, matrices, ids, activation, projected, intermediate, hidden);
@@ -428,6 +502,12 @@ void Qwen4CudaExperts::Storage::enqueue_routed(size_t layer, const uint32_t* ids
         check(qwen4_w4a4_quantize(gated, packed, intermediate, top_k, stream), "quantize Qwen4 W4A4 Down input");
         check(qwen4_w4a4_project(resident, matrices, ids, packed, projected,
                                  hidden, intermediate, top_k, false, stream), "launch Qwen4 W4A4 Down");
+#ifdef SM120_F008_W4A16
+    } else if (vectorized_w4a16) {
+        routed_projection_vectorized<false><<<down_grid, threads, 0, stream>>>(
+            resident, matrices, ids, gated, projected);
+        check(cudaGetLastError(), "launch Qwen4 vectorized routed Down");
+#endif
     } else {
         routed_projection<false><<<down_grid, threads, 0, stream>>>(
             resident, matrices, ids, gated, projected, hidden, intermediate);
