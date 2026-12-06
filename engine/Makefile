@@ -178,3 +178,14 @@ $(BUILD)/qwen4-token-status-test.o: tests/qwen4_token_status.cu backends/qwen4_e
 
 $(BUILD)/test-qwen4-token-status: $(BUILD)/qwen4-token-status-test.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-router-cuda.o
 	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -o $@
+
+$(BUILD)/qwen4-experts-f004.o: backends/qwen4_experts_cuda.cu backends/qwen4_experts_cuda.hpp
+	mkdir -p $(BUILD)
+	$(NVCC) -DSM120_F004_INJECT -std=c++20 -O3 -arch=sm_120 -c $< -o $@
+
+$(BUILD)/qwen4-error-recovery-test.o: tests/qwen4_graph_error_recovery.cpp $(wildcard runtime/qwen4_*.hpp)
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -DSM120_QWEN4_CUDA -DSM120_F004_INJECT -c $< -o $@
+
+$(BUILD)/test-qwen4-error-recovery: $(BUILD)/qwen4-error-recovery-test.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-experts-f004.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o
+	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@

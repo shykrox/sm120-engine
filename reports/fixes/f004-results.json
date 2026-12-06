@@ -1,0 +1,20 @@
+{
+  "cases": 36,
+  "detected": {
+    "invalid Qwen4 device routing or expert output": 16,
+    "non-finite Qwen4 PLE residual": 4,
+    "non-finite Qwen4 QSA input": 16
+  },
+  "performance": {
+    "before": [
+      27.328102,
+      27.438632,
+      27.339554
+    ],
+    "after": [
+      27.61723,
+      27.226139,
+      27.357338
+    ]
+  }
+}

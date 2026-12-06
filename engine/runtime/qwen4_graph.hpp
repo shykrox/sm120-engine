@@ -145,6 +145,21 @@ public:
             : owner_(std::exchange(other.owner_, nullptr)), position_(other.position_),
               revision_(other.revision_), host_(std::move(other.host_)), device_(std::move(other.device_)) {}
         Checkpoint& operator=(Checkpoint&&) = delete;
+#ifdef SM120_F004_INJECT
+        bool equivalent(const Checkpoint& other) const {
+            if (owner_ != other.owner_ || position_ != other.position_ ||
+                host_.size() != other.host_.size() || device_.size() != other.device_.size())
+                return false;
+            for (size_t i = 0; i < host_.size(); ++i)
+                if (host_[i].saved != other.host_[i].saved)
+                    return false;
+            for (size_t i = 0; i < device_.size(); ++i)
+                if (device_[i].saved != other.device_[i].saved)
+                    return false;
+            return true;
+        }
+
+#endif
         size_t device_bytes() const noexcept {
             size_t result = 0;
             for (const auto& state : device_)

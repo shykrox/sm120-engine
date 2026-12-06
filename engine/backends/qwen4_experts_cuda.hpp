@@ -39,6 +39,9 @@ public:
         const Qwen4CudaShared& shared, Qwen4DeviceActivation input, bool capture) override;
     Qwen4DeviceActivation project_device_output(size_t layer, const Qwen4CudaRouter& router,
         const Qwen4CudaShared& shared, Qwen4DeviceActivation input, bool capture) override;
+#ifdef SM120_F004_INJECT
+    void inject_test_error(int layer, int kind);
+#endif
     void begin_device_token() override;
     void verify_device_token() override;
     void wait_device_output(Qwen4DeviceActivation input) override;

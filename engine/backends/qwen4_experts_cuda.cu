@@ -138,6 +138,20 @@ __global__ void check_output_finite(const float* values, size_t count, Qwen4Devi
     if (i < count && !isfinite(values[i]))
         atomicExch(&status->bad, 1);
 }
+#ifdef SM120_F004_INJECT
+__device__ int f004_layer = -1;
+__device__ int f004_kind = 0;
+__global__ void f004_inject_route(unsigned* ids, size_t layer, unsigned experts) {
+    if (!threadIdx.x && f004_layer == int(layer) && f004_kind == 1) ids[0] = experts;
+}
+__global__ void f004_inject_output(float* output, size_t layer) {
+    if (!threadIdx.x && f004_layer == int(layer)) {
+        if (f004_kind == 2) output[0] = __int_as_float(0x7fc00000);
+        if (f004_kind == 3) output[0] = __int_as_float(0x7f800000);
+    }
+}
+#endif
+
 __global__ void validate_route(unsigned* ids, size_t count, size_t experts, Qwen4DeviceRouteStatus* local) {
     const size_t i = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
     if (i < count && ids[i] >= experts) {
@@ -461,6 +475,14 @@ std::vector<float> Qwen4CudaExperts::project_device_activation(
     return output;
 }
 
+#ifdef SM120_F004_INJECT
+void Qwen4CudaExperts::inject_test_error(int layer, int kind) {
+    const DeviceScope current(storage_->device);
+    check(cudaMemcpyToSymbol(f004_layer, &layer, sizeof(layer)), "configure fault layer");
+    check(cudaMemcpyToSymbol(f004_kind, &kind, sizeof(kind)), "configure fault kind");
+}
+#endif
+
 void Qwen4CudaExperts::begin_device_token() {
     auto& w = *storage_;
     if (!w.token_status)
@@ -508,6 +530,10 @@ Qwen4DeviceActivation Qwen4CudaExperts::project_device_output(
             w.route_input, w.input, w.hidden);
         check(cudaGetLastError(), "round Qwen4 expert input");
         const auto route = router.enqueue(w.route_input, w.stream);
+#ifdef SM120_F004_INJECT
+        f004_inject_route<<<1, 1, 0, w.stream>>>(const_cast<unsigned*>(route.ids), layer, w.layers[layer].size() / 3);
+        check(cudaGetLastError(), "inject Qwen4 route failure");
+#endif
         validate_route<<<(w.top_k + threads - 1) / threads, threads, 0, w.stream>>>(
             const_cast<unsigned*>(route.ids), w.top_k, w.layers[layer].size() / 3,
             const_cast<Qwen4DeviceRouteStatus*>(route.status));
@@ -517,6 +543,10 @@ Qwen4DeviceActivation Qwen4CudaExperts::project_device_output(
         combine_experts<<<(w.hidden + threads - 1) / threads, threads, 0, w.stream>>>(
             w.output, shared_output, route.status, w.hidden);
         check(cudaGetLastError(), "combine Qwen4 experts");
+#ifdef SM120_F004_INJECT
+        f004_inject_output<<<1, 1, 0, w.stream>>>(w.output, layer);
+        check(cudaGetLastError(), "inject Qwen4 output failure");
+#endif
         check_output_finite<<<(w.hidden + threads - 1) / threads, threads, 0, w.stream>>>(
             w.output, w.hidden, const_cast<Qwen4DeviceRouteStatus*>(route.status));
         check(cudaGetLastError(), "validate Qwen4 expert output");
