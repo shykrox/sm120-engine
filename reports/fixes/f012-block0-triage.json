@@ -1,0 +1,32 @@
+{
+  "ids": [
+    2229,
+    5631,
+    1725,
+    56485,
+    13,
+    1900,
+    5631,
+    1725,
+    56485,
+    13
+  ],
+  "position": 9,
+  "count": 8192,
+  "cpu_vs_gpu": {
+    "relative_l2": 0.0018319866157517537,
+    "max_absolute": 0.0009765625,
+    "changed_count": 1506
+  },
+  "cpu_vs_capy": {
+    "relative_l2": 0.002195894074573213,
+    "max_absolute": 0.001953125,
+    "changed_count": 1857
+  },
+  "gpu_vs_capy": {
+    "relative_l2": 0.0024026585494909733,
+    "max_absolute": 0.001953125,
+    "changed_count": 1930
+  },
+  "scope": "Archival captures; CPU M10, resident GPU F011, Capy prefill M11. No per-operator Capy capture; not proof of first divergent operation."
+}
