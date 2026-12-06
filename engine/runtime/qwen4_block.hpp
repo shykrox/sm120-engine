@@ -7,6 +7,7 @@
 
 #ifdef SM120_QWEN4_CUDA
 #include "../backends/qwen4_gdn_cuda.hpp"
+#include "../backends/qwen4_hc_cuda.hpp"
 #endif
 
 namespace sm120 {
@@ -46,6 +47,7 @@ class Qwen4Block {
     std::vector<float> conv_history_, state_;
 #ifdef SM120_QWEN4_CUDA
     std::unique_ptr<Qwen4CudaGdn> cuda_gdn_;
+    std::unique_ptr<Qwen4CudaHc> cuda_hc_;
 #endif
 
     static size_t dimension(const detail::Json& config, const char* name, size_t limit) {
@@ -98,8 +100,15 @@ class Qwen4Block {
                 pack_.q8_rows(base + "inject", streams_, width)};
     }
 
-    void mix(const HcWeights& weights, std::span<const float> wide, std::vector<float>& mixed,
+    void mix(bool ffn, std::span<const float> wide, std::vector<float>& mixed,
              std::vector<float>& inject) const {
+#ifdef SM120_QWEN4_CUDA
+        if (cuda_hc_) {
+            cuda_hc_->mix(ffn, wide, mixed, inject);
+            return;
+        }
+#endif
+        const auto& weights = ffn ? ffn_ : attention_;
         std::vector<float> normalized(wide.size());
         for (size_t stream = 0; stream < streams_; ++stream) {
             const size_t start = stream * hidden_;
@@ -265,6 +274,18 @@ public:
     }
 
 #ifdef SM120_QWEN4_CUDA
+    void use_cuda_hc(int device) {
+        if (cuda_hc_)
+            throw std::logic_error("CUDA HC placement is already configured");
+        const auto view = [](const HcWeights& w) -> Qwen4HcWeightsView {
+            return {w.norm, w.down, w.up, w.inject};
+        };
+        cuda_hc_ = std::make_unique<Qwen4CudaHc>(device, hidden_, streams_, rank_, epsilon_,
+                                               view(attention_), view(ffn_));
+        attention_ = {};
+        ffn_ = {};
+    }
+
     void use_cuda_recurrence(int device) {
         if (!is_gdn_ || cuda_gdn_)
             throw std::logic_error("expected a fresh GDN block");
@@ -288,6 +309,12 @@ public:
                  std::span<const float> output) const {
         if (residual.size() != streams_ * hidden_ || injection.size() != streams_ || output.size() != hidden_)
             throw std::runtime_error("invalid Qwen4 residual geometry");
+#ifdef SM120_QWEN4_CUDA
+        if (cuda_hc_) {
+            cuda_hc_->combine(residual, injection, output);
+            return;
+        }
+#endif
         for (size_t stream = 0; stream < streams_; ++stream) {
             for (size_t h = 0; h < hidden_; ++h) {
                 const size_t i = stream * hidden_ + h;
@@ -315,13 +342,13 @@ public:
             throw std::runtime_error("invalid Qwen4 input residual geometry");
         Qwen4BlockTrace trace;
         trace.attention_residual = std::move(residual);
-        mix(attention_, trace.attention_residual, trace.attention_input, trace.attention_inject);
+        mix(false, trace.attention_residual, trace.attention_input, trace.attention_inject);
         if (is_gdn_)
             gdn(trace);
         else
             trace.gdn_output = attention(trace.attention_input);
         combine(trace.attention_residual, trace.attention_inject, trace.gdn_output);
-        mix(ffn_, trace.attention_residual, trace.ffn_input, trace.ffn_inject);
+        mix(true, trace.attention_residual, trace.ffn_input, trace.ffn_inject);
         return trace;
     }
 
