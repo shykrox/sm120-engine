@@ -248,6 +248,12 @@ public:
         state_.resize(value_width_ * dk_);
     }
 
+    // The returned spans are valid while this first-block instance remains alive.
+    std::vector<std::span<std::byte>> transaction_state() {
+        return {std::as_writable_bytes(std::span(state_)),
+                std::as_writable_bytes(std::span(conv_history_))};
+    }
+
     // Commit the output of either sublayer to each stream using its own injection gate.
     void combine(std::span<float> residual, std::span<const float> injection,
                  std::span<const float> output) const {
