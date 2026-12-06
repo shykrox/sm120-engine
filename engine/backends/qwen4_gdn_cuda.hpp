@@ -19,5 +19,9 @@ public:
     void restore(std::span<const float> state);
     std::vector<float> step(std::span<const float> q, std::span<const float> k, std::span<const float> v,
                             std::span<const float> alpha, std::span<const float> beta, float scale);
+    // Each operand and the returned output are contiguous in chronological token order.
+    std::vector<float> step_chunk(size_t tokens, std::span<const float> q, std::span<const float> k,
+                                  std::span<const float> v, std::span<const float> alpha,
+                                  std::span<const float> beta, float scale);
 };
 } // namespace sm120

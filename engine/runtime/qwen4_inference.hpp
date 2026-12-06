@@ -95,6 +95,7 @@ struct Qwen4GpuMode {
     bool grouped_q8 = false;
     bool native_w4a4 = false;
     bool resident_residual = false;
+    size_t prefill_chunk = 1;
 };
 
 template<class Trace = std::nullptr_t>
@@ -111,6 +112,11 @@ Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>& 
         throw std::invalid_argument("Qwen4 input and generation exceed context");
     if (std::ranges::any_of(input, [&](auto id) { return id >= pack.vocab_size(); }))
         throw std::invalid_argument("token ID outside Qwen4 vocabulary");
+    if (!mode.prefill_chunk || mode.prefill_chunk > Qwen4CpuGraph::max_chunk_tokens)
+        throw std::invalid_argument("Qwen4 prefill chunk must be between 1 and 64");
+
+    if (trace && mode.prefill_chunk != 1)
+        throw std::invalid_argument("Qwen4 layer traces require the single-token prefill path");
 
     [[maybe_unused]] qwen4_profile::Run profiler;
     qwen4_profile::at("load");
@@ -194,20 +200,30 @@ Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>& 
     const auto loaded = Clock::now();
 
     std::vector<float> residual;
-    for (auto id : input) {
-        qwen4_profile::at("prefill", static_cast<int>(graph.position()));
-        qwen4_profile::Scope token_scope("token", true);
-        if constexpr (!std::is_same_v<Trace, std::nullptr_t>) {
-            if (trace && trace->begin(graph.position())) {
-                residual = graph.step(id, *trace);
-                if (graph.position() < input.size()) {
-                    qwen4_profile::Scope head_scope("head");
-                    trace->head(graph.position() - 1, project(residual), tokens);
+    for (size_t offset = 0; offset < input.size();) {
+        const auto chunk_size = std::min(mode.prefill_chunk, input.size() - offset);
+        if (chunk_size == 1) {
+            qwen4_profile::at("prefill", static_cast<int>(graph.position()));
+            qwen4_profile::Scope token_scope("token", true);
+            if constexpr (!std::is_same_v<Trace, std::nullptr_t>) {
+                if (trace && trace->begin(graph.position())) {
+                    residual = graph.step(input[offset], *trace);
+                    if (graph.position() < input.size()) {
+                        qwen4_profile::Scope head_scope("head");
+                        trace->head(graph.position() - 1, project(residual), tokens);
+                    }
+                    ++offset;
+                    continue;
                 }
-                continue;
             }
+            residual = graph.step(input[offset]);
+        } else {
+            qwen4_profile::at("prefill-chunk", static_cast<int>(graph.position()));
+            qwen4_profile::Scope chunk_scope("chunk", true);
+            auto chunk = graph.step_chunk(std::span(input).subspan(offset, chunk_size));
+            residual = std::move(chunk.back());
         }
-        residual = graph.step(id);
+        offset += chunk_size;
     }
 
     Qwen4Generation result;

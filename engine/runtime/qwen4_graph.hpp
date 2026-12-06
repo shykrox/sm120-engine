@@ -50,7 +50,29 @@ class Qwen4Graph {
     size_t max_positions_ = 0;
     size_t total_layers_ = 0;
 
+    Qwen4MoeResult finish_layer(size_t index, Qwen4BlockTrace& trace, std::vector<float>& residual) {
+        auto& layer = *layers_[index];
+        auto moe = [&] {
+            qwen4_profile::Scope phase("moe");
+#ifdef SM120_QWEN4_CUDA
+            if (device_route_)
+                return layer.experts.forward_device_route(trace.ffn_input,
+                    *expert_projection_[index % expert_projection_.size()],
+                    static_cast<const Qwen4CudaShared&>(*layer.shared),
+                    static_cast<const Qwen4CudaRouter&>(*layer.router), route_graph_);
+#endif
+            return layer.experts.forward(trace.ffn_input, expert_projection_[index % expert_projection_.size()],
+                                         layer.shared.get(), layer.router.get());
+        }();
+        residual = std::move(trace.attention_residual);
+        qwen4_profile::Scope phase("residual");
+        layer.block.combine(residual, trace.ffn_inject, moe.output);
+        return moe;
+    }
+
 public:
+    static constexpr size_t max_chunk_tokens = 64;
+
     Qwen4Graph(const Qwen4Graph&) = delete;
     Qwen4Graph& operator=(const Qwen4Graph&) = delete;
 
@@ -285,23 +307,7 @@ public:
             });
             if constexpr (requires { observe.after_attention(std::span<const float>(trace.attention_residual)); })
                 observe.after_attention(std::span<const float>(trace.attention_residual));
-            auto moe = [&] {
-                qwen4_profile::Scope phase("moe");
-#ifdef SM120_QWEN4_CUDA
-                if (device_route_)
-                    return layer.experts.forward_device_route(trace.ffn_input,
-                        *expert_projection_[index % expert_projection_.size()],
-                        static_cast<const Qwen4CudaShared&>(*layer.shared),
-                        static_cast<const Qwen4CudaRouter&>(*layer.router), route_graph_);
-#endif
-                return layer.experts.forward(trace.ffn_input, expert_projection_[index % expert_projection_.size()],
-                                             layer.shared.get(), layer.router.get());
-            }();
-            residual = std::move(trace.attention_residual);
-            {
-                qwen4_profile::Scope phase("residual");
-                layer.block.combine(residual, trace.ffn_inject, moe.output);
-            }
+            const auto moe = finish_layer(index, trace, residual);
             observe(index, trace, moe, residual);
         }
         qwen4_profile::at_layer(-1);
@@ -377,6 +383,53 @@ public:
             return step_resident(token);
 #endif
         return step(token, [](auto, const auto&, const auto&, const auto&) {});
+    }
+
+    // Process a causal slice layer by layer and publish its cursor after all layers finish.
+    std::vector<std::vector<float>> step_chunk(std::span<const uint64_t> tokens) {
+        validate_cache_position();
+        if (tokens.empty() || tokens.size() > max_chunk_tokens)
+            throw std::invalid_argument("invalid Qwen4 prefill chunk size");
+        if (tokens.size() > max_positions_ - position_)
+            throw std::out_of_range("Qwen4 context limit reached");
+        std::vector<std::vector<float>> residuals;
+        residuals.reserve(tokens.size());
+        {
+            qwen4_profile::Scope phase("embedding");
+            for (const auto token : tokens)
+                residuals.push_back(layers_.front()->block.embed(token));
+        }
+
+        failed_ = true;
+        for (size_t index = 0; index < layers_.size(); ++index) {
+            qwen4_profile::at_layer(static_cast<int>(index));
+            qwen4_profile::Scope layer_scope("layer");
+            auto& layer = *layers_[index];
+            if (ple_ && index == ple_layer_) {
+                qwen4_profile::Scope phase("ple");
+                for (size_t i = 0; i < tokens.size(); ++i)
+                    ple_->apply(tokens[i], residuals[i]);
+            }
+#ifdef SM120_QWEN4_CUDA
+            if (layer.block.cuda_recurrence() && tokens.size() > 1) {
+                auto traces = layer.block.step_gdn_chunk(residuals);
+                for (size_t i = 0; i < tokens.size(); ++i)
+                    finish_layer(index, traces[i], residuals[i]);
+                continue;
+            }
+#endif
+            for (auto& residual : residuals) {
+                auto trace = layer.block.step_residual(std::move(residual), [&layer](auto input) {
+                    qwen4_profile::Scope phase("qsa");
+                    return layer.qsa->forward(input);
+                });
+                finish_layer(index, trace, residual);
+            }
+        }
+        qwen4_profile::at_layer(-1);
+        position_ += tokens.size();
+        failed_ = false;
+        return residuals;
     }
 };
 

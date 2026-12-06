@@ -18,11 +18,14 @@ if __name__ == "__main__":
     parser.add_argument("--ids", help="comma-separated forced input IDs")
     parser.add_argument("--tokens", type=int, default=8)
     parser.add_argument("--mode", default="generate-dual-ops")
+    parser.add_argument("--prefill-chunk", type=int, default=1, metavar="N")
     parser.add_argument("--events", action="store_true")
     parser.add_argument("--nsys", action="store_true")
     args = parser.parse_args()
     if args.timeout <= 0 or args.context <= 0 or args.tokens < 0:
         parser.error("timeout and context must be positive and tokens nonnegative")
+    if not 1 <= args.prefill_chunk <= 64:
+        parser.error("prefill chunk must be between 1 and 64")
     if args.ids:
         ids = [int(value) for value in args.ids.split(",")]
     else:
@@ -46,5 +49,6 @@ if __name__ == "__main__":
         *(["-e", "SM120_QWEN4_EVENTS=1"] if args.events else []),
         "--entrypoint", entrypoint, guard.IMAGE, *options,
         args.mode, f"/models/{pack.name}", str(args.tokens),
+        *(["--prefill-chunk", str(args.prefill_chunk)] if args.prefill_chunk > 1 else []),
         *map(str, ids),
     ], name, output / "manifest.json", timeout_seconds=args.timeout))
