@@ -47,8 +47,8 @@ def main():
     if (Path(checkpoint).name != checkpoint or checkpoint in (".", "..") or
             not (checkpoints / checkpoint).is_dir() or (checkpoints / checkpoint).is_symlink()):
         parser.error("expected a named model directory directly under --checkpoints")
-    if args.modelopt and args.chunk is not None:
-        parser.error("ModelOpt TP2 currently requires token-at-a-time prefill")
+    if args.modelopt and args.compensated:
+        parser.error("ModelOpt TP2 uses W4A4 projections and cannot use --compensated")
     if args.draft and (Path(args.draft).name != args.draft or args.draft in (".", "..") or
                        not (checkpoints / args.draft).is_dir() or (checkpoints / args.draft).is_symlink()):
         parser.error("--draft expects a named model directory directly under --checkpoints")
