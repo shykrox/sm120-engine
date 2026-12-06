@@ -251,6 +251,11 @@ struct Qwen4CudaExperts::Storage {
     __nv_bfloat16* gated = nullptr;
     float* route_input = nullptr;
     cudaEvent_t output_ready = nullptr;
+#ifdef SM120_F009_MOE_OVERLAP
+    cudaStream_t shared_stream = nullptr;
+    cudaEvent_t shared_input_ready = nullptr;
+    cudaEvent_t shared_done = nullptr;
+#endif
     int* token_status = nullptr;
     Qwen4W4A4Activation packed{};
     bool native_w4a4 = false;
@@ -273,11 +278,29 @@ struct Qwen4CudaExperts::Storage {
                         const __nv_bfloat16* activation);
     void initialize_routed(std::span<const size_t> resident_layers, size_t selection_size);
 
+    void drain() const noexcept {
+        if (stream)
+            cudaStreamSynchronize(stream);
+#ifdef SM120_F009_MOE_OVERLAP
+        // Submission can fail after the fork but before the primary stream joins.
+        if (shared_stream)
+            cudaStreamSynchronize(shared_stream);
+#endif
+    }
+
     ~Storage() {
         int previous = 0;
         if (cudaGetDevice(&previous) != cudaSuccess ||
             (previous != device && cudaSetDevice(device) != cudaSuccess))
             return;
+#ifdef SM120_F009_MOE_OVERLAP
+        if (shared_stream) {
+            drain();
+            cudaStreamDestroy(shared_stream);
+        }
+        if (shared_done) cudaEventDestroy(shared_done);
+        if (shared_input_ready) cudaEventDestroy(shared_input_ready);
+#endif
         if (stream)
             cudaStreamDestroy(stream);
         for (const auto& route : captured_routes)
@@ -437,6 +460,11 @@ void Qwen4CudaExperts::Storage::initialize_routed(std::span<const size_t> reside
         check(cudaMalloc(&packed.factors, top_k * sizeof(float)), "allocate Qwen4 W4A4 activation factors");
     }
     check(cudaEventCreateWithFlags(&output_ready, cudaEventDisableTiming), "allocate Qwen4 MoE output event");
+#ifdef SM120_F009_MOE_OVERLAP
+    check(cudaStreamCreateWithFlags(&shared_stream, cudaStreamNonBlocking), "create Qwen4 shared expert stream");
+    check(cudaEventCreateWithFlags(&shared_input_ready, cudaEventDisableTiming), "allocate Qwen4 shared input event");
+    check(cudaEventCreateWithFlags(&shared_done, cudaEventDisableTiming), "allocate Qwen4 shared output event");
+#endif
     check(cudaMalloc(&token_status, sizeof(int)), "allocate Qwen4 token status");
     check(cudaMemsetAsync(token_status, 0, sizeof(int), stream), "initialize Qwen4 token status");
     captured_routes.resize(layers.size());
@@ -590,7 +618,7 @@ void Qwen4CudaExperts::drain_device_token() noexcept {
     if (cudaGetDevice(&previous) != cudaSuccess ||
         (previous != w.device && cudaSetDevice(w.device) != cudaSuccess))
         return;
-    cudaStreamSynchronize(w.stream);
+    w.drain();
     if (previous != w.device)
         cudaSetDevice(previous);
 }
@@ -617,6 +645,11 @@ Qwen4DeviceActivation Qwen4CudaExperts::project_device_output(
     const DeviceScope current(w.device);
     const auto enqueue = [&] {
         constexpr unsigned threads = 128;
+#ifdef SM120_F009_MOE_OVERLAP
+        // The shared branch reads the original FP32 activation independently of routing.
+        // The fork and join are recorded into the same graph as the two branches.
+        check(cudaEventRecord(w.shared_input_ready, w.stream), "publish Qwen4 shared expert input");
+#endif
         round_routed_input<<<(w.hidden + threads - 1) / threads, threads, 0, w.stream>>>(
             w.route_input, w.input, w.hidden);
         check(cudaGetLastError(), "round Qwen4 expert input");
@@ -629,8 +662,16 @@ Qwen4DeviceActivation Qwen4CudaExperts::project_device_output(
             const_cast<unsigned*>(route.ids), w.top_k, w.layers[layer].size() / 3,
             const_cast<Qwen4DeviceRouteStatus*>(route.status));
         check(cudaGetLastError(), "validate Qwen4 expert indices");
+#ifdef SM120_F009_MOE_OVERLAP
+        check(cudaStreamWaitEvent(w.shared_stream, w.shared_input_ready, 0), "wait for Qwen4 shared expert input");
+        const auto* shared_output = shared.enqueue(w.route_input, w.shared_stream);
+        check(cudaEventRecord(w.shared_done, w.shared_stream), "publish Qwen4 shared expert output");
+        w.enqueue_routed(layer, route.ids, route.weights, w.input);
+        check(cudaStreamWaitEvent(w.stream, w.shared_done, 0), "join Qwen4 shared expert");
+#else
         w.enqueue_routed(layer, route.ids, route.weights, w.input);
         const auto* shared_output = shared.enqueue(w.route_input, w.stream);
+#endif
         combine_experts<<<(w.hidden + threads - 1) / threads, threads, 0, w.stream>>>(
             w.output, shared_output, route.status, w.hidden);
         check(cudaGetLastError(), "combine Qwen4 experts");
@@ -682,7 +723,7 @@ Qwen4DeviceActivation Qwen4CudaExperts::project_device_output(
         }
         check(cudaEventRecord(w.output_ready, w.stream), "publish Qwen4 MoE output");
     } catch (...) {
-        cudaStreamSynchronize(w.stream);
+        w.drain();
         throw;
     }
     if (input.device < 0)
