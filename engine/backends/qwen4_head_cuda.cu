@@ -1,9 +1,14 @@
 #include "qwen4_head_cuda.hpp"
 #include "../runtime/qwen4_head.hpp"
 
+#include <cub/device/device_reduce.cuh>
 #include <cuda_bf16.h>
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
+#include <thrust/iterator/counting_iterator.h>
+#include <thrust/iterator/transform_iterator.h>
+
+#include <cfloat>
 
 namespace sm120 {
 namespace {
@@ -62,20 +67,70 @@ __global__ void q6_vocabulary(const float* activation, const uint32_t* low_codes
         logits[row] = __bfloat162float(__float2bfloat16_rn(sum));
 }
 
+constexpr unsigned missing_row = 0xffffffffu;
+
+struct Candidate {
+    float logit = -FLT_MAX;
+    unsigned row = missing_row;
+    unsigned nonfinite = 0;
+};
+
+struct ReadCandidate {
+    const float* logits;
+    const unsigned char* public_ids;
+
+    __device__ Candidate operator()(unsigned row) const {
+        const float logit = logits[row];
+        if (!isfinite(logit))
+            return {-FLT_MAX, missing_row, 1};
+        if (public_ids[row])
+            return {logit, row, 0};
+        return {};
+    }
+};
+
+struct ChooseBest {
+    __host__ __device__ Candidate operator()(Candidate a, Candidate b) const {
+        Candidate best = a.logit > b.logit || (a.logit == b.logit && a.row < b.row) ? a : b;
+        best.nonfinite = a.nonfinite | b.nonfinite;
+        return best;
+    }
+};
+
 } // namespace
 
 struct Qwen4CudaHead::Storage {
     const int device;
-    size_t rows = 0, columns = 0;
+    size_t first_row = 0, rows = 0, columns = 0;
     unsigned char* packed = nullptr;
     uint32_t* low = nullptr;
     uint16_t* high = nullptr;
     __half* scales = nullptr;
     float* input = nullptr;
     float* output = nullptr;
+    unsigned char* public_ids = nullptr;
+    Candidate* best = nullptr;
+    void* reduce_scratch = nullptr;
+    size_t reduce_bytes = 0;
+    bool mask_ready = false;
     cudaStream_t stream = nullptr;
 
     explicit Storage(int gpu) : device(gpu) {}
+
+    void launch_projection(std::span<const float> collapsed) const {
+        check(cudaMemcpyAsync(input, collapsed.data(), collapsed.size_bytes(),
+                              cudaMemcpyHostToDevice, stream), "upload Qwen4 Q6 activation");
+        q6_vocabulary<<<(rows + warps - 1) / warps, warp_size * warps, 0, stream>>>(
+            input, low, high, scales, output, rows, columns);
+        check(cudaGetLastError(), "launch Qwen4 Q6 vocabulary projection");
+    }
+
+    void reduce(void* scratch, size_t& bytes) const {
+        const auto candidates = thrust::make_transform_iterator(thrust::make_counting_iterator(0u),
+                                                                ReadCandidate{output, public_ids});
+        check(cub::DeviceReduce::Reduce(scratch, bytes, candidates, best, rows, ChooseBest{}, Candidate{}, stream),
+              "reduce CUDA Q6 vocabulary shard");
+    }
 
     ~Storage() {
         int previous = 0;
@@ -84,6 +139,9 @@ struct Qwen4CudaHead::Storage {
             return;
         if (stream)
             cudaStreamDestroy(stream);
+        cudaFree(reduce_scratch);
+        cudaFree(best);
+        cudaFree(public_ids);
         cudaFree(output);
         cudaFree(input);
         cudaFree(packed);
@@ -102,6 +160,7 @@ Qwen4CudaHead::Qwen4CudaHead(const Qwen4Head& head, int device, size_t first_row
         throw std::invalid_argument("invalid Q6 vocabulary shard");
     const DeviceScope current(device);
     auto& w = *weights_;
+    w.first_row = first_row;
     w.rows = rows;
     w.columns = source.columns;
     const auto low = source.low_codes.subspan(first_row * w.columns / 2, rows * w.columns / 2);
@@ -134,11 +193,7 @@ std::vector<float> Qwen4CudaHead::project(std::span<const float> collapsed) {
     const DeviceScope current(w.device);
     std::vector<float> logits(w.rows);
     try {
-        check(cudaMemcpyAsync(w.input, collapsed.data(), collapsed.size_bytes(),
-                              cudaMemcpyHostToDevice, w.stream), "upload Qwen4 Q6 activation");
-        q6_vocabulary<<<(w.rows + warps - 1) / warps, warp_size * warps, 0, w.stream>>>(
-            w.input, w.low, w.high, w.scales, w.output, w.rows, w.columns);
-        check(cudaGetLastError(), "launch Qwen4 Q6 vocabulary projection");
+        w.launch_projection(collapsed);
         check(cudaMemcpyAsync(logits.data(), w.output, logits.size() * sizeof(float),
                               cudaMemcpyDeviceToHost, w.stream), "read Qwen4 Q6 logits");
         check(cudaStreamSynchronize(w.stream), "finish Qwen4 Q6 vocabulary projection");
@@ -151,6 +206,60 @@ std::vector<float> Qwen4CudaHead::project(std::span<const float> collapsed) {
 
 std::vector<float> Qwen4CudaHead::forward(std::span<const float> residual) {
     return project(head_.collapse(residual));
+}
+
+void Qwen4CudaHead::set_public_ids(const std::vector<bool>& global_mask) {
+    auto& w = *weights_;
+    if (global_mask.size() != head_.projection().rows)
+        throw std::invalid_argument("invalid Qwen4 public vocabulary mask size");
+    std::vector<unsigned char> local_mask(w.rows);
+    for (size_t row = 0; row < w.rows; ++row)
+        local_mask[row] = global_mask[w.first_row + row];
+    const DeviceScope current(w.device);
+    if (!w.public_ids)
+        check(cudaMalloc(&w.public_ids, w.rows), "allocate CUDA Q6 public vocabulary mask");
+    if (!w.best)
+        check(cudaMalloc(&w.best, sizeof(Candidate)), "allocate CUDA Q6 best candidate");
+    if (!w.reduce_scratch) {
+        w.reduce(nullptr, w.reduce_bytes);
+        check(cudaMalloc(&w.reduce_scratch, w.reduce_bytes), "allocate CUDA Q6 reduction scratch");
+    }
+    w.mask_ready = false;
+    try {
+        check(cudaMemcpyAsync(w.public_ids, local_mask.data(), local_mask.size(), cudaMemcpyHostToDevice,
+                              w.stream), "upload CUDA Q6 public vocabulary mask");
+        check(cudaStreamSynchronize(w.stream), "finish CUDA Q6 public vocabulary mask upload");
+    } catch (...) {
+        cudaStreamSynchronize(w.stream);
+        throw;
+    }
+    w.mask_ready = true;
+}
+
+std::optional<Qwen4CudaHeadBest> Qwen4CudaHead::greedy(std::span<const float> collapsed) {
+    const auto& w = *weights_;
+    if (collapsed.size() != w.columns)
+        throw std::runtime_error("invalid Qwen4 CUDA head activation size");
+    if (!w.mask_ready)
+        throw std::logic_error("CUDA Q6 greedy requires a public vocabulary mask");
+    const DeviceScope current(w.device);
+    Candidate best;
+    try {
+        w.launch_projection(collapsed);
+        size_t bytes = w.reduce_bytes;
+        w.reduce(w.reduce_scratch, bytes);
+        check(cudaMemcpyAsync(&best, w.best, sizeof(best), cudaMemcpyDeviceToHost, w.stream),
+              "read CUDA Q6 best candidate");
+        check(cudaStreamSynchronize(w.stream), "finish CUDA Q6 vocabulary reduction");
+    } catch (...) {
+        cudaStreamSynchronize(w.stream);
+        throw;
+    }
+    if (best.nonfinite)
+        throw std::runtime_error("non-finite Qwen4 logit");
+    if (best.row == missing_row)
+        return std::nullopt;
+    return Qwen4CudaHeadBest{w.first_row + best.row, best.logit};
 }
 
 } // namespace sm120
