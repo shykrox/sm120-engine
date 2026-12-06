@@ -149,6 +149,8 @@ Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>& 
     if (mode.resident_head && (trace || !mode.resident_residual || mode.head_device != -2 || !mode.greedy))
         throw std::invalid_argument("Qwen4 resident head requires the untraced resident graph and two greedy head shards");
     std::unique_ptr<Qwen4CudaExperts> experts0, experts1;
+    if (std::getenv("SM120_F012_INDEX") && !mode.resident)
+        throw std::invalid_argument("SM120_F012_INDEX requires resident expert mode");
     if (mode.resident) {
         std::array<std::vector<size_t>, 2> placement;
         if (const char* path = std::getenv("SM120_F012_INDEX")) {
