@@ -1,0 +1,913 @@
+{
+  "f006-real-17": {
+    "git_head": "02692673e9857d4d2520183a723297a5a8bd50fa",
+    "binary_sha256": "4d2cfb3633f1af107a05a760fdb5afbd891deda343218a7066825a51789dca0c",
+    "trace_sha256": "fde32570d73137a3c1f28d30cedaf9f8b2d62d189127966bb999608acf0ba9c0",
+    "input_ids": [
+      2229,
+      5631,
+      1725,
+      56485,
+      13,
+      1900,
+      5631,
+      1725,
+      56485,
+      13
+    ],
+    "generated_ids": [
+      271,
+      13682,
+      59,
+      1272,
+      313,
+      220,
+      16,
+      13
+    ],
+    "positions": 17,
+    "gdn_layers": 30,
+    "alpha_values": 16320,
+    "f006_buffer_mismatches": {
+      "0": 0,
+      "1": 0,
+      "2": 0,
+      "3": 10,
+      "4": 0,
+      "gate": 0
+    },
+    "stage_mismatches": {
+      "control": 0,
+      "inner_exp": 1,
+      "correction": 1,
+      "softplus": 1,
+      "scale": 0,
+      "decay": 1,
+      "alpha": 10
+    },
+    "difference_patterns": {
+      "identical": 16309,
+      "alpha": 10,
+      "inner_exp+correction+softplus+decay": 1
+    },
+    "nonnearest_exp": {
+      "cpu_inner_exp": 1,
+      "cpu_alpha": 10,
+      "gpu_inner_exp": 0,
+      "gpu_alpha": 0
+    },
+    "counterfactual": {
+      "rounded_cpu_decay_exp_differs_from_gpu_alpha": 0
+    },
+    "alpha_max_abs": 5.960464477539063e-08,
+    "alpha_max_ulp": 1,
+    "mismatches": [
+      {
+        "position": 8,
+        "layer": 34,
+        "device": 0,
+        "head": 6,
+        "first_different_stage": "alpha",
+        "projected_a": "401b0000",
+        "a_log": "c00c0000",
+        "dt_bias": "c0cc0000",
+        "cpu": {
+          "control": "c07d0000",
+          "inner_exp": "3c9d3e0c",
+          "correction": "3c9bc097",
+          "softplus": "3c9bc097",
+          "scale": "bde5c77c",
+          "decay": "bb0bcca5",
+          "alpha": "3f7f745a"
+        },
+        "gpu": {
+          "control": "c07d0000",
+          "inner_exp": "3c9d3e0c",
+          "correction": "3c9bc097",
+          "softplus": "3c9bc097",
+          "scale": "bde5c77c",
+          "decay": "bb0bcca5",
+          "alpha": "3f7f7459"
+        },
+        "decimal_nearest_fp32": {
+          "cpu_inner_exp": "3c9d3e0c",
+          "gpu_inner_exp": "3c9d3e0c",
+          "cpu_decay_exp": "3f7f7459",
+          "gpu_decay_exp": "3f7f7459"
+        }
+      },
+      {
+        "position": 10,
+        "layer": 10,
+        "device": 0,
+        "head": 27,
+        "first_different_stage": "alpha",
+        "projected_a": "40080000",
+        "a_log": "3d990000",
+        "dt_bias": "c0f50000",
+        "cpu": {
+          "control": "c0b10000",
+          "inner_exp": "3b81cb91",
+          "correction": "3b8189ef",
+          "softplus": "3b8189ef",
+          "scale": "bf89edc3",
+          "decay": "bb8b9641",
+          "alpha": "3f7ee96c"
+        },
+        "gpu": {
+          "control": "c0b10000",
+          "inner_exp": "3b81cb91",
+          "correction": "3b8189ef",
+          "softplus": "3b8189ef",
+          "scale": "bf89edc3",
+          "decay": "bb8b9641",
+          "alpha": "3f7ee96b"
+        },
+        "decimal_nearest_fp32": {
+          "cpu_inner_exp": "3b81cb91",
+          "gpu_inner_exp": "3b81cb91",
+          "cpu_decay_exp": "3f7ee96b",
+          "gpu_decay_exp": "3f7ee96b"
+        }
+      },
+      {
+        "position": 10,
+        "layer": 29,
+        "device": 1,
+        "head": 15,
+        "first_different_stage": "alpha",
+        "projected_a": "400a0000",
+        "a_log": "bf290000",
+        "dt_bias": "bfc20000",
+        "cpu": {
+          "control": "3f240000",
+          "inner_exp": "3f06e70c",
+          "correction": "3ed8b843",
+          "softplus": "3f882e11",
+          "scale": "bf044b14",
+          "decay": "bf0cbf62",
+          "alpha": "3f13baba"
+        },
+        "gpu": {
+          "control": "3f240000",
+          "inner_exp": "3f06e70c",
+          "correction": "3ed8b843",
+          "softplus": "3f882e11",
+          "scale": "bf044b14",
+          "decay": "bf0cbf62",
+          "alpha": "3f13bab9"
+        },
+        "decimal_nearest_fp32": {
+          "cpu_inner_exp": "3f06e70c",
+          "gpu_inner_exp": "3f06e70c",
+          "cpu_decay_exp": "3f13bab9",
+          "gpu_decay_exp": "3f13bab9"
+        }
+      },
+      {
+        "position": 11,
+        "layer": 14,
+        "device": 0,
+        "head": 10,
+        "first_different_stage": "alpha",
+        "projected_a": "3fbe0000",
+        "a_log": "400a0000",
+        "dt_bias": "c0ce0000",
+        "cpu": {
+          "control": "c09e8000",
+          "inner_exp": "3be7628b",
+          "correction": "3be69263",
+          "softplus": "3be69263",
+          "scale": "c10a380a",
+          "decay": "bd78fac5",
+          "alpha": "3f70e6fd"
+        },
+        "gpu": {
+          "control": "c09e8000",
+          "inner_exp": "3be7628b",
+          "correction": "3be69263",
+          "softplus": "3be69263",
+          "scale": "c10a380a",
+          "decay": "bd78fac5",
+          "alpha": "3f70e6fc"
+        },
+        "decimal_nearest_fp32": {
+          "cpu_inner_exp": "3be7628b",
+          "gpu_inner_exp": "3be7628b",
+          "cpu_decay_exp": "3f70e6fc",
+          "gpu_decay_exp": "3f70e6fc"
+        }
+      },
+      {
+        "position": 13,
+        "layer": 26,
+        "device": 0,
+        "head": 18,
+        "first_different_stage": "inner_exp",
+        "projected_a": "be5d0000",
+        "a_log": "bedb0000",
+        "dt_bias": "c0310000",
+        "cpu": {
+          "control": "c03ed000",
+          "inner_exp": "3d4fbf3a",
+          "correction": "3d4aa673",
+          "softplus": "3d4aa673",
+          "scale": "bf26e876",
+          "decay": "bd041ff3",
+          "alpha": "3f77dfbc"
+        },
+        "gpu": {
+          "control": "c03ed000",
+          "inner_exp": "3d4fbf39",
+          "correction": "3d4aa672",
+          "softplus": "3d4aa672",
+          "scale": "bf26e876",
+          "decay": "bd041ff2",
+          "alpha": "3f77dfbc"
+        },
+        "decimal_nearest_fp32": {
+          "cpu_inner_exp": "3d4fbf39",
+          "gpu_inner_exp": "3d4fbf39",
+          "cpu_decay_exp": "3f77dfbc",
+          "gpu_decay_exp": "3f77dfbc"
+        }
+      },
+      {
+        "position": 14,
+        "layer": 33,
+        "device": 1,
+        "head": 12,
+        "first_different_stage": "alpha",
+        "projected_a": "40600000",
+        "a_log": "c0030000",
+        "dt_bias": "c0c60000",
+        "cpu": {
+          "control": "c02c0000",
+          "inner_exp": "3d8b5e3f",
+          "correction": "3d86d4b0",
+          "softplus": "3d86d4b0",
+          "scale": "be043cb5",
+          "decay": "bc0b4b48",
+          "alpha": "3f7dd530"
+        },
+        "gpu": {
+          "control": "c02c0000",
+          "inner_exp": "3d8b5e3f",
+          "correction": "3d86d4b0",
+          "softplus": "3d86d4b0",
+          "scale": "be043cb5",
+          "decay": "bc0b4b48",
+          "alpha": "3f7dd52f"
+        },
+        "decimal_nearest_fp32": {
+          "cpu_inner_exp": "3d8b5e3f",
+          "gpu_inner_exp": "3d8b5e3f",
+          "cpu_decay_exp": "3f7dd52f",
+          "gpu_decay_exp": "3f7dd52f"
+        }
+      },
+      {
+        "position": 15,
+        "layer": 18,
+        "device": 0,
+        "head": 9,
+        "first_different_stage": "alpha",
+        "projected_a": "3ed50000",
+        "a_log": "3fb50000",
+        "dt_bias": "c0ab0000",
+        "cpu": {
+          "control": "c09db000",
+          "inner_exp": "3bed55cd",
+          "correction": "3bec7ad4",
+          "softplus": "3bec7ad4",
+          "scale": "c0839aa8",
+          "decay": "bcf3236f",
+          "alpha": "3f78837a"
+        },
+        "gpu": {
+          "control": "c09db000",
+          "inner_exp": "3bed55cd",
+          "correction": "3bec7ad4",
+          "softplus": "3bec7ad4",
+          "scale": "c0839aa8",
+          "decay": "bcf3236f",
+          "alpha": "3f788379"
+        },
+        "decimal_nearest_fp32": {
+          "cpu_inner_exp": "3bed55cd",
+          "gpu_inner_exp": "3bed55cd",
+          "cpu_decay_exp": "3f788379",
+          "gpu_decay_exp": "3f788379"
+        }
+      },
+      {
+        "position": 15,
+        "layer": 18,
+        "device": 0,
+        "head": 31,
+        "first_different_stage": "alpha",
+        "projected_a": "bf9b0000",
+        "a_log": "40390000",
+        "dt_bias": "c0710000",
+        "cpu": {
+          "control": "c09f4000",
+          "inner_exp": "3be20660",
+          "correction": "3be13fba",
+          "softplus": "3be13fba",
+          "scale": "c1900956",
+          "decay": "bdfd781f",
+          "alpha": "3f6232d5"
+        },
+        "gpu": {
+          "control": "c09f4000",
+          "inner_exp": "3be20660",
+          "correction": "3be13fba",
+          "softplus": "3be13fba",
+          "scale": "c1900956",
+          "decay": "bdfd781f",
+          "alpha": "3f6232d4"
+        },
+        "decimal_nearest_fp32": {
+          "cpu_inner_exp": "3be20660",
+          "gpu_inner_exp": "3be20660",
+          "cpu_decay_exp": "3f6232d4",
+          "gpu_decay_exp": "3f6232d4"
+        }
+      },
+      {
+        "position": 16,
+        "layer": 12,
+        "device": 0,
+        "head": 17,
+        "first_different_stage": "alpha",
+        "projected_a": "bf340000",
+        "a_log": "3ff00000",
+        "dt_bias": "c0c70000",
+        "cpu": {
+          "control": "c0dd8000",
+          "inner_exp": "3a813bfb",
+          "correction": "3a812bae",
+          "softplus": "3a812bae",
+          "scale": "c0d0aa8d",
+          "decay": "bbd29317",
+          "alpha": "3f7e5c34"
+        },
+        "gpu": {
+          "control": "c0dd8000",
+          "inner_exp": "3a813bfb",
+          "correction": "3a812bae",
+          "softplus": "3a812bae",
+          "scale": "c0d0aa8d",
+          "decay": "bbd29317",
+          "alpha": "3f7e5c33"
+        },
+        "decimal_nearest_fp32": {
+          "cpu_inner_exp": "3a813bfb",
+          "gpu_inner_exp": "3a813bfb",
+          "cpu_decay_exp": "3f7e5c33",
+          "gpu_decay_exp": "3f7e5c33"
+        }
+      },
+      {
+        "position": 16,
+        "layer": 21,
+        "device": 1,
+        "head": 4,
+        "first_different_stage": "alpha",
+        "projected_a": "bf840000",
+        "a_log": "40180000",
+        "dt_bias": "c09d0000",
+        "cpu": {
+          "control": "c0be0000",
+          "inner_exp": "3b2cecaa",
+          "correction": "3b2cb25d",
+          "softplus": "3b2cb25d",
+          "scale": "c12c0426",
+          "decay": "bce81546",
+          "alpha": "3f78d964"
+        },
+        "gpu": {
+          "control": "c0be0000",
+          "inner_exp": "3b2cecaa",
+          "correction": "3b2cb25d",
+          "softplus": "3b2cb25d",
+          "scale": "c12c0426",
+          "decay": "bce81546",
+          "alpha": "3f78d963"
+        },
+        "decimal_nearest_fp32": {
+          "cpu_inner_exp": "3b2cecaa",
+          "gpu_inner_exp": "3b2cecaa",
+          "cpu_decay_exp": "3f78d963",
+          "gpu_decay_exp": "3f78d963"
+        }
+      },
+      {
+        "position": 16,
+        "layer": 21,
+        "device": 1,
+        "head": 24,
+        "first_different_stage": "alpha",
+        "projected_a": "bf950000",
+        "a_log": "3fe40000",
+        "dt_bias": "c0780000",
+        "cpu": {
+          "control": "c0a14000",
+          "inner_exp": "3bd454ac",
+          "correction": "3bd3a551",
+          "softplus": "3bd3a551",
+          "scale": "c0bdfe25",
+          "decay": "bd1d1329",
+          "alpha": "3f765e62"
+        },
+        "gpu": {
+          "control": "c0a14000",
+          "inner_exp": "3bd454ac",
+          "correction": "3bd3a551",
+          "softplus": "3bd3a551",
+          "scale": "c0bdfe25",
+          "decay": "bd1d1329",
+          "alpha": "3f765e61"
+        },
+        "decimal_nearest_fp32": {
+          "cpu_inner_exp": "3bd454ac",
+          "gpu_inner_exp": "3bd454ac",
+          "cpu_decay_exp": "3f765e61",
+          "gpu_decay_exp": "3f765e61"
+        }
+      }
+    ]
+  },
+  "independent-real-17": {
+    "git_head": "02692673e9857d4d2520183a723297a5a8bd50fa",
+    "binary_sha256": "4d2cfb3633f1af107a05a760fdb5afbd891deda343218a7066825a51789dca0c",
+    "trace_sha256": "b00c228fa355ebd73e76aee33e158f1593f3283c83f9559e3db1b366dda93cf6",
+    "input_ids": [
+      151644,
+      872,
+      198,
+      785,
+      6722,
+      315,
+      220,
+      18,
+      488,
+      220,
+      20,
+      374,
+      151645,
+      198,
+      151644,
+      77091,
+      198
+    ],
+    "generated_ids": [
+      220
+    ],
+    "positions": 17,
+    "gdn_layers": 30,
+    "alpha_values": 16320,
+    "f006_buffer_mismatches": {
+      "0": 0,
+      "1": 0,
+      "2": 0,
+      "3": 12,
+      "4": 0,
+      "gate": 0
+    },
+    "stage_mismatches": {
+      "control": 0,
+      "inner_exp": 0,
+      "correction": 0,
+      "softplus": 0,
+      "scale": 0,
+      "decay": 0,
+      "alpha": 12
+    },
+    "difference_patterns": {
+      "identical": 16308,
+      "alpha": 12
+    },
+    "nonnearest_exp": {
+      "cpu_inner_exp": 0,
+      "cpu_alpha": 12,
+      "gpu_inner_exp": 0,
+      "gpu_alpha": 0
+    },
+    "counterfactual": {
+      "rounded_cpu_decay_exp_differs_from_gpu_alpha": 0
+    },
+    "alpha_max_abs": 5.960464477539063e-08,
+    "alpha_max_ulp": 1,
+    "mismatches": [
+      {
+        "position": 0,
+        "layer": 24,
+        "device": 0,
+        "head": 6,
+        "first_different_stage": "alpha",
+        "projected_a": "40cf0000",
+        "a_log": "3dcd0000",
+        "dt_bias": "c0d80000",
+        "cpu": {
+          "control": "be900000",
+          "inner_exp": "3f413d2b",
+          "correction": "3f0ff7f8",
+          "softplus": "3f0ff7f8",
+          "scale": "bf8d79c7",
+          "decay": "bf1f201f",
+          "alpha": "3f097eef"
+        },
+        "gpu": {
+          "control": "be900000",
+          "inner_exp": "3f413d2b",
+          "correction": "3f0ff7f8",
+          "softplus": "3f0ff7f8",
+          "scale": "bf8d79c7",
+          "decay": "bf1f201f",
+          "alpha": "3f097eee"
+        },
+        "decimal_nearest_fp32": {
+          "cpu_inner_exp": "3f413d2b",
+          "gpu_inner_exp": "3f413d2b",
+          "cpu_decay_exp": "3f097eee",
+          "gpu_decay_exp": "3f097eee"
+        }
+      },
+      {
+        "position": 4,
+        "layer": 8,
+        "device": 0,
+        "head": 14,
+        "first_different_stage": "alpha",
+        "projected_a": "3f5b0000",
+        "a_log": "3f550000",
+        "dt_bias": "c03d0000",
+        "cpu": {
+          "control": "c0064000",
+          "inner_exp": "3dfb6116",
+          "correction": "3ded1bb2",
+          "softplus": "3ded1bb2",
+          "scale": "c0131222",
+          "decay": "be8837b3",
+          "alpha": "3f4432d9"
+        },
+        "gpu": {
+          "control": "c0064000",
+          "inner_exp": "3dfb6116",
+          "correction": "3ded1bb2",
+          "softplus": "3ded1bb2",
+          "scale": "c0131222",
+          "decay": "be8837b3",
+          "alpha": "3f4432d8"
+        },
+        "decimal_nearest_fp32": {
+          "cpu_inner_exp": "3dfb6116",
+          "gpu_inner_exp": "3dfb6116",
+          "cpu_decay_exp": "3f4432d8",
+          "gpu_decay_exp": "3f4432d8"
+        }
+      },
+      {
+        "position": 6,
+        "layer": 30,
+        "device": 0,
+        "head": 24,
+        "first_different_stage": "alpha",
+        "projected_a": "3de50000",
+        "a_log": "be840000",
+        "dt_bias": "c0c50000",
+        "cpu": {
+          "control": "c0c16c00",
+          "inner_exp": "3b1b632c",
+          "correction": "3b1b3416",
+          "softplus": "3b1b3416",
+          "scale": "bf45d24c",
+          "decay": "baefdd27",
+          "alpha": "3f7f882e"
+        },
+        "gpu": {
+          "control": "c0c16c00",
+          "inner_exp": "3b1b632c",
+          "correction": "3b1b3416",
+          "softplus": "3b1b3416",
+          "scale": "bf45d24c",
+          "decay": "baefdd27",
+          "alpha": "3f7f882d"
+        },
+        "decimal_nearest_fp32": {
+          "cpu_inner_exp": "3b1b632c",
+          "gpu_inner_exp": "3b1b632c",
+          "cpu_decay_exp": "3f7f882d",
+          "gpu_decay_exp": "3f7f882d"
+        }
+      },
+      {
+        "position": 7,
+        "layer": 29,
+        "device": 1,
+        "head": 7,
+        "first_different_stage": "alpha",
+        "projected_a": "3fb70000",
+        "a_log": "bfde0000",
+        "dt_bias": "c03a0000",
+        "cpu": {
+          "control": "bfbd0000",
+          "inner_exp": "3e69e756",
+          "correction": "3e52aae6",
+          "softplus": "3e52aae6",
+          "scale": "be34bf2a",
+          "decay": "bd14bd7a",
+          "alpha": "3f76deda"
+        },
+        "gpu": {
+          "control": "bfbd0000",
+          "inner_exp": "3e69e756",
+          "correction": "3e52aae6",
+          "softplus": "3e52aae6",
+          "scale": "be34bf2a",
+          "decay": "bd14bd7a",
+          "alpha": "3f76ded9"
+        },
+        "decimal_nearest_fp32": {
+          "cpu_inner_exp": "3e69e756",
+          "gpu_inner_exp": "3e69e756",
+          "cpu_decay_exp": "3f76ded9",
+          "gpu_decay_exp": "3f76ded9"
+        }
+      },
+      {
+        "position": 8,
+        "layer": 22,
+        "device": 0,
+        "head": 13,
+        "first_different_stage": "alpha",
+        "projected_a": "3f2a0000",
+        "a_log": "bef00000",
+        "dt_bias": "c0040000",
+        "cpu": {
+          "control": "bfb30000",
+          "inner_exp": "3e7ce900",
+          "correction": "3e62062e",
+          "softplus": "3e62062e",
+          "scale": "bf203361",
+          "decay": "be0d713a",
+          "alpha": "3f5ef910"
+        },
+        "gpu": {
+          "control": "bfb30000",
+          "inner_exp": "3e7ce900",
+          "correction": "3e62062e",
+          "softplus": "3e62062e",
+          "scale": "bf203361",
+          "decay": "be0d713a",
+          "alpha": "3f5ef90f"
+        },
+        "decimal_nearest_fp32": {
+          "cpu_inner_exp": "3e7ce900",
+          "gpu_inner_exp": "3e7ce900",
+          "cpu_decay_exp": "3f5ef90f",
+          "gpu_decay_exp": "3f5ef90f"
+        }
+      },
+      {
+        "position": 8,
+        "layer": 22,
+        "device": 0,
+        "head": 18,
+        "first_different_stage": "alpha",
+        "projected_a": "402a0000",
+        "a_log": "3ece0000",
+        "dt_bias": "c0e30000",
+        "cpu": {
+          "control": "c08e0000",
+          "inner_exp": "3c41bf99",
+          "correction": "3c409c9f",
+          "softplus": "3c409c9f",
+          "scale": "bfbf66d1",
+          "decay": "bc900236",
+          "alpha": "3f7b8a00"
+        },
+        "gpu": {
+          "control": "c08e0000",
+          "inner_exp": "3c41bf99",
+          "correction": "3c409c9f",
+          "softplus": "3c409c9f",
+          "scale": "bfbf66d1",
+          "decay": "bc900236",
+          "alpha": "3f7b89ff"
+        },
+        "decimal_nearest_fp32": {
+          "cpu_inner_exp": "3c41bf99",
+          "gpu_inner_exp": "3c41bf99",
+          "cpu_decay_exp": "3f7b89ff",
+          "gpu_decay_exp": "3f7b89ff"
+        }
+      },
+      {
+        "position": 9,
+        "layer": 20,
+        "device": 0,
+        "head": 16,
+        "first_different_stage": "alpha",
+        "projected_a": "3fcb0000",
+        "a_log": "bfd10000",
+        "dt_bias": "c0960000",
+        "cpu": {
+          "control": "c0468000",
+          "inner_exp": "3d383bc3",
+          "correction": "3d3435d8",
+          "softplus": "3d3435d8",
+          "scale": "be481183",
+          "decay": "bc0cd665",
+          "alpha": "3f7dcf11"
+        },
+        "gpu": {
+          "control": "c0468000",
+          "inner_exp": "3d383bc3",
+          "correction": "3d3435d8",
+          "softplus": "3d3435d8",
+          "scale": "be481183",
+          "decay": "bc0cd665",
+          "alpha": "3f7dcf10"
+        },
+        "decimal_nearest_fp32": {
+          "cpu_inner_exp": "3d383bc3",
+          "gpu_inner_exp": "3d383bc3",
+          "cpu_decay_exp": "3f7dcf10",
+          "gpu_decay_exp": "3f7dcf10"
+        }
+      },
+      {
+        "position": 11,
+        "layer": 2,
+        "device": 0,
+        "head": 3,
+        "first_different_stage": "alpha",
+        "projected_a": "3e820000",
+        "a_log": "3fe20000",
+        "dt_bias": "c0490000",
+        "cpu": {
+          "control": "c038c000",
+          "inner_exp": "3d64636a",
+          "correction": "3d5e3f8b",
+          "softplus": "3d5e3f8b",
+          "scale": "c0bb0c14",
+          "decay": "bea262e7",
+          "alpha": "3f3a6c36"
+        },
+        "gpu": {
+          "control": "c038c000",
+          "inner_exp": "3d64636a",
+          "correction": "3d5e3f8b",
+          "softplus": "3d5e3f8b",
+          "scale": "c0bb0c14",
+          "decay": "bea262e7",
+          "alpha": "3f3a6c35"
+        },
+        "decimal_nearest_fp32": {
+          "cpu_inner_exp": "3d64636a",
+          "gpu_inner_exp": "3d64636a",
+          "cpu_decay_exp": "3f3a6c35",
+          "gpu_decay_exp": "3f3a6c35"
+        }
+      },
+      {
+        "position": 12,
+        "layer": 8,
+        "device": 0,
+        "head": 26,
+        "first_different_stage": "alpha",
+        "projected_a": "3fb20000",
+        "a_log": "3fdb0000",
+        "dt_bias": "c0870000",
+        "cpu": {
+          "control": "c0350000",
+          "inner_exp": "3d722b98",
+          "correction": "3d6b4812",
+          "softplus": "3d6b4812",
+          "scale": "c0b117bc",
+          "decay": "bea2c2a5",
+          "alpha": "3f3a495d"
+        },
+        "gpu": {
+          "control": "c0350000",
+          "inner_exp": "3d722b98",
+          "correction": "3d6b4812",
+          "softplus": "3d6b4812",
+          "scale": "c0b117bc",
+          "decay": "bea2c2a5",
+          "alpha": "3f3a495c"
+        },
+        "decimal_nearest_fp32": {
+          "cpu_inner_exp": "3d722b98",
+          "gpu_inner_exp": "3d722b98",
+          "cpu_decay_exp": "3f3a495c",
+          "gpu_decay_exp": "3f3a495c"
+        }
+      },
+      {
+        "position": 14,
+        "layer": 10,
+        "device": 0,
+        "head": 27,
+        "first_different_stage": "alpha",
+        "projected_a": "40080000",
+        "a_log": "3d990000",
+        "dt_bias": "c0f50000",
+        "cpu": {
+          "control": "c0b10000",
+          "inner_exp": "3b81cb91",
+          "correction": "3b8189ef",
+          "softplus": "3b8189ef",
+          "scale": "bf89edc3",
+          "decay": "bb8b9641",
+          "alpha": "3f7ee96c"
+        },
+        "gpu": {
+          "control": "c0b10000",
+          "inner_exp": "3b81cb91",
+          "correction": "3b8189ef",
+          "softplus": "3b8189ef",
+          "scale": "bf89edc3",
+          "decay": "bb8b9641",
+          "alpha": "3f7ee96b"
+        },
+        "decimal_nearest_fp32": {
+          "cpu_inner_exp": "3b81cb91",
+          "gpu_inner_exp": "3b81cb91",
+          "cpu_decay_exp": "3f7ee96b",
+          "gpu_decay_exp": "3f7ee96b"
+        }
+      },
+      {
+        "position": 14,
+        "layer": 33,
+        "device": 1,
+        "head": 1,
+        "first_different_stage": "alpha",
+        "projected_a": "40470000",
+        "a_log": "3fce0000",
+        "dt_bias": "c02f0000",
+        "cpu": {
+          "control": "3ec00000",
+          "inner_exp": "3f2ff231",
+          "correction": "3f05eb68",
+          "softplus": "3f65eb68",
+          "scale": "c09ffd6c",
+          "decay": "c08fb0d0",
+          "alpha": "3c37c719"
+        },
+        "gpu": {
+          "control": "3ec00000",
+          "inner_exp": "3f2ff231",
+          "correction": "3f05eb68",
+          "softplus": "3f65eb68",
+          "scale": "c09ffd6c",
+          "decay": "c08fb0d0",
+          "alpha": "3c37c718"
+        },
+        "decimal_nearest_fp32": {
+          "cpu_inner_exp": "3f2ff231",
+          "gpu_inner_exp": "3f2ff231",
+          "cpu_decay_exp": "3c37c718",
+          "gpu_decay_exp": "3c37c718"
+        }
+      },
+      {
+        "position": 15,
+        "layer": 14,
+        "device": 0,
+        "head": 9,
+        "first_different_stage": "alpha",
+        "projected_a": "3f8a0000",
+        "a_log": "3fbb0000",
+        "dt_bias": "c0940000",
+        "cpu": {
+          "control": "c0630000",
+          "inner_exp": "3cec0c7b",
+          "correction": "3ce8b63e",
+          "softplus": "3ce8b63e",
+          "scale": "c089eb81",
+          "decay": "bdfabf37",
+          "alpha": "3f627fdb"
+        },
+        "gpu": {
+          "control": "c0630000",
+          "inner_exp": "3cec0c7b",
+          "correction": "3ce8b63e",
+          "softplus": "3ce8b63e",
+          "scale": "c089eb81",
+          "decay": "bdfabf37",
+          "alpha": "3f627fda"
+        },
+        "decimal_nearest_fp32": {
+          "cpu_inner_exp": "3cec0c7b",
+          "gpu_inner_exp": "3cec0c7b",
+          "cpu_decay_exp": "3f627fda",
+          "gpu_decay_exp": "3f627fda"
+        }
+      }
+    ]
+  }
+}
