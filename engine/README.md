@@ -71,3 +71,7 @@ Le TP2 BF16 accepte `--verify-ids ID[,ID...]` pour vérifier un bloc de proposit
 ### Prefill matriciel TP2 expérimental
 
 Avec le build TP2 CUDA, `--prefill-chunk 64 --prefill-bf16x2` active les chunks causaux et la projection BF16 compensée. Les tailles de chunk 1 à 256 sont acceptées. Sans ces options, le chemin de référence reste accessible. `--prefill-chunk` seul sélectionne la variante BF16 à un passage qui dépasse la garde numérique dans la campagne M07. Voir le [rapport de qualification](../reports/mission-07/prefill.md).
+
+`--prefill-partitioned` sélectionne l'attention FP32 partitionnée pour les chunks. `--decode-partitioned` teste le partitionnement sur le chemin M=1. Les chemins d'attention sont explicites, et les mesures de la Mission 07 décrivent leurs périmètres respectifs.
+
+`--dflash2 /src/checkpoints/Qwen3-8B-DFLASH2` active la génération greedy avec le draft local validé. `--verify-bf16x2` utilise le vérificateur GEMM avec scratch persistant. `--verify-sequential` active l'oracle des argmax sur les blocs. Les résultats d'un rejeu avec cet oracle ne constituent pas une mesure de vitesse. Voir les [preuves et limites](../reports/mission-07/dflash2-native.md).

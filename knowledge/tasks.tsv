@@ -75,3 +75,8 @@ M06-BLOCK	cuda_kernel_specialist	Validated	reports/mission-06/native-block.md	É
 M06-DRAFT	speculative_decoding_specialist	Review	reports/mission-06/dflash2-external.md	Porter les cinq captures et le backbone dans le runtime autonome
 M06-EXT	benchmark_designer	Validated	reports/mission-06/benchmark.md	Étendre la comparaison en contexte long et en génération représentative
 M06-RESUME	coordination	Completed	reports/mission-06/resume.md	Reprendre les jalons ouverts en conservant les preuves et les poids
+M07-PREFILL	cuda_kernel_specialist	Validated	reports/mission-07/prefill.md	Étendre la validation des logits et profiler les chunks longs et le coût de l'attention et des collectives
+M07-P42	nvfp4_specialist	Review	reports/mission-07/p42.md	Qualifier le contrat d'accumulation contre un second backend quantifié et élargir A2 sans déplacer les seuils
+M07-DRAFT	speculative_decoding_specialist	Review	reports/mission-07/dflash2-native.md	Accélérer la vérification matricielle et tester les contextes longs et la préservation stochastique
+M07-PROFILE	benchmark_designer	Validated	reports/mission-07/profile.md	Comparer les temps chauds au même périmètre et aligner la représentation KV
+M07-RESUME	coordination	Completed	reports/mission-07/resume.md	Poursuivre les jalons ouverts à partir des binaires et rapports épinglés

@@ -18,3 +18,9 @@ Les chunks 32, 64 et 128 satisfont les gardes inchangées sur les deux prompts. 
 - [Mesures compensées](compensated.json) et [oracle externe](oracle-131-comparison.json)
 - [Contrôle numérique à un passage](initial-numerical.json) et [temps indicatifs](initial-performance.json)
 - La sonde [attention GQA partitionnée](attention-probe-manifest.json) a exécuté quatre géométries irrégulières comparées à une référence en double. Elle reste isolée du runtime.
+
+## Grille longue et partitionnement
+
+Les 12 mesures NCCL compensées couvrent 128 à 16 384 IDs, avec des chunks 128 ou 256, toujours 32 IDs générés et identiques aux deux passages SGLang. Le [CSV comparatif](benchmark.csv) conserve séparément la TTFT SGLang, le temps de prefill hors chargement du moteur natif et la médiane de decode. Le cache est FP32 dans notre moteur et BF16 dans SGLang. Une seule mesure native par cellule limite l'estimation de la dispersion.
+
+Le chemin explicite `--prefill-partitioned` réduit le scratch des scores en découpant K/V et en réunissant les numérateurs PV par max et somme de softmax. Il passe la garde à 131 IDs et à 4 096 IDs, avec 32 générations concordantes à cette dernière longueur. À 4 096 IDs, même binaire NCCL, même protocole et export des logits sur les deux chemins, le prefill passe de 91,92 s à 2,08 s. L'erreur maximale des logits de prefill vaut 0,000242. Le prefill dense compensé a pris 2,39 s dans le lancement séparé sans export des logits. [Essai partitionné 4K](partition-4k.json) · [Grille dense](qualified-nccl.json)

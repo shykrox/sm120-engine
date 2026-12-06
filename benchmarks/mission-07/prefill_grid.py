@@ -52,6 +52,15 @@ def main():
         parser.error("logit comparison requires the sequential reference chunk 0")
     output = args.output.resolve()
     output.mkdir(exist_ok=args.resume)
+    settings = {name: value for name, value in vars(args).items() if name not in ("output", "resume")}
+    settings_file = output / "settings.json"
+    if settings_file.exists():
+        if json.loads(settings_file.read_text()) != settings:
+            parser.error("resume requires the original measurement settings")
+    else:
+        if any(output.glob("length-*.json")):
+            parser.error("existing measurement records have no settings manifest")
+        settings_file.write_text(json.dumps(settings, indent=2) + "\n")
     rows = []
     for length in args.lengths:
         for trial in range(1, args.trials + 1):

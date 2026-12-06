@@ -1,0 +1,383 @@
+{
+  "transport": "p2p",
+  "projection": "bf16x2",
+  "partitioned": true,
+  "runs": [
+    {
+      "generated_ids": [
+        17,
+        155,
+        229,
+        284
+      ],
+      "load_ms": 2256.50936,
+      "prefill_ms": 1313.08193,
+      "first_token_ms": 3569.5913,
+      "decode_step_ms": [
+        11.93561,
+        11.918418,
+        11.925481
+      ],
+      "placement": "tp2",
+      "collective_transport": "p2p-peer-load",
+      "fused_projections": true,
+      "prefill_attention": "dense-fp32",
+      "prefill_projection": "simt-fp32",
+      "prefill_chunk_size": 0,
+      "prefill_chunks": 0,
+      "logical_position": 134,
+      "speculative_verify_blocks": 0,
+      "speculative_verified_proposals": 0,
+      "resident_bytes": [
+        8211084480,
+        9456360132
+      ],
+      "kv_format": "fp32",
+      "kv_bytes_per_token": 294912,
+      "transfers": {
+        "forward_steps": 134,
+        "fp32_collectives": 9648,
+        "fp32_collective_launches": 9648,
+        "collective_vector_bytes": 158072832,
+        "peer_partial_reads": 19296,
+        "peer_partial_read_bytes": 316145664,
+        "weight_upload_bytes": 17626738688,
+        "host_to_device_token_args": 268,
+        "host_to_device_token_arg_bytes": 1072,
+        "device_to_host_token_ids": 4,
+        "device_to_host_token_id_bytes": 16,
+        "device_to_host_logit_copies": 4,
+        "device_to_host_logit_bytes": 2430976,
+        "host_activation_bytes": 0
+      },
+      "length": 131,
+      "chunk": 0,
+      "trial": 1,
+      "raw": "length-131-chunk-0-trial-1.json",
+      "same_ids": true,
+      "logit_gate": true,
+      "logit_comparison": {
+        "prefill": {
+          "max_abs": 0.0,
+          "rms": 0.0,
+          "logits": 151936,
+          "top10_overlap": 10
+        },
+        "decode": [
+          {
+            "max_abs": 0.0,
+            "rms": 0.0,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          {
+            "max_abs": 0.0,
+            "rms": 0.0,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          {
+            "max_abs": 0.0,
+            "rms": 0.0,
+            "logits": 151936,
+            "top10_overlap": 10
+          }
+        ],
+        "generated_ids": [
+          17,
+          155,
+          229,
+          284
+        ],
+        "reference_ids": [
+          17,
+          155,
+          229,
+          284
+        ]
+      }
+    },
+    {
+      "generated_ids": [
+        17,
+        155,
+        229,
+        284
+      ],
+      "load_ms": 2209.60556,
+      "prefill_ms": 126.245695,
+      "first_token_ms": 2335.85125,
+      "decode_step_ms": [
+        12.072801,
+        11.919319,
+        11.901957
+      ],
+      "placement": "tp2",
+      "collective_transport": "p2p-peer-load",
+      "fused_projections": true,
+      "prefill_attention": "partitioned-fp32",
+      "prefill_projection": "cublas-bf16x2-fp32",
+      "prefill_chunk_size": 32,
+      "prefill_chunks": 5,
+      "logical_position": 134,
+      "speculative_verify_blocks": 0,
+      "speculative_verified_proposals": 0,
+      "resident_bytes": [
+        8211084480,
+        9456360132
+      ],
+      "kv_format": "fp32",
+      "kv_bytes_per_token": 294912,
+      "transfers": {
+        "forward_steps": 134,
+        "fp32_collectives": 9648,
+        "fp32_collective_launches": 576,
+        "collective_vector_bytes": 158072832,
+        "peer_partial_reads": 19296,
+        "peer_partial_read_bytes": 316145664,
+        "weight_upload_bytes": 17626738688,
+        "host_to_device_token_args": 268,
+        "host_to_device_token_arg_bytes": 1072,
+        "device_to_host_token_ids": 4,
+        "device_to_host_token_id_bytes": 16,
+        "device_to_host_logit_copies": 4,
+        "device_to_host_logit_bytes": 2430976,
+        "host_activation_bytes": 0
+      },
+      "length": 131,
+      "chunk": 32,
+      "trial": 1,
+      "raw": "length-131-chunk-32-trial-1.json",
+      "same_ids": true,
+      "logit_gate": true,
+      "logit_comparison": {
+        "prefill": {
+          "max_abs": 0.0014376699999996134,
+          "rms": 0.00016696144366356292,
+          "logits": 151936,
+          "top10_overlap": 10
+        },
+        "decode": [
+          {
+            "max_abs": 7.152000000010261e-05,
+            "rms": 1.4876784452130181e-05,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          {
+            "max_abs": 5.4599999999904725e-05,
+            "rms": 1.6259791317850155e-05,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          {
+            "max_abs": 8.21399999999528e-05,
+            "rms": 2.0255583039946714e-05,
+            "logits": 151936,
+            "top10_overlap": 10
+          }
+        ],
+        "generated_ids": [
+          17,
+          155,
+          229,
+          284
+        ],
+        "reference_ids": [
+          17,
+          155,
+          229,
+          284
+        ]
+      }
+    },
+    {
+      "generated_ids": [
+        17,
+        155,
+        229,
+        284
+      ],
+      "load_ms": 2232.3313,
+      "prefill_ms": 100.003313,
+      "first_token_ms": 2332.33461,
+      "decode_step_ms": [
+        12.061228,
+        11.91416,
+        11.929308
+      ],
+      "placement": "tp2",
+      "collective_transport": "p2p-peer-load",
+      "fused_projections": true,
+      "prefill_attention": "partitioned-fp32",
+      "prefill_projection": "cublas-bf16x2-fp32",
+      "prefill_chunk_size": 64,
+      "prefill_chunks": 3,
+      "logical_position": 134,
+      "speculative_verify_blocks": 0,
+      "speculative_verified_proposals": 0,
+      "resident_bytes": [
+        8211084480,
+        9456360132
+      ],
+      "kv_format": "fp32",
+      "kv_bytes_per_token": 294912,
+      "transfers": {
+        "forward_steps": 134,
+        "fp32_collectives": 9648,
+        "fp32_collective_launches": 432,
+        "collective_vector_bytes": 158072832,
+        "peer_partial_reads": 19296,
+        "peer_partial_read_bytes": 316145664,
+        "weight_upload_bytes": 17626738688,
+        "host_to_device_token_args": 268,
+        "host_to_device_token_arg_bytes": 1072,
+        "device_to_host_token_ids": 4,
+        "device_to_host_token_id_bytes": 16,
+        "device_to_host_logit_copies": 4,
+        "device_to_host_logit_bytes": 2430976,
+        "host_activation_bytes": 0
+      },
+      "length": 131,
+      "chunk": 64,
+      "trial": 1,
+      "raw": "length-131-chunk-64-trial-1.json",
+      "same_ids": true,
+      "logit_gate": true,
+      "logit_comparison": {
+        "prefill": {
+          "max_abs": 0.0022544899999994428,
+          "rms": 0.0002487096164402661,
+          "logits": 151936,
+          "top10_overlap": 10
+        },
+        "decode": [
+          {
+            "max_abs": 8.655000000001856e-05,
+            "rms": 1.803455588323857e-05,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          {
+            "max_abs": 8.940000000001724e-05,
+            "rms": 2.3106458999074374e-05,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          {
+            "max_abs": 8.392400000001299e-05,
+            "rms": 1.954392742601451e-05,
+            "logits": 151936,
+            "top10_overlap": 10
+          }
+        ],
+        "generated_ids": [
+          17,
+          155,
+          229,
+          284
+        ],
+        "reference_ids": [
+          17,
+          155,
+          229,
+          284
+        ]
+      }
+    },
+    {
+      "generated_ids": [
+        17,
+        155,
+        229,
+        284
+      ],
+      "load_ms": 2234.33115,
+      "prefill_ms": 89.123813,
+      "first_token_ms": 2323.45496,
+      "decode_step_ms": [
+        12.055778,
+        11.922906,
+        11.921474
+      ],
+      "placement": "tp2",
+      "collective_transport": "p2p-peer-load",
+      "fused_projections": true,
+      "prefill_attention": "partitioned-fp32",
+      "prefill_projection": "cublas-bf16x2-fp32",
+      "prefill_chunk_size": 128,
+      "prefill_chunks": 2,
+      "logical_position": 134,
+      "speculative_verify_blocks": 0,
+      "speculative_verified_proposals": 0,
+      "resident_bytes": [
+        8211084480,
+        9456360132
+      ],
+      "kv_format": "fp32",
+      "kv_bytes_per_token": 294912,
+      "transfers": {
+        "forward_steps": 134,
+        "fp32_collectives": 9648,
+        "fp32_collective_launches": 360,
+        "collective_vector_bytes": 158072832,
+        "peer_partial_reads": 19296,
+        "peer_partial_read_bytes": 316145664,
+        "weight_upload_bytes": 17626738688,
+        "host_to_device_token_args": 268,
+        "host_to_device_token_arg_bytes": 1072,
+        "device_to_host_token_ids": 4,
+        "device_to_host_token_id_bytes": 16,
+        "device_to_host_logit_copies": 4,
+        "device_to_host_logit_bytes": 2430976,
+        "host_activation_bytes": 0
+      },
+      "length": 131,
+      "chunk": 128,
+      "trial": 1,
+      "raw": "length-131-chunk-128-trial-1.json",
+      "same_ids": true,
+      "logit_gate": true,
+      "logit_comparison": {
+        "prefill": {
+          "max_abs": 0.0015068099999995255,
+          "rms": 0.00032827008511206727,
+          "logits": 151936,
+          "top10_overlap": 10
+        },
+        "decode": [
+          {
+            "max_abs": 0.00012397999999969045,
+            "rms": 2.313150152960123e-05,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          {
+            "max_abs": 0.00010919999999980945,
+            "rms": 3.693784050521186e-05,
+            "logits": 151936,
+            "top10_overlap": 10
+          },
+          {
+            "max_abs": 0.0001058599999996801,
+            "rms": 2.419111989096774e-05,
+            "logits": 151936,
+            "top10_overlap": 10
+          }
+        ],
+        "generated_ids": [
+          17,
+          155,
+          229,
+          284
+        ],
+        "reference_ids": [
+          17,
+          155,
+          229,
+          284
+        ]
+      }
+    }
+  ]
+}
