@@ -45,6 +45,8 @@ inline std::string read_text(const std::filesystem::path& path, size_t limit=100
 inline Json parse(const std::string& s){return Parser(s).parse();}
 inline std::filesystem::path shard_path(const std::filesystem::path& root,const std::string& name){std::filesystem::path n(name);if(name.empty()||n.filename()!=n||name=="."||name=="..") throw std::runtime_error("invalid shard path");auto p=std::filesystem::canonical(root/n);if(p.parent_path()!=root) throw std::runtime_error("shard escapes model directory");return p;}
 }
+enum class ModelKind { qwen3, dflash2 };
+
 struct Model {
     detail::Json config;
 private:
@@ -73,7 +75,14 @@ private:
             throw std::runtime_error("unsupported activation");
     }
 public:
-    explicit Model(std::filesystem::path path):root(std::filesystem::canonical(path)) { config=detail::parse(detail::read_text(root/"config.json"));if(config.at("model_type").str()!="qwen3") throw std::runtime_error("unsupported model type");validate_config();
+    explicit Model(std::filesystem::path path, ModelKind kind = ModelKind::qwen3):root(std::filesystem::canonical(path)) {
+        config=detail::parse(detail::read_text(root/"config.json"));
+        if (kind == ModelKind::qwen3) {
+            if (config.at("model_type").str() != "qwen3") throw std::runtime_error("unsupported model type");
+            validate_config();
+        } else if (config.at("speculators_model_type").str() != "dflash2") {
+            throw std::runtime_error("unsupported draft model type");
+        }
         auto index=root/"model.safetensors.index.json";if(std::filesystem::exists(index)){auto doc=detail::parse(detail::read_text(index));const auto& wm=doc.at("weight_map");if(wm.type!=detail::Json::object||wm.fields.empty()) throw std::runtime_error("invalid index");std::map<std::string,std::string> mapping;std::map<std::string,bool> files;for(const auto& item:wm.fields){auto name=item.second.str();mapping.emplace(item.first,name);files[name]=true;}for(const auto& file:files) load_shard(file.first,&mapping);if(tensors.size()!=mapping.size()) throw std::runtime_error("index coverage mismatch");}else{std::vector<std::string> files;for(const auto& e:std::filesystem::directory_iterator(root)) if(e.path().extension()==".safetensors") files.push_back(e.path().filename().string());if(files.size()!=1) throw std::runtime_error("expected one shard or index");load_shard(files[0],nullptr);} }
     double number(const std::string& key,double fallback) const {if(config.type!=detail::Json::object) throw std::runtime_error("invalid config");auto i=config.fields.find(key);if(i==config.fields.end()) return fallback;if(i->second.type==detail::Json::boolean && key=="tie_word_embeddings") return i->second.text=="true";if(i->second.type!=detail::Json::number) throw std::runtime_error("config value is not a number: "+key);double n=std::stod(i->second.text);if(!std::isfinite(n)) throw std::runtime_error("config number not finite");return n;}
     template<class Consumer>
