@@ -5,6 +5,7 @@
 #include "../moe/qwen4_experts.hpp"
 
 #include <memory>
+#include <type_traits>
 #include <utility>
 
 namespace sm120 {
@@ -385,11 +386,14 @@ public:
 
 #ifdef SM120_QWEN4_CUDA
 #ifdef SM120_F007_QSA_TRACE
-    template<class Observer = void>
-    std::vector<float> step_resident(uint64_t token, Observer* observer = nullptr) {
+    template<bool Download = true, class Observer = void>
+    auto step_resident(uint64_t token, Observer* observer = nullptr) {
 #else
-    std::vector<float> step_resident(uint64_t token) {
+    template<bool Download = true>
+    auto step_resident(uint64_t token) {
 #endif
+        if (!resident_residual_)
+            throw std::logic_error("Qwen4 resident graph is not initialized");
         validate_cache_position();
         if (position_ == max_positions_)
             throw std::out_of_range("Qwen4 context limit reached");
@@ -399,7 +403,7 @@ public:
         }();
         failed_ = true;
         Qwen4CudaHc* previous = nullptr;
-        std::vector<float> output;
+        std::conditional_t<Download, std::vector<float>, Qwen4DeviceActivation> output;
         try {
             for (auto* expert : expert_projection_)
                 expert->begin_device_token();
@@ -475,7 +479,10 @@ public:
                 previous = &residual;
             }
             qwen4_profile::at_layer(-1);
-            output = previous->download_residual();
+            if constexpr (Download)
+                output = previous->download_residual();
+            else
+                output = previous->residual_device();
             for (auto* expert : expert_projection_)
                 expert->verify_device_token();
         } catch (...) {

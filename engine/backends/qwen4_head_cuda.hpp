@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <span>
@@ -8,13 +9,19 @@
 namespace sm120 {
 
 class Qwen4Head;
+struct Qwen4DeviceActivation;
 
 struct Qwen4CudaHeadBest {
     size_t id;
     float logit;
 };
 
-// GPU vocabulary projection for the CPU HC mixer. The source must outlive the session.
+struct Qwen4CudaHeadResult {
+    std::optional<Qwen4CudaHeadBest> best;
+    std::vector<float> logits;
+};
+
+// GPU vocabulary shard. The source must outlive the session.
 class Qwen4CudaHead {
     struct Storage;
     const Qwen4Head& head_;
@@ -31,6 +38,14 @@ public:
     void set_public_ids(const std::vector<bool>& global_mask);
     // Returns a global token ID, or nullopt if this shard has no public token.
     std::optional<Qwen4CudaHeadBest> greedy(std::span<const float> collapsed);
+
+    // Call on the shard beside the final residual. Both shards must cover the vocabulary.
+    void enable_resident(Qwen4CudaHead& peer);
+    // The returned view and event remain valid until this head is used again.
+    Qwen4DeviceActivation collapse_device(Qwen4DeviceActivation residual);
+    // Full logits are returned on request or when the greedy ID is a stop token.
+    Qwen4CudaHeadResult evaluate_resident(Qwen4DeviceActivation residual, Qwen4CudaHead& peer,
+                                         bool greedy, std::span<const uint64_t> stop_ids = {});
 };
 
 } // namespace sm120

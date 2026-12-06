@@ -98,6 +98,7 @@ struct Qwen4GpuMode {
     bool gdn_aligned = false;
     bool gdn_device = false;
     bool qsa_device = false;
+    bool resident_head = false;
     size_t prefill_chunk = 1;
 };
 
@@ -126,6 +127,8 @@ Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>& 
     const auto started = Clock::now();
     const Qwen4TokenPolicy tokens(pack);
 #ifdef SM120_QWEN4_CUDA
+    if (mode.resident_head && (trace || !mode.resident_residual || mode.head_device != -2 || !mode.greedy))
+        throw std::invalid_argument("Qwen4 resident head requires the untraced resident graph and two greedy head shards");
     std::unique_ptr<Qwen4CudaExperts> experts0, experts1;
     if (mode.resident) {
         std::array<std::vector<size_t>, 2> placement;
@@ -170,6 +173,14 @@ Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>& 
         cuda_head->set_public_ids(tokens.public_ids);
         peer_head->set_public_ids(tokens.public_ids);
     }
+    Qwen4CudaHead* resident_head = nullptr;
+    Qwen4CudaHead* resident_peer = nullptr;
+    if (mode.resident_head) {
+        const bool last_on_peer = (depth - 1) % 2;
+        resident_head = (last_on_peer ? peer_head : cuda_head).get();
+        resident_peer = (last_on_peer ? cuda_head : peer_head).get();
+        resident_head->enable_resident(*resident_peer);
+    }
     const auto greedy_device = [&](std::span<const float> residual) {
         const auto activation = head.collapse(residual);
         auto future = std::async(std::launch::async, [&] { return peer_head->greedy(activation); });
@@ -199,13 +210,16 @@ Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>& 
     if (mode.head_device != -1 || mode.recurrence || mode.experts || mode.resident || mode.hc || mode.dense ||
         mode.qsa || mode.shared || mode.routed || mode.greedy || mode.router || mode.fast_hc || mode.ple ||
         mode.device_route || mode.route_graph || mode.grouped_q8 || mode.native_w4a4 ||
-        mode.resident_residual || mode.gdn_aligned || mode.gdn_device || mode.qsa_device)
+        mode.resident_residual || mode.gdn_aligned || mode.gdn_device || mode.qsa_device || mode.resident_head)
         throw std::invalid_argument("this executable has no CUDA vocabulary backend");
     const auto project = [&](std::span<const float> residual) { return head.forward(residual); };
 #endif
     const auto loaded = Clock::now();
 
     std::vector<float> residual;
+#ifdef SM120_QWEN4_CUDA
+    Qwen4DeviceActivation resident_residual{};
+#endif
     for (size_t offset = 0; offset < input.size();) {
         const auto chunk_size = std::min(mode.prefill_chunk, input.size() - offset);
         if (chunk_size == 1) {
@@ -222,12 +236,20 @@ Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>& 
                     continue;
                 }
             }
-            residual = graph.step(input[offset]);
+#ifdef SM120_QWEN4_CUDA
+            if (resident_head)
+                resident_residual = graph.template step_resident<false>(input[offset]);
+            else
+#endif
+                residual = graph.step(input[offset]);
         } else {
             qwen4_profile::at("prefill-chunk", static_cast<int>(graph.position()));
             qwen4_profile::Scope chunk_scope("chunk", true);
             auto chunk = graph.step_chunk(std::span(input).subspan(offset, chunk_size));
             residual = std::move(chunk.back());
+#ifdef SM120_QWEN4_CUDA
+            resident_residual = {};
+#endif
         }
         offset += chunk_size;
     }
@@ -249,12 +271,25 @@ Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>& 
         result.logits = project(state);
         return tokens.greedy(result.logits);
     };
+#ifdef SM120_QWEN4_CUDA
+    const auto evaluate_resident = [&](Qwen4DeviceActivation state, bool full) {
+        auto head_result = resident_head->evaluate_resident(state, *resident_peer, !full, tokens.stop_ids);
+        if (!head_result.logits.empty())
+            result.logits = std::move(head_result.logits);
+        return head_result.best ? head_result.best->id : tokens.greedy(result.logits);
+    };
+#endif
 
     size_t token;
     {
         qwen4_profile::at("prefill-head");
         qwen4_profile::Scope head_scope("head");
-        token = evaluate(residual, count <= 1);
+#ifdef SM120_QWEN4_CUDA
+        if (resident_residual.data)
+            token = evaluate_resident(resident_residual, count <= 1);
+        else
+#endif
+            token = evaluate(residual, count <= 1);
     }
     if constexpr (!std::is_same_v<Trace, std::nullptr_t>) {
         if (trace && trace->observes(graph.position() - 1))
@@ -270,9 +305,18 @@ Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>& 
         qwen4_profile::at("decode", static_cast<int>(graph.position()));
         {
             qwen4_profile::Scope token_scope("token", true);
-            auto state = graph.step(token);
-            qwen4_profile::Scope head_scope("head");
-            token = evaluate(state, i + 2 == count);
+#ifdef SM120_QWEN4_CUDA
+            if (resident_head) {
+                const auto state = graph.template step_resident<false>(token);
+                qwen4_profile::Scope head_scope("head");
+                token = evaluate_resident(state, i + 2 == count);
+            } else
+#endif
+            {
+                auto state = graph.step(token);
+                qwen4_profile::Scope head_scope("head");
+                token = evaluate(state, i + 2 == count);
+            }
         }
         result.decode_ms.push_back(elapsed(before, Clock::now()));
     }

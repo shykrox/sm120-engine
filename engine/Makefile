@@ -92,9 +92,16 @@ $(BUILD)/qwen4-main-cuda.o: runtime/qwen4.cpp $(wildcard runtime/qwen4_*.hpp) mo
 	mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) $(QWEN4_PROFILE_FLAGS) -DSM120_QWEN4_CUDA -c $< -o $@
 
-$(BUILD)/qwen4-head-cuda.o: backends/qwen4_head_cuda.cu backends/qwen4_head_cuda.hpp runtime/qwen4_head.hpp model_formats/qwen4_weights.hpp
+$(BUILD)/qwen4-head-cuda.o: backends/qwen4_head_cuda.cu backends/qwen4_head_cuda.hpp backends/qwen4_hc_cuda.hpp runtime/qwen4_head.hpp model_formats/qwen4_weights.hpp
 	mkdir -p $(BUILD)
 	$(NVCC) $(QWEN4_PROFILE_FLAGS) -std=c++20 -O3 -arch=sm_120 -Xcompiler=-fopenmp -c $< -o $@
+
+$(BUILD)/qwen4-f009-head-test.o: tests/qwen4_f009_head.cu $(wildcard runtime/qwen4_*.hpp) backends/qwen4_head_cuda.hpp backends/qwen4_hc_cuda.hpp
+	mkdir -p $(BUILD)
+	$(NVCC) -std=c++20 -O3 -arch=sm_120 -Xcompiler=-fopenmp -c $< -o $@
+
+$(BUILD)/test-qwen4-f009-head: $(BUILD)/qwen4-f009-head-test.o $(BUILD)/qwen4-head-cuda.o
+	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -o $@
 
 $(BUILD)/qwen4-gdn-cuda.o: backends/qwen4_gdn_cuda.cu backends/qwen4_gdn_cuda.hpp backends/qwen4_hc_cuda.hpp profiling/qwen4_cuda_events.cuh
 	mkdir -p $(BUILD)

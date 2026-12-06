@@ -90,6 +90,12 @@ public:
         std::span<const float> scales;
     };
 
+    struct MixerView {
+        size_t rank;
+        float epsilon;
+        std::span<const float> norm, down, up;
+    };
+
     explicit Qwen4Head(Qwen4Weights& pack)
         : hidden_(pack.hidden_size()), vocab_(pack.vocab_size()),
           rank_(pack.configuration().at("hc_lowrank").integer()), groups_(hidden_ / group_width) {
@@ -113,6 +119,8 @@ public:
     ProjectionView projection() const {
         return {vocab_, hidden_, low_codes_, high_codes_, scales_};
     }
+
+    MixerView mixer() const { return {rank_, epsilon_, norm_, down_, up_}; }
 
     // The small-token Q8 HC mixer uses FP16 operands for Down and Up, then
     // uses the FP32 stream normalization again when collapsing into BF16.

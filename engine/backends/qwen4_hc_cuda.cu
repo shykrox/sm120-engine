@@ -517,6 +517,13 @@ std::vector<float> Qwen4CudaHc::download_residual() {
     return output;
 }
 
+Qwen4DeviceActivation Qwen4CudaHc::residual_device() const {
+    const auto& w = *storage_;
+    if (!w.residual_ready)
+        throw std::logic_error("Qwen4 resident HC is not initialized");
+    return {w.residual, w.width(), w.device, w.residual_ready};
+}
+
 Qwen4DeviceActivation Qwen4CudaHc::mix_device(bool ffn) {
     const auto& w = *storage_;
     if (!w.residual_ready)

@@ -32,6 +32,7 @@ public:
     void upload_residual(std::span<const float> residual);
     void receive_residual(const Qwen4CudaHc& predecessor);
     std::vector<float> download_residual();
+    Qwen4DeviceActivation residual_device() const;
     Qwen4DeviceActivation mix_device(bool ffn);
     Qwen4DeviceActivation mix_device_ffn();
     void mix_resident(bool ffn, std::vector<float>& mixed);
