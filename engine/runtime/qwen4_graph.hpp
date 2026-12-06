@@ -111,7 +111,7 @@ public:
         if (resident_residual_)
             for (auto& layer : layers_)
                 layer->block.cuda_residual().synchronize();
-        if (route_graph_)
+        if (device_route_)
             for (size_t i = 0; i < layers_.size(); ++i)
                 expert_projection_[i % expert_projection_.size()]->release_device_route(i, *layers_[i]->router);
     }
@@ -435,6 +435,15 @@ public:
                     ple_->apply(tokens[i], residuals[i]);
             }
 #ifdef SM120_QWEN4_CUDA
+            if (layer.qsa && layer.qsa->uses_grouped_q8() && tokens.size() > 1) {
+                auto traces = layer.block.step_qsa_chunk(residuals, [&](auto& input) {
+                    qwen4_profile::Scope phase("qsa-projection-batch");
+                    return layer.qsa->forward_chunk(input);
+                });
+                for (size_t i = 0; i < tokens.size(); ++i)
+                    finish_layer(index, traces[i], residuals[i]);
+                continue;
+            }
             if (layer.block.cuda_recurrence() && tokens.size() > 1) {
                 auto traces = layer.block.step_gdn_chunk(residuals);
                 for (size_t i = 0; i < tokens.size(); ++i)

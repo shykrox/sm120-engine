@@ -429,6 +429,25 @@ public:
     }
 
 #ifdef SM120_QWEN4_CUDA
+    template<class Attention>
+    std::vector<Qwen4BlockTrace> step_qsa_chunk(std::span<std::vector<float>> residuals, Attention&& attention) {
+        std::vector<Qwen4BlockTrace> traces;
+        std::vector<std::vector<float>> inputs;
+        traces.reserve(residuals.size());
+        inputs.reserve(residuals.size());
+        for (auto& residual : residuals) {
+            auto& trace = traces.emplace_back(prepare_attention(std::move(residual)));
+            inputs.push_back(std::move(trace.attention_input));
+        }
+        auto outputs = attention(inputs);
+        for (size_t i = 0; i < traces.size(); ++i) {
+            traces[i].attention_input = std::move(inputs[i]);
+            traces[i].gdn_output = std::move(outputs[i]);
+            prepare_ffn(traces[i]);
+        }
+        return traces;
+    }
+
     std::vector<Qwen4BlockTrace> step_gdn_chunk(std::span<std::vector<float>> residuals) {
         if (!cuda_gdn_ || residuals.size() < 2)
             throw std::invalid_argument("expected multiple residuals and CUDA GDN placement");

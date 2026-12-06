@@ -243,7 +243,8 @@ class Qwen4Qsa {
         return output;
     }
 
-    std::vector<float> advance(std::span<const float> mixed_input, Qwen4QsaTrace* trace) {
+    std::vector<float> advance(std::span<const float> mixed_input, Qwen4QsaTrace* trace,
+                               std::vector<std::vector<float>> projections = {}) {
         const size_t position = size();
         if (mixed_input.size() != hidden_ || position >= max_positions_)
             throw std::runtime_error("invalid Qwen4 QSA input width or context length");
@@ -253,10 +254,12 @@ class Qwen4Qsa {
         const bool need_index_query = trace || visible / block_size_ > block_budget_;
         std::vector<float> query, gate, index_key, index_query;
         KvEntry current;
-        if (grouped_q8_) {
+        if (projections.empty() && grouped_q8_) {
             const std::array weights{&query_, &key_, &value_, &gate_, &index_key_, &index_query_};
-            auto projections = Qwen4DenseMatrix::forward_group(
+            projections = Qwen4DenseMatrix::forward_group(
                 std::span(weights).first(need_index_query ? weights.size() : weights.size() - 1), mixed_input);
+        }
+        if (!projections.empty()) {
             query = std::move(projections[0]);
             current = {std::move(projections[1]), std::move(projections[2])};
             gate = std::move(projections[3]);
@@ -417,6 +420,38 @@ public:
 
     std::span<std::byte> transaction_state() {
         return std::as_writable_bytes(std::span(pending_index_sum_));
+    }
+
+    bool uses_grouped_q8() const noexcept { return grouped_q8_; }
+
+    std::vector<std::vector<float>> forward_chunk(std::span<const std::vector<float>> input) {
+        if (!grouped_q8_ || input.empty() || input.size() > 64 || input.size() > max_positions_ - size() ||
+            std::ranges::any_of(input, [&](const auto& row) { return row.size() != hidden_; }))
+            throw std::invalid_argument("invalid Qwen4 QSA projection batch");
+        const auto flattened = [&] {
+            std::vector<float> result;
+            result.reserve(hidden_ * input.size());
+            for (const auto& row : input)
+                result.insert(result.end(), row.begin(), row.end());
+            return result;
+        }();
+        const std::array weights{&query_, &key_, &value_, &gate_, &index_key_, &index_query_};
+        const bool need_index_query = (size() + input.size()) / block_size_ > block_budget_;
+        auto projections = Qwen4DenseMatrix::forward_group(
+            std::span(weights).first(need_index_query ? weights.size() : weights.size() - 1), flattened, input.size());
+        std::vector<std::vector<float>> output;
+        output.reserve(input.size());
+        for (size_t i = 0; i < input.size(); ++i) {
+            std::vector<std::vector<float>> rows;
+            rows.reserve(projections.size());
+            for (const auto& projection : projections) {
+                const auto width = projection.size() / input.size();
+                const auto row = std::span(projection).subspan(i * width, width);
+                rows.emplace_back(row.begin(), row.end());
+            }
+            output.push_back(advance(input[i], nullptr, std::move(rows)));
+        }
+        return output;
     }
 
     void use_grouped_q8() noexcept { grouped_q8_ = true; }

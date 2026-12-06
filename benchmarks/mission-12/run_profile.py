@@ -1,5 +1,7 @@
 """Profile a short Qwen4 generation using the shared production GPU guard."""
 import argparse
+import hashlib
+import json
 from pathlib import Path
 import sys
 from uuid import uuid4
@@ -21,6 +23,7 @@ if __name__ == "__main__":
     parser.add_argument("--prefill-chunk", type=int, default=1, metavar="N")
     parser.add_argument("--events", action="store_true")
     parser.add_argument("--nsys", action="store_true")
+    parser.add_argument("--graph-nodes", action="store_true", help="trace each CUDA Graph node with Nsight")
     args = parser.parse_args()
     if args.timeout <= 0 or args.context <= 0 or args.tokens < 0:
         parser.error("timeout and context must be positive and tokens nonnegative")
@@ -32,16 +35,21 @@ if __name__ == "__main__":
         pattern = [2229, 5631, 1725, 56485, 13, 1900, 5631, 1725, 56485, 13]
         ids = [pattern[i % len(pattern)] for i in range(args.context)]
 
+    if args.graph_nodes and not args.nsys:
+        parser.error("--graph-nodes requires --nsys")
     binary, pack, output = args.binary.resolve(strict=True), args.pack.resolve(strict=True), args.output.resolve()
     output.mkdir()
     name = "m12-profile-" + uuid4().hex[:8]
     entrypoint = "/usr/local/bin/nsys" if args.nsys else "/binary/" + binary.name
     options = [
         "profile", "--trace=cuda,nvtx,osrt", "--sample=none", "--cpuctxsw=none",
+        *(["--cuda-graph-trace=node"] if args.graph_nodes else []),
         "--export=sqlite", "--stats=false", "--output=/results/critical",
         "/binary/" + binary.name,
     ] if args.nsys else []
-    raise SystemExit(run_guarded([
+    manifest = output / "manifest.json"
+    binary_sha256 = hashlib.sha256(binary.read_bytes()).hexdigest()
+    status = run_guarded([
         "podman", "run", "--rm", "--name", name, "--network=none", "--pull=never",
         "--read-only", "--cap-drop=ALL", "--device", "nvidia.com/gpu=all",
         "-v", f"{binary.parent}:/binary:ro,z", "-v", f"{pack.parent}:/models:ro,z",
@@ -51,4 +59,8 @@ if __name__ == "__main__":
         args.mode, f"/models/{pack.name}", str(args.tokens),
         *(["--prefill-chunk", str(args.prefill_chunk)] if args.prefill_chunk > 1 else []),
         *map(str, ids),
-    ], name, output / "manifest.json", timeout_seconds=args.timeout))
+    ], name, manifest, timeout_seconds=args.timeout)
+    record = json.loads(manifest.read_text())
+    record["binary_sha256"] = binary_sha256
+    manifest.write_text(json.dumps(record, indent=2) + "\n")
+    raise SystemExit(status)

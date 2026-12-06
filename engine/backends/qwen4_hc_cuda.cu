@@ -346,9 +346,14 @@ std::vector<float> Qwen4CudaHc::download_residual() {
     const auto& w = *storage_;
     const DeviceScope current(w.device);
     std::vector<float> output(w.width());
-    check(cudaMemcpyAsync(output.data(), w.residual, output.size() * sizeof(float), cudaMemcpyDeviceToHost, w.stream),
-          "download Qwen4 residual boundary");
-    check(cudaStreamSynchronize(w.stream), "finish Qwen4 residual download");
+    try {
+        check(cudaMemcpyAsync(output.data(), w.residual, output.size() * sizeof(float), cudaMemcpyDeviceToHost,
+                              w.stream), "download Qwen4 residual boundary");
+        check(cudaStreamSynchronize(w.stream), "finish Qwen4 residual download");
+    } catch (...) {
+        cudaStreamSynchronize(w.stream);
+        throw;
+    }
     return output;
 }
 
