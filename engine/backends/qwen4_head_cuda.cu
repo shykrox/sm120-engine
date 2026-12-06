@@ -440,6 +440,7 @@ void Qwen4CudaHead::enable_resident(Qwen4CudaHead& peer) {
     std::vector<float> transposed(matrix_elements);
     upload_matrix(w.mixer_arena + width, mixer.down, mixer.rank, width, transposed);
     upload_matrix(w.mixer_arena + width + matrix_elements, mixer.up, width, mixer.rank, transposed);
+    check(cudaStreamSynchronize(nullptr), "finish CUDA head HC weight uploads");
     w.prepare_resident_output();
     other.prepare_resident_output();
     w.rank = mixer.rank;
