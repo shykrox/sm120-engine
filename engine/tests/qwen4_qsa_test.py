@@ -108,6 +108,14 @@ class Qwen4QsaTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("QSA layer", result.stderr)
 
+    def test_forward_and_trace_have_identical_causal_state(self):
+        tokens = [0] * 4 + [1] * 4 + [2, 3, 0]
+        expected = self.trace(*tokens)[-2:]
+        result = subprocess.run([PROBE, "--tail", "2", self.fixture, "0", *map(str, tokens)],
+                                capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([json.loads(line) for line in result.stdout.splitlines()], expected)
+
 
 if __name__ == "__main__":
     unittest.main()
