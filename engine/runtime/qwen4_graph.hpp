@@ -259,14 +259,20 @@ public:
             qwen4_profile::at_layer(static_cast<int>(index));
             qwen4_profile::Scope layer_scope("layer");
             auto& layer = *layers_[index];
+            if constexpr (requires { observe.before_layer(index, std::span<const float>(residual)); })
+                observe.before_layer(index, std::span<const float>(residual));
             if (ple_ && index == ple_layer_) {
                 qwen4_profile::Scope phase("ple");
                 ple_->apply(token, residual);
+                if constexpr (requires { observe.after_ple(std::span<const float>(residual)); })
+                    observe.after_ple(std::span<const float>(residual));
             }
             auto trace = layer.block.step_residual(std::move(residual), [&layer](auto input) {
                 qwen4_profile::Scope phase("qsa");
                 return layer.qsa->forward(input);
             });
+            if constexpr (requires { observe.after_attention(std::span<const float>(trace.attention_residual)); })
+                observe.after_attention(std::span<const float>(trace.attention_residual));
             auto moe = [&] {
                 qwen4_profile::Scope phase("moe");
 #ifdef SM120_QWEN4_CUDA

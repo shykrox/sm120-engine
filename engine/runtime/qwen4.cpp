@@ -13,12 +13,128 @@ static uint64_t natural(std::string_view input) {
     return value;
 }
 
-template<class T>
-static void array(const std::vector<T>& values) {
+template<class Range>
+static void array(const Range& values) {
     std::cout << '[';
     for (size_t index = 0; index < values.size(); ++index)
         std::cout << (index ? "," : "") << values[index];
     std::cout << ']';
+}
+
+static std::optional<sm120::Qwen4GpuMode> m13_ablation(std::string_view mode) {
+    const bool fast_hc = mode == "sgemv" || mode == "sgemv-ple";
+    const bool ple = mode == "serial-ple" || mode == "sgemv-ple";
+    if (mode != "serial" && !fast_hc && !ple)
+        return std::nullopt;
+    return sm120::Qwen4GpuMode{
+        .head_device = -2, .recurrence = true, .experts = true, .resident = true,
+        .hc = true, .dense = true, .qsa = true, .shared = true, .routed = true,
+        .greedy = true, .router = true, .fast_hc = fast_hc, .ple = ple,
+    };
+}
+
+class M13Trace {
+    size_t first_position_;
+    size_t position_ = 0;
+
+    static void field(std::string_view name, std::span<const float> values) {
+        std::cout << ",\"" << name << "\":";
+        array(values);
+    }
+
+public:
+    explicit M13Trace(size_t first_position) : first_position_(first_position) {}
+
+    bool observes(size_t position) const { return position >= first_position_; }
+
+    bool begin(size_t position) {
+        position_ = position;
+        return observes(position);
+    }
+
+    void before_layer(size_t layer, std::span<const float> residual) const {
+        std::cout << "{\"type\":\"layer\",\"position\":" << position_ << ",\"layer\":" << layer;
+        field("block_input", residual);
+    }
+
+    void after_ple(std::span<const float> residual) const { field("ple_output", residual); }
+
+    void after_attention(std::span<const float> residual) const { field("attention_residual", residual); }
+
+    void operator()(size_t, const sm120::Qwen4BlockTrace& block, const sm120::Qwen4MoeResult& moe,
+                    std::span<const float> residual) const {
+        field("attention_input", block.attention_input);
+        field("attention_inject", block.attention_inject);
+        if (!block.gdn_qkv.empty()) {
+            field("gdn_decay", block.gdn_decay);
+            field("gdn_beta", block.gdn_beta);
+            field("gdn_qkv", block.gdn_qkv);
+            field("gdn_z", block.gdn_z);
+            field("gdn_convolution", block.gdn_convolution);
+            field("gdn_recurrent", block.gdn_recurrent);
+            field("gdn_gated", block.gdn_gated);
+        }
+        field("attention_output", block.gdn_output);
+        field("ffn_input", block.ffn_input);
+        field("ffn_inject", block.ffn_inject);
+        field("router_logits", moe.logits);
+        std::cout << ",\"expert_ids\":";
+        array(moe.expert_ids);
+        field("expert_weights", moe.expert_weights);
+        std::cout << ",\"shared_logit\":" << moe.shared_logit << ",\"shared_weight\":" << moe.shared_weight;
+        field("routed", moe.routed);
+        field("shared", moe.shared);
+        field("moe_output", moe.output);
+        field("block_output", residual);
+        std::cout << "}\n";
+    }
+
+    void head(size_t position, std::span<const float> logits, const sm120::Qwen4TokenPolicy& tokens) const {
+        const auto best = tokens.greedy(logits);
+        size_t runner_up = logits.size();
+        for (size_t id = 0; id < logits.size(); ++id)
+            if (id != best && tokens.public_ids[id] && (runner_up == logits.size() || logits[id] > logits[runner_up]))
+                runner_up = id;
+        std::cout << "{\"type\":\"head\",\"position\":" << position << ",\"top1\":" << best
+                  << ",\"top2\":";
+        if (runner_up == logits.size())
+            std::cout << "null";
+        else
+            std::cout << runner_up;
+        field("logits", logits);
+        std::cout << "}\n";
+    }
+};
+
+static int trace_m13(int argc, char** argv) {
+    if (argc < 6)
+        throw std::invalid_argument("Usage: sm120-qwen4 trace-m13 PACK MODE FIRST_POSITION ID [ID ...]");
+    const std::string_view mode_name = argv[3];
+    const auto ablation = m13_ablation(mode_name);
+    if (mode_name != "cpu" && !ablation)
+        throw std::invalid_argument("Qwen4 trace mode must be cpu, serial, sgemv, serial-ple or sgemv-ple");
+#ifndef SM120_QWEN4_CUDA
+    if (ablation)
+        throw std::invalid_argument("use sm120-qwen4-cuda for CUDA traces");
+#endif
+    const auto first_position = natural(argv[4]);
+    if (first_position >= static_cast<uint64_t>(argc - 5))
+        throw std::invalid_argument("Qwen4 trace start is outside the forced history");
+    std::vector<uint64_t> ids;
+    for (int i = 5; i < argc; ++i)
+        ids.push_back(natural(argv[i]));
+    sm120::Qwen4Weights pack(argv[2], sm120::Qwen4Weights::Tensor::embedding);
+    std::cout << std::setprecision(std::numeric_limits<float>::max_digits10)
+              << "{\"type\":\"trace\",\"version\":1,\"mode\":\"" << mode_name
+              << "\",\"layers\":" << pack.configuration().at("num_hidden_layers").integer()
+              << ",\"first_position\":" << first_position << ",\"token_ids\":";
+    array(ids);
+    std::cout << "}\n";
+    M13Trace trace(first_position);
+    (void)sm120::qwen4_generate(pack, ids, 0, ablation.value_or(sm120::Qwen4GpuMode{}), &trace);
+    if (!std::cout)
+        throw std::runtime_error("failed to write Qwen4 trace");
+    return 0;
 }
 
 static void block_trace(const sm120::Qwen4BlockTrace& trace,
@@ -62,6 +178,7 @@ static void block_trace(const sm120::Qwen4BlockTrace& trace,
 }
 
 static int run_graph(std::string_view operation, int argc, char** argv) {
+    const auto ablation = operation.starts_with("generate-m13-") ? m13_ablation(operation.substr(13)) : std::nullopt;
     const bool detailed = operation == "graph-trace";
     const bool probe = operation == "graph-probe" || detailed;
     const bool native_w4a4 = operation == "generate-m13-w4a4";
@@ -70,7 +187,7 @@ static int run_graph(std::string_view operation, int argc, char** argv) {
     const bool device_route = operation == "generate-m13-device-route" || route_graph;
     const bool ple = operation == "generate-m12-ple" || device_route;
     const bool fast_hc = operation == "generate-m12-fast" || ple;
-    const bool router = operation == "generate-m12-router" || fast_hc;
+    const bool router = operation == "generate-m12-router" || fast_hc || ablation;
     const bool greedy = operation == "generate-m12-greedy" || router;
     const bool routed = operation == "generate-m12-routed" || greedy;
     const bool shared = operation == "generate-m12-shared" || routed;
@@ -85,7 +202,7 @@ static int run_graph(std::string_view operation, int argc, char** argv) {
     const bool generate = operation == "generate" || hybrid;
 #ifndef SM120_QWEN4_CUDA
     if (hybrid)
-        throw std::invalid_argument("use sm120-qwen4-cuda for generate-gpu-head");
+        throw std::invalid_argument("use sm120-qwen4-cuda for CUDA generation");
 #endif
     const int first = hybrid && !dual_head ? 5 : probe || generate ? 4 : 3;
     if (argc <= first)
@@ -157,9 +274,12 @@ static int run_graph(std::string_view operation, int argc, char** argv) {
         }
     } else {
         const int device = dual_head ? -2 : hybrid ? static_cast<int>(gpu) : -1;
-        const auto result = sm120::qwen4_generate(pack, ids, parameter,
+        const auto result = sm120::qwen4_generate(pack, ids, parameter, ablation.value_or(sm120::Qwen4GpuMode
             {.head_device = device, .recurrence = recurrence, .experts = gpu_experts,
-             .resident = resident, .hc = hc, .dense = dense, .qsa = qsa, .shared = shared, .routed = routed, .greedy = greedy, .router = router, .fast_hc = fast_hc, .ple = ple, .device_route = device_route, .route_graph = route_graph, .grouped_q8 = grouped_q8, .native_w4a4 = native_w4a4});
+             .resident = resident, .hc = hc, .dense = dense, .qsa = qsa, .shared = shared,
+             .routed = routed, .greedy = greedy, .router = router, .fast_hc = fast_hc, .ple = ple,
+             .device_route = device_route, .route_graph = route_graph, .grouped_q8 = grouped_q8,
+             .native_w4a4 = native_w4a4}));
         std::cout << "{\"backend\":\"" << (resident ? operation.substr(9) : gpu_experts ? "cpu+cuda-gdn+w4a16+q6-head-tp2" :
                       recurrence ? "cpu+cuda-gdn+cuda-q6-head-tp2" :
                       dual_head ? "cpu+cuda-q6-head-tp2" : hybrid ? "cpu+cuda-q6-head" : "cpu") << "\",\"layers_executed\":"
@@ -193,6 +313,8 @@ static int run_graph(std::string_view operation, int argc, char** argv) {
 int main(int argc, char** argv) try {
     using Weights = sm120::Qwen4Weights;
     const std::string_view operation = argc > 1 ? argv[1] : "";
+    if (operation == "trace-m13")
+        return trace_m13(argc, argv);
     if (operation == "generate" || operation == "generate-gpu-head" || operation == "generate-dual-head" ||
         operation == "generate-dual-gdn" || operation == "generate-dual-ops" ||
         operation == "generate-m12-resident" || operation == "generate-m12-hc" ||
@@ -202,6 +324,7 @@ int main(int argc, char** argv) try {
         operation == "generate-m12-fast" || operation == "generate-m12-ple" ||
         operation == "generate-m13-device-route" || operation == "generate-m13-route-graph" ||
         operation == "generate-m13-grouped" || operation == "generate-m13-w4a4" ||
+        (operation.starts_with("generate-m13-") && m13_ablation(operation.substr(13))) ||
         operation == "forward" || operation == "graph-probe" || operation == "graph-trace")
         return run_graph(operation, argc, argv);
     if (operation == "tokenizer-json" && argc == 3) {
@@ -216,6 +339,7 @@ int main(int argc, char** argv) try {
         throw std::runtime_error(
             "Usage: sm120-qwen4 generate PACK.ninfer NEW_TOKENS TOKEN_ID [TOKEN_ID ...]\n"
             "       sm120-qwen4 forward PACK.ninfer TOKEN_ID [TOKEN_ID ...]\n"
+            "       sm120-qwen4 trace-m13 PACK.ninfer MODE FIRST_POSITION TOKEN_ID [TOKEN_ID ...]\n"
             "       sm120-qwen4 graph-probe PACK.ninfer DEPTH TOKEN_ID [TOKEN_ID ...]\n"
             "       sm120-qwen4 tokenizer-json PACK.ninfer\n"
             "       sm120-qwen4 embed PACK.ninfer TOKEN_ID [TOKEN_ID ...]\n"
