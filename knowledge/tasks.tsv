@@ -119,3 +119,6 @@ F009-PROFILE	hardware_profiler	Review	reports/fixes/f009.md	Nsight Systems avant
 F010-CAPY	inference_engine_auditor	Review	reports/fixes/f010-capy-execution.md	Chemins code, binaires et traces observées distingués ; capture nœud par nœud échouée
 F010-PARITY	independent_validator	Review	reports/fixes/f010-kernel-comparison.md	Trois positions forcées ; comparer les résidus des 40 couches et élargir les trajectoires
 F010-FORMAT	model_compiler_specialist	Review	reports/fixes/f010-model-format.md	Index versionné proposé sans duplication ; prototype et qualification restent à réaliser
+F011-COMPILER	model_compiler_specialist	Review	reports/fixes/f011-compiler.md	Index vérifié sur le pack réel ; intégration au chargement du runtime et profils de placement complets restent ouverts
+F011-TP2	multi_gpu_specialist	Review	reports/fixes/f011-tp2.md	Seules les projections Q et gate QSA sont réparties ; TP2 complet et gain reproductible restent à démontrer
+F011-NUMERICS	independent_validator	Review	reports/fixes/f011-numerics.md	Résidus F009 et fusion identiques sur un témoin ; première opération divergente CapyFlash non localisée

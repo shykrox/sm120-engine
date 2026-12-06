@@ -1,0 +1,304 @@
+{
+  "position": 9,
+  "input_ids": [
+    2229,
+    5631,
+    1725,
+    56485,
+    13,
+    1900,
+    5631,
+    1725,
+    56485,
+    13
+  ],
+  "f009_f011_logits_bitwise_equal": true,
+  "first_bit_difference_f009_f011": null,
+  "scope": "Capy eager prefill and F009/F011 resident single-token prefill; Capy residuals and ID attestation are separate runs of the same prompt; matching post-MoE tap; scheduling and precision differ",
+  "layers": [
+    {
+      "layer": 0,
+      "gpu": 0,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.0024026585494909733,
+      "capy_max_abs": 0.001953125
+    },
+    {
+      "layer": 1,
+      "gpu": 1,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.0029576525928474385,
+      "capy_max_abs": 0.001953125
+    },
+    {
+      "layer": 2,
+      "gpu": 0,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.0040038226227684095,
+      "capy_max_abs": 0.001953125
+    },
+    {
+      "layer": 3,
+      "gpu": 1,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.005121633214565813,
+      "capy_max_abs": 0.00390625
+    },
+    {
+      "layer": 4,
+      "gpu": 0,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.005690001829047635,
+      "capy_max_abs": 0.00390625
+    },
+    {
+      "layer": 5,
+      "gpu": 1,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.007677219030343001,
+      "capy_max_abs": 0.00390625
+    },
+    {
+      "layer": 6,
+      "gpu": 0,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.00817350505926838,
+      "capy_max_abs": 0.00390625
+    },
+    {
+      "layer": 7,
+      "gpu": 1,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.008947943520455698,
+      "capy_max_abs": 0.00390625
+    },
+    {
+      "layer": 8,
+      "gpu": 0,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.01073913306025619,
+      "capy_max_abs": 0.00390625
+    },
+    {
+      "layer": 9,
+      "gpu": 1,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.016575665877075374,
+      "capy_max_abs": 0.00799560546875
+    },
+    {
+      "layer": 10,
+      "gpu": 0,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.06365364152565936,
+      "capy_max_abs": 0.01873779296875
+    },
+    {
+      "layer": 11,
+      "gpu": 1,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.07559004374424463,
+      "capy_max_abs": 0.0283203125
+    },
+    {
+      "layer": 12,
+      "gpu": 0,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.12492257219076318,
+      "capy_max_abs": 0.056640625
+    },
+    {
+      "layer": 13,
+      "gpu": 1,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.11396645396217019,
+      "capy_max_abs": 0.076171875
+    },
+    {
+      "layer": 14,
+      "gpu": 0,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.09123367035344288,
+      "capy_max_abs": 0.083984375
+    },
+    {
+      "layer": 15,
+      "gpu": 1,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.11785042868442829,
+      "capy_max_abs": 0.099609375
+    },
+    {
+      "layer": 16,
+      "gpu": 0,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.12828271395936314,
+      "capy_max_abs": 0.117919921875
+    },
+    {
+      "layer": 17,
+      "gpu": 1,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.13972877232251651,
+      "capy_max_abs": 0.16796875
+    },
+    {
+      "layer": 18,
+      "gpu": 0,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.12665065597670927,
+      "capy_max_abs": 0.193359375
+    },
+    {
+      "layer": 19,
+      "gpu": 1,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.13450922572982454,
+      "capy_max_abs": 0.193359375
+    },
+    {
+      "layer": 20,
+      "gpu": 0,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.13918202702968643,
+      "capy_max_abs": 0.203125
+    },
+    {
+      "layer": 21,
+      "gpu": 1,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.14993228605642336,
+      "capy_max_abs": 0.216796875
+    },
+    {
+      "layer": 22,
+      "gpu": 0,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.12640154529636483,
+      "capy_max_abs": 0.3603515625
+    },
+    {
+      "layer": 23,
+      "gpu": 1,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.14679773985365835,
+      "capy_max_abs": 0.5
+    },
+    {
+      "layer": 24,
+      "gpu": 0,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.1521826486560036,
+      "capy_max_abs": 0.5
+    },
+    {
+      "layer": 25,
+      "gpu": 1,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.14536559054407447,
+      "capy_max_abs": 0.5546875
+    },
+    {
+      "layer": 26,
+      "gpu": 0,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.1463114752264695,
+      "capy_max_abs": 0.8671875
+    },
+    {
+      "layer": 27,
+      "gpu": 1,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.14873887053458537,
+      "capy_max_abs": 0.8828125
+    },
+    {
+      "layer": 28,
+      "gpu": 0,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.1494001145983123,
+      "capy_max_abs": 0.875
+    },
+    {
+      "layer": 29,
+      "gpu": 1,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.13589197553848703,
+      "capy_max_abs": 0.953125
+    },
+    {
+      "layer": 30,
+      "gpu": 0,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.13886189679867356,
+      "capy_max_abs": 0.9609375
+    },
+    {
+      "layer": 31,
+      "gpu": 1,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.1436901769961548,
+      "capy_max_abs": 0.96875
+    },
+    {
+      "layer": 32,
+      "gpu": 0,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.1457550533214482,
+      "capy_max_abs": 0.9921875
+    },
+    {
+      "layer": 33,
+      "gpu": 1,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.1219034938383878,
+      "capy_max_abs": 1.2109375
+    },
+    {
+      "layer": 34,
+      "gpu": 0,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.12420225610563344,
+      "capy_max_abs": 1.191925048828125
+    },
+    {
+      "layer": 35,
+      "gpu": 1,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.1247027101437501,
+      "capy_max_abs": 1.18408203125
+    },
+    {
+      "layer": 36,
+      "gpu": 0,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.13618968284261765,
+      "capy_max_abs": 1.5234375
+    },
+    {
+      "layer": 37,
+      "gpu": 1,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.13527738788325191,
+      "capy_max_abs": 1.4140625
+    },
+    {
+      "layer": 38,
+      "gpu": 0,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.13743704395791714,
+      "capy_max_abs": 1.4375
+    },
+    {
+      "layer": 39,
+      "gpu": 1,
+      "f009_f011_bitwise_equal": true,
+      "capy_relative_l2": 0.13132167081934248,
+      "capy_max_abs": 2.375
+    }
+  ],
+  "capy_final_hidden_sha256": {
+    "capture": "bb439939750d73379a0f774a8e20713698308234338367fb9ee8aa2393f3cf11",
+    "attested_replay": "bb439939750d73379a0f774a8e20713698308234338367fb9ee8aa2393f3cf11"
+  }
+}

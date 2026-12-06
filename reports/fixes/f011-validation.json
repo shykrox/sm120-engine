@@ -1,0 +1,42 @@
+{
+  "f004-final.manifest.json": {
+    "returncode": 0,
+    "container_removed": true
+  },
+  "f006-error-recovery-1.manifest.json": {
+    "returncode": 0,
+    "container_removed": true
+  },
+  "f007-error-recovery-1.manifest.json": {
+    "returncode": 0,
+    "container_removed": true
+  },
+  "f007-hc-error-recovery-1.manifest.json": {
+    "returncode": 0,
+    "container_removed": true
+  },
+  "f007-resident-transaction-1.manifest.json": {
+    "returncode": 0,
+    "container_removed": true
+  },
+  "f011-head-recovery-1.manifest.json": {
+    "returncode": 0,
+    "container_removed": true
+  },
+  "q8-final-memcheck.manifest.json": {
+    "returncode": 0,
+    "container_removed": true
+  },
+  "qsa-tp2-memcheck.manifest.json": {
+    "returncode": 0,
+    "container_removed": true
+  },
+  "head-recovery.manifest.json": {
+    "returncode": 0,
+    "container_removed": true
+  },
+  "head-recovery-memcheck.manifest.json": {
+    "returncode": 0,
+    "container_removed": true
+  }
+}

@@ -93,3 +93,9 @@ Le TP2 BF16 avec draft peut activer --dflash2-tiled-top-k. Le contrôle --verify
 ### Qwen4 M13
 
 `sm120-qwen4-cuda generate-m13-residual PACK.ninfer NEW_TOKENS --prefill-chunk 32 ID...` active le chemin résiduel P2P, le MoE CUDA capturé et le prefill layer-major. Les projections Q8 GDN et QSA utilisent des lots multi-token, tandis que certaines opérations causales et les experts restent ordonnés token par token. Les variantes `generate-m13-device-route`, `generate-m13-route-graph` et `generate-m13-grouped` servent aux ablations. `generate-m13-residual-w4a4` active la quantification CUDA expérimentale des activations des experts routés. La valeur de chunk par défaut est 1. [Reproduction et contrat](../reports/mission-13/benchmark.md)
+
+### F011 — Index de modèle et chemins expérimentaux
+
+`engine/compiler/f011_ninfer_index.py --revision REV compile PACK` produit un index JSONL de vues sur les parties NInfer sans copier ni requantifier les poids ; `--execution-plans` ajoute les plans bornés F009 et `verify` contrôle la cohérence de l'index avec les parties. La provenance de la révision doit être vérifiée séparément. Le consommateur C++ suppose un index préalablement vérifié et un répertoire stable. Le runtime de génération n'utilise pas encore cet index comme loader. [Format et commandes](../reports/fixes/f011-compiler.md)
+
+La compilation explicite `SM120_F011_Q8_GROUP` active le groupement des projections Q8 compatibles ; le mode `generate-f011-qsa-tp2` ne répartit que les projections Q et gate QSA, pas l'attention complète. Ces chemins restent expérimentaux. [Résultats et limites](../reports/fixes/f011.md)

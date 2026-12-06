@@ -95,3 +95,7 @@ Sur trois paires alternées, le mode expérimental combinant HC spécialisé, t�
 ## Audit F010
 
 Trois paires courtes non instrumentées donnent 12,025 ms/token F009 et 5,339 ms/token CapyFlash v0.17.1 selon des frontières de chronométrage différentes. Les traces séparent graphes agrégés et chemin eager ; le traçage nœud par nœud a échoué. Trois préfixes à historique imposé conservent le top-1 et le top-5 mais présentent des écarts de logits ; la parité générale et la première divergence intermédiaire restent ouvertes. [Audit](reports/fixes/f010.md) · [Feuille de route](reports/fixes/f010-roadmap.md)
+
+## Correctif F011
+
+La fusion des projections Q8 partageant une entrée réduit la médiane de 11,970 à 11,138 ms/token sur le témoin court, avec 32 IDs et logits finaux identiques sur trois paires par contexte. L’index NInfer sans requantification et un prototype partiel QSA sur deux GPU sont disponibles ; TP2 GDN/QSA complet, EP2 et qualification générale restent ouverts. [Résultats et limites](reports/fixes/f011.md)

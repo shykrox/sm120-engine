@@ -23,7 +23,7 @@ python3 -B benchmarks/mission-12/run_profile.py \
   > engine/build/f011-f009-residual-trace/position-09.json
 ```
 
-La qualification suivante compare les logits du binaire instrumenté à ceux de F009 sans capture, sur le même historique et les mêmes options, puis vérifie la correspondance des 40 couches au témoin Capy. Les copies synchrones perturbent l’ordonnancement. Le JSON de capture omet les durées et la commande est réservée à la vérification numérique. Le prototype a été relu au code. La construction du binaire de capture et l’exécution sur GPU restent à vérifier.
+Les deux builds instrumentés F009 et F011 ont été exécutés sur le même historique : les 40 résidus et les 248 320 logits sont identiques bit à bit. Comparés aux captures Capy F010, la L2 relative vaut 0,2403 % dès le bloc 0 et atteint 15,2183 % au bloc 24 ; la première opération responsable reste inconnue. Les captures Capy et l’attestation des IDs proviennent de deux exécutions distinctes, dont les tenseurs cachés finaux ont la même empreinte SHA-256. Les copies synchrones perturbent l’ordonnancement ; ces mesures ne sont pas des benchmarks. [Résultats](f011-residual-results.json) · [Analyse](f011-numerics.md)
 
 ## Vérification du nettoyage
 
