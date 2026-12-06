@@ -33,6 +33,7 @@ private:
     static constexpr std::string_view entry_magic{"NINFER\0\3", 8};
     static constexpr std::string_view part_magic{"NINPRT\0\3", 8};
 
+    std::filesystem::path source_path_;
     std::vector<Part> parts_;
     detail::Json directory_;
     std::unordered_map<std::string, const detail::Json*> objects_;
@@ -212,11 +213,14 @@ private:
     }
 
 public:
+    const std::filesystem::path& source_path() const noexcept { return source_path_; }
+
     Qwen4Weights(const Qwen4Weights&) = delete;
     Qwen4Weights& operator=(const Qwen4Weights&) = delete;
 
     Qwen4Weights(const std::filesystem::path& path, Tensor tensor) {
         const auto entry = std::filesystem::canonical(path);
+        source_path_ = entry;
         auto file = open(entry);
         Header header{};
         read(file, 0, header);

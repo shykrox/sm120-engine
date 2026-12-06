@@ -1,6 +1,8 @@
 #pragma once
 
 #include "qwen4_graph.hpp"
+#include "../model_formats/f011_ninfer_index.hpp"
+#include <cstdlib>
 #include "qwen4_head.hpp"
 #include "qwen4_ple.hpp"
 #include "qwen4_qsa.hpp"
@@ -149,8 +151,15 @@ Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>& 
     std::unique_ptr<Qwen4CudaExperts> experts0, experts1;
     if (mode.resident) {
         std::array<std::vector<size_t>, 2> placement;
-        for (size_t layer = 0; layer < depth; ++layer)
-            placement[layer % 2].push_back(layer);
+        if (const char* path = std::getenv("SM120_F012_INDEX")) {
+            if (!*path)
+                throw std::invalid_argument("SM120_F012_INDEX must name a verified F011 index");
+            F011NinferIndex index(path, pack.source_path());
+            placement = index.f009_placement(depth, pack.vocab_size());
+        } else {
+            for (size_t layer = 0; layer < depth; ++layer)
+                placement[layer % 2].push_back(layer);
+        }
         experts0 = std::make_unique<Qwen4CudaExperts>(pack, 0, placement[0], mode.routed, mode.native_w4a4);
         experts1 = std::make_unique<Qwen4CudaExperts>(pack, 1, placement[1], mode.routed, mode.native_w4a4);
     } else if (mode.experts) {

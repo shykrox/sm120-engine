@@ -50,7 +50,7 @@ $(BUILD)/test-packed: tests/packed.cpp model_formats/packed_v1.hpp
 .PHONY: qwen4 test-qwen4
 qwen4: $(BUILD)/sm120-qwen4
 
-$(BUILD)/sm120-qwen4: runtime/qwen4.cpp $(wildcard runtime/qwen4_*.hpp) moe/qwen4_experts.hpp model_formats/qwen4_weights.hpp model_formats/model.hpp
+$(BUILD)/sm120-qwen4: runtime/qwen4.cpp $(wildcard runtime/qwen4_*.hpp) moe/qwen4_experts.hpp model_formats/qwen4_weights.hpp model_formats/model.hpp model_formats/f011_ninfer_index.hpp
 	mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) $< -o $@
 
@@ -88,7 +88,7 @@ $(BUILD)/test-qwen4-prefill: tests/qwen4_prefill.cpp memory/state_transaction.hp
 .PHONY: qwen4-cuda
 qwen4-cuda: $(BUILD)/sm120-qwen4-cuda
 
-$(BUILD)/qwen4-main-cuda.o: runtime/qwen4.cpp $(wildcard runtime/qwen4_*.hpp) moe/qwen4_experts.hpp model_formats/qwen4_weights.hpp $(wildcard backends/qwen4_*_cuda.hpp)
+$(BUILD)/qwen4-main-cuda.o: runtime/qwen4.cpp $(wildcard runtime/qwen4_*.hpp) moe/qwen4_experts.hpp model_formats/qwen4_weights.hpp model_formats/f011_ninfer_index.hpp $(wildcard backends/qwen4_*_cuda.hpp)
 	mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) $(QWEN4_PROFILE_FLAGS) -DSM120_QWEN4_CUDA -c $< -o $@
 

@@ -261,6 +261,32 @@ class ViewIndexTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(result.stdout, b"")
 
+    def test_native_runtime_profile_rejects_malformed_placement(self):
+        if self.probe is None:
+            self.skipTest("pass --probe to exercise the C++ consumer")
+        paths, _ = fixture(self.folder)
+        manifest = self.folder / "fixture.index"
+        records = list(index.records(paths[0], REVISION))
+        write = lambda values: manifest.write_text("".join(json.dumps(x, separators=(",", ":")) + "\n" for x in values))
+        write(records)
+        args = [self.probe, str(paths[0]), str(manifest), "--profile", "2"]
+        self.assertEqual(subprocess.check_output(args).decode().strip(), "0,1")
+        profile = next(r for r in records if r.get("name") == "f009-layer-parity")
+        import copy
+        for mutation in (
+                lambda p: p["ranks"][0].update(layers=[1]),
+                lambda p: p["ranks"][0].update(layers=[]),
+                lambda p: p["ranks"][1].update(rank=0),
+                lambda p: p["ranks"][1].update(q6_head_rows=[0, 4]),
+                lambda p: p.update(status="experimental")):
+            mutated = copy.deepcopy(records)
+            profile = next(r for r in mutated if r.get("name") == "f009-layer-parity")
+            mutation(profile)
+            write(mutated)
+            self.assertNotEqual(subprocess.run(args, capture_output=True).returncode, 0)
+        write(records + [copy.deepcopy(next(r for r in records if r.get("name") == "f009-layer-parity"))])
+        self.assertNotEqual(subprocess.run(args, capture_output=True).returncode, 0)
+
     def test_native_projection_preserves_codes_scales_and_divisor_bits(self):
         if self.probe is None:
             self.skipTest("pass --probe to exercise the C++ consumer")

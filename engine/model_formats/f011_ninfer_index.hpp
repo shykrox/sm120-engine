@@ -149,6 +149,43 @@ public:
             throw std::runtime_error("F011 multipart payload total mismatch");
     }
 
+    // Only the F009 parity profile is currently executable by Qwen4Graph.  Check
+    // it against the graph's hard-coded ownership contract before allocating.
+    std::array<std::vector<size_t>, 2> f009_placement(size_t layers, size_t vocab) {
+        if (!layers || !vocab || vocab % 2)
+            throw std::runtime_error("invalid F009 profile geometry");
+        std::array<std::vector<size_t>, 2> result;
+        bool found = false;
+        detail::Json record;
+        while (next(record)) {
+            if (record.at("type").str() != "profile" || record.at("name").str() != "f009-layer-parity")
+                continue;
+            if (found || record.at("status").str() != "reference-placement")
+                throw std::runtime_error("duplicate or invalid F009 profile");
+            found = true;
+            const auto& ranks = array(record.at("ranks"), 2);
+            for (size_t rank = 0; rank != 2; ++rank) {
+                const auto& item = ranks[rank];
+                const auto& rows = array(item.at("q6_head_rows"), 2);
+                if (item.at("rank").integer() != rank || rows[0].integer() != rank * (vocab / 2) ||
+                    rows[1].integer() != (rank + 1) * (vocab / 2) ||
+                    item.at("layers").type != detail::Json::array)
+                    throw std::runtime_error("invalid F009 rank or head shard");
+                for (const auto& layer : item.at("layers").list) {
+                    const auto value = layer.integer();
+                    if (value >= layers || value % 2 != rank || value != rank + 2 * result[rank].size())
+                        throw std::runtime_error("F009 layer placement is incompatible with runtime");
+                    result[rank].push_back(static_cast<size_t>(value));
+                }
+                if (result[rank].size() != (layers + 1 - rank) / 2)
+                    throw std::runtime_error("incomplete F009 layer placement");
+            }
+        }
+        if (!found)
+            throw std::runtime_error("missing F009 placement profile");
+        return result;
+    }
+
     // Scan the index in order and retain only object bounds and the requested binding.
     View find_view(const std::string& binding) {
         detail::Json record;

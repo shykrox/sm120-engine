@@ -124,6 +124,21 @@ int main(int argc, char** argv) {
     }
     try {
         sm120::F011NinferIndex index(argv[2], argv[1]);
+        if (std::string_view(argv[3]) == "--profile") {
+            sm120::Qwen4Weights pack(argv[1], sm120::Qwen4Weights::Tensor::embedding);
+            const auto depth = number(argv[4]);
+            if (depth != pack.configuration().at("num_hidden_layers").integer())
+                throw std::runtime_error("profile depth differs from checkpoint");
+            auto ranks = index.f009_placement(depth, pack.vocab_size());
+            std::vector<size_t> owner(depth, 2);
+            for (size_t rank = 0; rank < ranks.size(); ++rank)
+                for (const auto layer : ranks[rank])
+                    owner[layer] = rank;
+            for (size_t layer = 0; layer < depth; ++layer)
+                std::cout << (layer ? "," : "") << owner[layer];
+            std::cout << '\n';
+            return 0;
+        }
         const std::string binding_name = argv[3];
         const auto view = index.find_view(binding_name);
         sm120::Qwen4Weights pack(argv[1], sm120::Qwen4Weights::Tensor::embedding);
