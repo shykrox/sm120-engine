@@ -1,0 +1,840 @@
+{
+  "decode_summary": {
+    "decode_wall_median_ms": 1090.536084,
+    "decode_exclusive_medians_ms": {
+      "embedding": 0.009267,
+      "gdn": 339.850557,
+      "hc": 108.527307,
+      "head": 2.190318,
+      "layer": 0.241288,
+      "moe": 504.729191,
+      "payload_read": 35.894719,
+      "ple": 7.031588,
+      "qsa": 92.163845,
+      "residual": 0.057329,
+      "token": 0.025237
+    },
+    "decode_gpu_union_ms": {
+      "gpu_kernel_union_ns": 4.324137,
+      "gpu_copy_union_ns": 21.662589,
+      "gpu_busy_union_ns": 25.968773,
+      "cuda_sync_union_ns": 0.541834
+    }
+  },
+  "prefill_head_ns": 2469267,
+  "tokens": [
+    {
+      "phase": "prefill",
+      "position": 0,
+      "exclusive_ns": {
+        "payload_read": 35580086,
+        "embedding": 10841,
+        "hc": 108927022,
+        "gdn": 341253193,
+        "moe": 505262663,
+        "residual": 50097,
+        "layer": 274228,
+        "ple": 7060454,
+        "qsa": 92294161,
+        "token": 26184
+      },
+      "inclusive_ns": {
+        "payload_read": 35580086,
+        "embedding": 21862,
+        "hc": 108927022,
+        "gdn": 341253193,
+        "moe": 540783367,
+        "residual": 50097,
+        "layer": 1090690883,
+        "ple": 7108815,
+        "qsa": 92294161,
+        "token": 1090738929
+      },
+      "minor_faults": 831,
+      "major_faults": 0,
+      "gpu_kernel_count": 990,
+      "gpu_copy_count": 4020,
+      "gpu_kernel_union_ns": 3771632,
+      "gpu_copy_union_ns": 21769047,
+      "gpu_busy_union_ns": 25540679,
+      "gpu_busy_by_device_ns": {
+        "0": 12745275,
+        "1": 12795404
+      },
+      "gpu_copy_bytes": {
+        "1": 570170880,
+        "2": 4423680
+      },
+      "cuda_launch_calls": 990,
+      "cuda_sync_calls": 990,
+      "cuda_malloc_calls": 0,
+      "cuda_sync_union_ns": 574851
+    },
+    {
+      "phase": "prefill",
+      "position": 1,
+      "exclusive_ns": {
+        "payload_read": 37692768,
+        "embedding": 9389,
+        "hc": 108773640,
+        "gdn": 340843891,
+        "moe": 503312220,
+        "residual": 45947,
+        "layer": 216415,
+        "ple": 7050829,
+        "qsa": 92273993,
+        "token": 22444
+      },
+      "inclusive_ns": {
+        "payload_read": 37692768,
+        "embedding": 13486,
+        "hc": 108773640,
+        "gdn": 340843891,
+        "moe": 540950750,
+        "residual": 45947,
+        "layer": 1090205606,
+        "ple": 7100970,
+        "qsa": 92273993,
+        "token": 1090241536
+      },
+      "minor_faults": 827,
+      "major_faults": 0,
+      "gpu_kernel_count": 990,
+      "gpu_copy_count": 4020,
+      "gpu_kernel_union_ns": 3772010,
+      "gpu_copy_union_ns": 21666912,
+      "gpu_busy_union_ns": 25438922,
+      "gpu_busy_by_device_ns": {
+        "0": 12720099,
+        "1": 12718823
+      },
+      "gpu_copy_bytes": {
+        "1": 570170880,
+        "2": 4423680
+      },
+      "cuda_launch_calls": 990,
+      "cuda_sync_calls": 990,
+      "cuda_malloc_calls": 0,
+      "cuda_sync_union_ns": 541580
+    },
+    {
+      "phase": "prefill",
+      "position": 2,
+      "exclusive_ns": {
+        "payload_read": 36547250,
+        "embedding": 7754,
+        "hc": 108466127,
+        "gdn": 340365650,
+        "moe": 504600200,
+        "residual": 54263,
+        "layer": 257533,
+        "ple": 7064300,
+        "qsa": 91989565,
+        "token": 24677
+      },
+      "inclusive_ns": {
+        "payload_read": 36547250,
+        "embedding": 11922,
+        "hc": 108466127,
+        "gdn": 340365650,
+        "moe": 541090190,
+        "residual": 54263,
+        "layer": 1089340720,
+        "ple": 7117392,
+        "qsa": 91989565,
+        "token": 1089377319
+      },
+      "minor_faults": 829,
+      "major_faults": 0,
+      "gpu_kernel_count": 990,
+      "gpu_copy_count": 4020,
+      "gpu_kernel_union_ns": 3772343,
+      "gpu_copy_union_ns": 21573592,
+      "gpu_busy_union_ns": 25345935,
+      "gpu_busy_by_device_ns": {
+        "0": 12658414,
+        "1": 12687521
+      },
+      "gpu_copy_bytes": {
+        "1": 570170880,
+        "2": 4423680
+      },
+      "cuda_launch_calls": 990,
+      "cuda_sync_calls": 990,
+      "cuda_malloc_calls": 0,
+      "cuda_sync_union_ns": 555562
+    },
+    {
+      "phase": "prefill",
+      "position": 3,
+      "exclusive_ns": {
+        "payload_read": 36688727,
+        "embedding": 8105,
+        "hc": 108195854,
+        "gdn": 339411582,
+        "moe": 502538774,
+        "residual": 50375,
+        "layer": 236998,
+        "ple": 7024786,
+        "qsa": 91821326,
+        "token": 24107
+      },
+      "inclusive_ns": {
+        "payload_read": 36688727,
+        "embedding": 11882,
+        "hc": 108195854,
+        "gdn": 339411582,
+        "moe": 539175031,
+        "residual": 50375,
+        "layer": 1085964645,
+        "ple": 7073479,
+        "qsa": 91821326,
+        "token": 1086000634
+      },
+      "minor_faults": 830,
+      "major_faults": 0,
+      "gpu_kernel_count": 990,
+      "gpu_copy_count": 4020,
+      "gpu_kernel_union_ns": 3766846,
+      "gpu_copy_union_ns": 21656850,
+      "gpu_busy_union_ns": 25423696,
+      "gpu_busy_by_device_ns": {
+        "0": 12668664,
+        "1": 12755032
+      },
+      "gpu_copy_bytes": {
+        "1": 570170880,
+        "2": 4423680
+      },
+      "cuda_launch_calls": 990,
+      "cuda_sync_calls": 990,
+      "cuda_malloc_calls": 0,
+      "cuda_sync_union_ns": 568788
+    },
+    {
+      "phase": "prefill",
+      "position": 4,
+      "exclusive_ns": {
+        "payload_read": 36543242,
+        "embedding": 8756,
+        "hc": 108297193,
+        "gdn": 339614392,
+        "moe": 502622080,
+        "residual": 56120,
+        "layer": 217678,
+        "ple": 7013974,
+        "qsa": 91903722,
+        "token": 23495
+      },
+      "inclusive_ns": {
+        "payload_read": 36543242,
+        "embedding": 12604,
+        "hc": 108297193,
+        "gdn": 339614392,
+        "moe": 539112690,
+        "residual": 56120,
+        "layer": 1086264553,
+        "ple": 7062758,
+        "qsa": 91903722,
+        "token": 1086300652
+      },
+      "minor_faults": 815,
+      "major_faults": 0,
+      "gpu_kernel_count": 990,
+      "gpu_copy_count": 4020,
+      "gpu_kernel_union_ns": 3768402,
+      "gpu_copy_union_ns": 21691537,
+      "gpu_busy_union_ns": 25459939,
+      "gpu_busy_by_device_ns": {
+        "0": 12674777,
+        "1": 12785162
+      },
+      "gpu_copy_bytes": {
+        "1": 570170880,
+        "2": 4423680
+      },
+      "cuda_launch_calls": 990,
+      "cuda_sync_calls": 990,
+      "cuda_malloc_calls": 0,
+      "cuda_sync_union_ns": 557981
+    },
+    {
+      "phase": "prefill",
+      "position": 5,
+      "exclusive_ns": {
+        "payload_read": 37235216,
+        "embedding": 8517,
+        "hc": 109094924,
+        "gdn": 340470248,
+        "moe": 504731062,
+        "residual": 53066,
+        "layer": 246896,
+        "ple": 7019835,
+        "qsa": 92075728,
+        "token": 22652
+      },
+      "inclusive_ns": {
+        "payload_read": 37235216,
+        "embedding": 11592,
+        "hc": 109094924,
+        "gdn": 340470248,
+        "moe": 541915100,
+        "residual": 53066,
+        "layer": 1090923900,
+        "ple": 7067938,
+        "qsa": 92075728,
+        "token": 1090958144
+      },
+      "minor_faults": 833,
+      "major_faults": 0,
+      "gpu_kernel_count": 990,
+      "gpu_copy_count": 4020,
+      "gpu_kernel_union_ns": 3766483,
+      "gpu_copy_union_ns": 21545822,
+      "gpu_busy_union_ns": 25312305,
+      "gpu_busy_by_device_ns": {
+        "0": 12643860,
+        "1": 12668445
+      },
+      "gpu_copy_bytes": {
+        "1": 570170880,
+        "2": 4423680
+      },
+      "cuda_launch_calls": 990,
+      "cuda_sync_calls": 990,
+      "cuda_malloc_calls": 0,
+      "cuda_sync_union_ns": 574826
+    },
+    {
+      "phase": "prefill",
+      "position": 6,
+      "exclusive_ns": {
+        "payload_read": 37008039,
+        "embedding": 7765,
+        "hc": 108310376,
+        "gdn": 339752211,
+        "moe": 502047025,
+        "residual": 52630,
+        "layer": 215174,
+        "ple": 7024308,
+        "qsa": 92027958,
+        "token": 22422
+      },
+      "inclusive_ns": {
+        "payload_read": 37008039,
+        "embedding": 11783,
+        "hc": 108310376,
+        "gdn": 339752211,
+        "moe": 539005593,
+        "residual": 52630,
+        "layer": 1086433703,
+        "ple": 7069761,
+        "qsa": 92027958,
+        "token": 1086467908
+      },
+      "minor_faults": 841,
+      "major_faults": 0,
+      "gpu_kernel_count": 990,
+      "gpu_copy_count": 4020,
+      "gpu_kernel_union_ns": 3760879,
+      "gpu_copy_union_ns": 21635441,
+      "gpu_busy_union_ns": 25396320,
+      "gpu_busy_by_device_ns": {
+        "0": 12707963,
+        "1": 12688357
+      },
+      "gpu_copy_bytes": {
+        "1": 570170880,
+        "2": 4423680
+      },
+      "cuda_launch_calls": 990,
+      "cuda_sync_calls": 990,
+      "cuda_malloc_calls": 0,
+      "cuda_sync_union_ns": 555346
+    },
+    {
+      "phase": "prefill",
+      "position": 7,
+      "exclusive_ns": {
+        "payload_read": 36360279,
+        "embedding": 8035,
+        "hc": 108342335,
+        "gdn": 339623238,
+        "moe": 503260121,
+        "residual": 48965,
+        "layer": 229981,
+        "ple": 7023399,
+        "qsa": 92026474,
+        "token": 22295
+      },
+      "inclusive_ns": {
+        "payload_read": 36360279,
+        "embedding": 11722,
+        "hc": 108342335,
+        "gdn": 339623238,
+        "moe": 539568127,
+        "residual": 48965,
+        "layer": 1086911105,
+        "ple": 7071985,
+        "qsa": 92026474,
+        "token": 1086945122
+      },
+      "minor_faults": 1042,
+      "major_faults": 0,
+      "gpu_kernel_count": 990,
+      "gpu_copy_count": 4020,
+      "gpu_kernel_union_ns": 3768275,
+      "gpu_copy_union_ns": 21630843,
+      "gpu_busy_union_ns": 25399118,
+      "gpu_busy_by_device_ns": {
+        "0": 12691030,
+        "1": 12708088
+      },
+      "gpu_copy_bytes": {
+        "1": 570170880,
+        "2": 4423680
+      },
+      "cuda_launch_calls": 990,
+      "cuda_sync_calls": 990,
+      "cuda_malloc_calls": 0,
+      "cuda_sync_union_ns": 565365
+    },
+    {
+      "phase": "prefill",
+      "position": 8,
+      "exclusive_ns": {
+        "payload_read": 36454168,
+        "embedding": 7945,
+        "hc": 108422626,
+        "gdn": 339946154,
+        "moe": 503155597,
+        "residual": 59170,
+        "layer": 230580,
+        "ple": 7005519,
+        "qsa": 92040221,
+        "token": 21978
+      },
+      "inclusive_ns": {
+        "payload_read": 36454168,
+        "embedding": 11412,
+        "hc": 108422626,
+        "gdn": 339946154,
+        "moe": 539558657,
+        "residual": 59170,
+        "layer": 1087310568,
+        "ple": 7053160,
+        "qsa": 92040221,
+        "token": 1087343958
+      },
+      "minor_faults": 825,
+      "major_faults": 0,
+      "gpu_kernel_count": 990,
+      "gpu_copy_count": 4020,
+      "gpu_kernel_union_ns": 3766196,
+      "gpu_copy_union_ns": 21567940,
+      "gpu_busy_union_ns": 25334136,
+      "gpu_busy_by_device_ns": {
+        "0": 12650427,
+        "1": 12683709
+      },
+      "gpu_copy_bytes": {
+        "1": 570170880,
+        "2": 4423680
+      },
+      "cuda_launch_calls": 990,
+      "cuda_sync_calls": 990,
+      "cuda_malloc_calls": 0,
+      "cuda_sync_union_ns": 553401
+    },
+    {
+      "phase": "prefill",
+      "position": 9,
+      "exclusive_ns": {
+        "payload_read": 36411411,
+        "embedding": 8096,
+        "hc": 108134371,
+        "gdn": 339300204,
+        "moe": 503319102,
+        "residual": 49000,
+        "layer": 214870,
+        "ple": 7008005,
+        "qsa": 92012167,
+        "token": 25441
+      },
+      "inclusive_ns": {
+        "payload_read": 36411411,
+        "embedding": 12684,
+        "hc": 108134371,
+        "gdn": 339300204,
+        "moe": 539677914,
+        "residual": 49000,
+        "layer": 1086444542,
+        "ple": 7056016,
+        "qsa": 92012167,
+        "token": 1086482667
+      },
+      "minor_faults": 785,
+      "major_faults": 0,
+      "gpu_kernel_count": 990,
+      "gpu_copy_count": 4020,
+      "gpu_kernel_union_ns": 3763381,
+      "gpu_copy_union_ns": 21638640,
+      "gpu_busy_union_ns": 25402021,
+      "gpu_busy_by_device_ns": {
+        "0": 12720405,
+        "1": 12681616
+      },
+      "gpu_copy_bytes": {
+        "1": 570170880,
+        "2": 4423680
+      },
+      "cuda_launch_calls": 990,
+      "cuda_sync_calls": 990,
+      "cuda_malloc_calls": 0,
+      "cuda_sync_union_ns": 528717
+    },
+    {
+      "phase": "decode",
+      "position": 10,
+      "exclusive_ns": {
+        "payload_read": 36394769,
+        "embedding": 9267,
+        "hc": 108527307,
+        "gdn": 339659932,
+        "moe": 503298627,
+        "residual": 60008,
+        "layer": 255186,
+        "ple": 7073107,
+        "qsa": 92218168,
+        "head": 2190318,
+        "token": 26266
+      },
+      "inclusive_ns": {
+        "payload_read": 36394769,
+        "embedding": 16421,
+        "hc": 108527307,
+        "gdn": 339659932,
+        "moe": 539634283,
+        "residual": 60008,
+        "layer": 1087479950,
+        "ple": 7125066,
+        "qsa": 92218168,
+        "head": 2190318,
+        "token": 1089712955
+      },
+      "minor_faults": 972,
+      "major_faults": 0,
+      "gpu_kernel_count": 992,
+      "gpu_copy_count": 4024,
+      "gpu_kernel_union_ns": 4331951,
+      "gpu_copy_union_ns": 21726658,
+      "gpu_busy_union_ns": 26040657,
+      "gpu_busy_by_device_ns": {
+        "0": 13023587,
+        "1": 13077527
+      },
+      "gpu_copy_bytes": {
+        "1": 570187264,
+        "2": 5416960
+      },
+      "cuda_launch_calls": 992,
+      "cuda_sync_calls": 992,
+      "cuda_malloc_calls": 0,
+      "cuda_sync_union_ns": 559251
+    },
+    {
+      "phase": "decode",
+      "position": 11,
+      "exclusive_ns": {
+        "payload_read": 33826488,
+        "embedding": 8225,
+        "hc": 108360855,
+        "gdn": 339420701,
+        "moe": 502852911,
+        "residual": 50602,
+        "layer": 243380,
+        "ple": 7024165,
+        "qsa": 92163845,
+        "head": 2130275,
+        "token": 24265
+      },
+      "inclusive_ns": {
+        "payload_read": 33826488,
+        "embedding": 12133,
+        "hc": 108360855,
+        "gdn": 339420701,
+        "moe": 536630366,
+        "residual": 50602,
+        "layer": 1083939039,
+        "ple": 7069290,
+        "qsa": 92163845,
+        "head": 2130275,
+        "token": 1086105712
+      },
+      "minor_faults": 940,
+      "major_faults": 0,
+      "gpu_kernel_count": 992,
+      "gpu_copy_count": 4024,
+      "gpu_kernel_union_ns": 4261622,
+      "gpu_copy_union_ns": 21615688,
+      "gpu_busy_union_ns": 25858942,
+      "gpu_busy_by_device_ns": {
+        "0": 12960855,
+        "1": 13030003
+      },
+      "gpu_copy_bytes": {
+        "1": 570187264,
+        "2": 5416960
+      },
+      "cuda_launch_calls": 992,
+      "cuda_sync_calls": 992,
+      "cuda_malloc_calls": 0,
+      "cuda_sync_union_ns": 517884
+    },
+    {
+      "phase": "decode",
+      "position": 12,
+      "exclusive_ns": {
+        "payload_read": 35894719,
+        "embedding": 8435,
+        "hc": 108366356,
+        "gdn": 339850557,
+        "moe": 504729191,
+        "residual": 57329,
+        "layer": 241288,
+        "ple": 7031588,
+        "qsa": 92148956,
+        "head": 2183646,
+        "token": 24019
+      },
+      "inclusive_ns": {
+        "payload_read": 35894719,
+        "embedding": 12053,
+        "hc": 108366356,
+        "gdn": 339850557,
+        "moe": 540577470,
+        "residual": 57329,
+        "layer": 1088316366,
+        "ple": 7074410,
+        "qsa": 92148956,
+        "head": 2183646,
+        "token": 1090536084
+      },
+      "minor_faults": 944,
+      "major_faults": 0,
+      "gpu_kernel_count": 992,
+      "gpu_copy_count": 4024,
+      "gpu_kernel_union_ns": 4324914,
+      "gpu_copy_union_ns": 21651401,
+      "gpu_busy_union_ns": 25958363,
+      "gpu_busy_by_device_ns": {
+        "0": 13008986,
+        "1": 13023819
+      },
+      "gpu_copy_bytes": {
+        "1": 570187264,
+        "2": 5416960
+      },
+      "cuda_launch_calls": 992,
+      "cuda_sync_calls": 992,
+      "cuda_malloc_calls": 0,
+      "cuda_sync_union_ns": 537609
+    },
+    {
+      "phase": "decode",
+      "position": 13,
+      "exclusive_ns": {
+        "payload_read": 36482111,
+        "embedding": 8467,
+        "hc": 108939683,
+        "gdn": 340134052,
+        "moe": 505711003,
+        "residual": 56073,
+        "layer": 283859,
+        "ple": 7025689,
+        "qsa": 92052574,
+        "head": 2220997,
+        "token": 34346
+      },
+      "inclusive_ns": {
+        "payload_read": 36482111,
+        "embedding": 13035,
+        "hc": 108939683,
+        "gdn": 340134052,
+        "moe": 542142039,
+        "residual": 56073,
+        "layer": 1090680476,
+        "ple": 7072196,
+        "qsa": 92052574,
+        "head": 2220997,
+        "token": 1092948854
+      },
+      "minor_faults": 951,
+      "major_faults": 0,
+      "gpu_kernel_count": 992,
+      "gpu_copy_count": 4024,
+      "gpu_kernel_union_ns": 4284709,
+      "gpu_copy_union_ns": 21605516,
+      "gpu_busy_union_ns": 25872209,
+      "gpu_busy_by_device_ns": {
+        "0": 12981940,
+        "1": 12995030
+      },
+      "gpu_copy_bytes": {
+        "1": 570187264,
+        "2": 5416960
+      },
+      "cuda_launch_calls": 992,
+      "cuda_sync_calls": 992,
+      "cuda_malloc_calls": 0,
+      "cuda_sync_union_ns": 541834
+    },
+    {
+      "phase": "decode",
+      "position": 14,
+      "exclusive_ns": {
+        "payload_read": 35747760,
+        "embedding": 15239,
+        "hc": 108689062,
+        "gdn": 338738038,
+        "moe": 503658177,
+        "residual": 54763,
+        "layer": 226550,
+        "ple": 7556372,
+        "qsa": 92146019,
+        "head": 2193274,
+        "token": 26980
+      },
+      "inclusive_ns": {
+        "payload_read": 35747760,
+        "embedding": 25278,
+        "hc": 108689062,
+        "gdn": 338738038,
+        "moe": 539349459,
+        "residual": 54763,
+        "layer": 1086806702,
+        "ple": 7602811,
+        "qsa": 92146019,
+        "head": 2193274,
+        "token": 1089052234
+      },
+      "minor_faults": 949,
+      "major_faults": 0,
+      "gpu_kernel_count": 992,
+      "gpu_copy_count": 4024,
+      "gpu_kernel_union_ns": 4331600,
+      "gpu_copy_union_ns": 21668713,
+      "gpu_busy_union_ns": 25982360,
+      "gpu_busy_by_device_ns": {
+        "0": 13037465,
+        "1": 13012781
+      },
+      "gpu_copy_bytes": {
+        "1": 570187264,
+        "2": 5416960
+      },
+      "cuda_launch_calls": 992,
+      "cuda_sync_calls": 992,
+      "cuda_malloc_calls": 0,
+      "cuda_sync_union_ns": 561553
+    },
+    {
+      "phase": "decode",
+      "position": 15,
+      "exclusive_ns": {
+        "payload_read": 35552420,
+        "embedding": 15730,
+        "hc": 108878635,
+        "gdn": 340083855,
+        "moe": 506439477,
+        "residual": 58658,
+        "layer": 213840,
+        "ple": 7019246,
+        "qsa": 92366488,
+        "head": 2190409,
+        "token": 24636
+      },
+      "inclusive_ns": {
+        "payload_read": 35552420,
+        "embedding": 26691,
+        "hc": 108878635,
+        "gdn": 340083855,
+        "moe": 541939077,
+        "residual": 58658,
+        "layer": 1090601658,
+        "ple": 7061105,
+        "qsa": 92366488,
+        "head": 2190409,
+        "token": 1092843394
+      },
+      "minor_faults": 954,
+      "major_faults": 0,
+      "gpu_kernel_count": 992,
+      "gpu_copy_count": 4024,
+      "gpu_kernel_union_ns": 4324137,
+      "gpu_copy_union_ns": 21662589,
+      "gpu_busy_union_ns": 25968773,
+      "gpu_busy_by_device_ns": {
+        "0": 13018122,
+        "1": 13030275
+      },
+      "gpu_copy_bytes": {
+        "1": 570187264,
+        "2": 5416960
+      },
+      "cuda_launch_calls": 992,
+      "cuda_sync_calls": 992,
+      "cuda_malloc_calls": 0,
+      "cuda_sync_union_ns": 538480
+    },
+    {
+      "phase": "decode",
+      "position": 16,
+      "exclusive_ns": {
+        "payload_read": 35956880,
+        "embedding": 11603,
+        "hc": 108440909,
+        "gdn": 340193426,
+        "moe": 507136434,
+        "residual": 57809,
+        "layer": 213675,
+        "ple": 7036983,
+        "qsa": 92482699,
+        "head": 2110718,
+        "token": 25237
+      },
+      "inclusive_ns": {
+        "payload_read": 35956880,
+        "embedding": 17233,
+        "hc": 108440909,
+        "gdn": 340193426,
+        "moe": 543037803,
+        "residual": 57809,
+        "layer": 1091513185,
+        "ple": 7086864,
+        "qsa": 92482699,
+        "head": 2110718,
+        "token": 1093666373
+      },
+      "minor_faults": 942,
+      "major_faults": 0,
+      "gpu_kernel_count": 992,
+      "gpu_copy_count": 4024,
+      "gpu_kernel_union_ns": 4274569,
+      "gpu_copy_union_ns": 21756708,
+      "gpu_busy_union_ns": 26013293,
+      "gpu_busy_by_device_ns": {
+        "0": 12991203,
+        "1": 13145328
+      },
+      "gpu_copy_bytes": {
+        "1": 570187264,
+        "2": 5416960
+      },
+      "cuda_launch_calls": 992,
+      "cuda_sync_calls": 992,
+      "cuda_malloc_calls": 0,
+      "cuda_sync_union_ns": 569805
+    }
+  ]
+}

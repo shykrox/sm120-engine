@@ -68,3 +68,7 @@ La [campagne M10](reports/mission-10/campaign.md) fixe le contrat local du bloc 
 ## Mission 11 — fermeture textuelle Qwen4
 
 Le [rapport M11](reports/mission-11/campaign.md) établit la génération Feyd89 autonome et le début du portage GPU. La suite vise à réduire la dérive du graphe complet puis à porter un bloc de bout en bout, avant toute optimisation spéculative. [Point de reprise](reports/mission-11/roadmap.md)
+
+## Mission 12
+
+La résidence des banques MoE et l'exécution CUDA par sous-opération accélèrent le forward Qwen4 complet. La prochaine étape ferme les transitions entre sous-opérations sur GPU et sépare la qualification de la SGEMV des gains de placement. [Reprise technique](reports/mission-12/roadmap.md)

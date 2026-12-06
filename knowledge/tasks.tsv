@@ -99,3 +99,7 @@ M11-PLE	model_architecture_specialist	Review	reports/mission-11/ple.md	Porter l'
 M11-QSA	cuda_kernel_specialist	Review	reports/mission-11/qsa.md	Porter l'indexeur et le KV sur GPU en conservant la sélection causale
 M11-TP2	cuda_kernel_specialist	Review	reports/mission-11/gpu-runtime.md	Porter un bloc GPU complet et mesurer les transferts éliminés
 M11-NUMERICS	independent_validator	Review	reports/mission-11/independent.md	Réduire la dérive d'environnement et du graphe sur historique imposé
+M12-PROFILE	hardware_profiler	Completed	reports/mission-12/critical-path.md	Rejouer et profiler le chemin hybride complet
+M12-RESIDENCY	model_compiler_specialist	Completed	reports/mission-12/residency.md	Charger les banques routées du pack sur deux GPU
+M12-PARITY	independent_validator	Review	reports/mission-12/numerical-parity.md	Amplification MoE caractérisée et parité globale encore ouverte
+M12-QWEN4-GPU	cuda_kernel_specialist	Review	reports/mission-12/gpu-runtime.md	Portage hybride et génération mesurés avec transitions hôte restantes

@@ -73,3 +73,7 @@ Pour la comparaison d’environnement, reprendre les IDs `2229 5631 1725 56485 1
 ## Vérification du nettoyage
 
 Les conteneurs CPU de compilation et d’exécution ont été retirés. Aucun port ni montage hôte temporaire n’a été créé. Après contrôle des fichiers ouverts, le répertoire d’essai sous `/dev/shm` a été retiré avec les binaires et les doublons vérifiés. Les traces brutes distinctes sont conservées sous `engine/build/m12/numerics-evidence` et occupent 34 Mio. Les deux synthèses JSON versionnées gardent leurs empreintes. Les captures M11, le pack et l’environnement Python existant sont conservés. Aucun nouveau cache persistant. Le volume de recherche affichait 20 Gio disponibles avant et après. Les services stables restent actifs. L’interposition ne vit que dans l’environnement des processus terminés.
+
+## Reproduction avec le runtime livré
+
+Le binaire CPU final, compilé avec la conversion explicite du résultat de `log1p` FP64 avant l'addition FP32, a été exécuté sous Fedora et dans l'image CUDA. Les 248 320 logits concordent bit à bit entre les deux environnements et avec la référence Fedora archivée M11 pour les onze IDs imposés. Les vecteurs sont conservés dans `engine/build/m12/forced-production-fedora.json` et `forced-production-image.json`. Ce résultat qualifie la correction ciblée d'environnement.

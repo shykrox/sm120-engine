@@ -71,3 +71,7 @@ Le GDN du bloc zéro Feyd89 restaure ses 2 195 456 octets d'état à l'identique
 ## Mission 11
 
 SM120 Engine exécute les 40 couches de Feyd89 avec PLE, QSA et tête Q6. Le CPU a généré 1, 8 et 32 IDs. Les deux RTX 5080 exécutent la tête Q6 et des états GDN dans un chemin hybride. Le contrôle CapyFlash identifie une première dérive notable au bloc 4 et le rejeu précise la contribution des résidus entrants. [Campagne](reports/mission-11/campaign.md) · [Reprise](reports/mission-11/roadmap.md)
+
+## Mission 12
+
+Qwen4 Feyd89 génère avec les banques d'experts routés résidentes sur les deux RTX 5080. La médiane courte passe de 1 069,52 à 113,69 ms/token. La SGEMV et les projections PLE Q8 expérimentales atteignent 32,84 ms/token sur un passage court et changent la trajectoire de référence. L'amplification numérique au bloc 4 s'explique principalement par le remplacement de l'expert 15 par 253. [Campagne et limites](reports/mission-12/campaign.md)

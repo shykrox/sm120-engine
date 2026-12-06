@@ -61,3 +61,7 @@ Lire la [campagne](reports/mission-10/campaign.md) et le [point de reprise](repo
 ### Reprise de la Mission 11
 
 Lire le [rapport M11](reports/mission-11/campaign.md) et le [point de reprise](reports/mission-11/roadmap.md). Le graphe Qwen4 de 40 couches génère sur CPU et en hybride sur Godzilla. Comparer à environnement et historique imposés. Garder la distinction entre la parité des primitives, la dérive du modèle complet et la résidence GPU. Les preuves sont sous engine/build/m11.
+
+## Mission 12
+
+Conserver le chemin Qwen4 CPU comme oracle. Les variantes GPU M12 restent explicites tant que la parité complète du checkpoint Feyd89 est ouverte. Lire le [rapport de campagne](reports/mission-12/campaign.md) et le [point de reprise](reports/mission-12/roadmap.md) avant modification. Sérialiser les essais GPU et utiliser le garde de campagne.
