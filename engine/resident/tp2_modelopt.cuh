@@ -81,6 +81,13 @@ public:
         modelopt_blas_check(cublasLtMatmul(handle, operation, &alpha, first, a, second, b, &beta, output, c, output, c,
                                           &choice.algo, workspace, choice.workspaceSize, stream), "launch TP2 NVFP4 W4A4");
     }
+
+    int setting(cublasLtMatmulAlgoConfigAttributes_t key) const {
+        int value{};
+        modelopt_blas_check(cublasLtMatmulAlgoConfigGetAttribute(&choice.algo, key, &value,
+                                                                sizeof(value), nullptr), "read TP2 NVFP4 algorithm");
+        return value;
+    }
 };
 
 struct ModelOptBlas {

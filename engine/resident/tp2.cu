@@ -64,11 +64,31 @@ struct DeviceFree {
 
 template<class T> using Device = std::unique_ptr<T, DeviceFree>;
 
+struct ModelOptTrace {
+    size_t position;
+    std::filesystem::path replay;
+};
+
+std::string projection_name(size_t layer, std::string_view projection) {
+    return "model.layers." + std::to_string(layer) + "." + std::string(projection) + ".weight";
+}
+
+void trace_bytes(std::string_view name, const void* data, size_t count) {
+    static constexpr char digits[] = "0123456789abcdef";
+    const auto* bytes = static_cast<const uint8_t*>(data);
+    std::string hex(2 * count, '0');
+    for (size_t i = 0; i < count; ++i) {
+        hex[2 * i] = digits[bytes[i] >> 4];
+        hex[2 * i + 1] = digits[bytes[i] & 15];
+    }
+    std::clog << ",\"" << name << "\":\"" << hex << '"';
+}
+
 struct ModelOptWeight {
     Device<uint8_t> payload, scales;
     ModelOptPlan* plan = nullptr;
     size_t rows = 0, width = 0;
-    float activation_scale = 0, alpha = 0;
+    float activation_scale = 0, weight_scale = 0, alpha = 0;
     bool partial = false;
 };
 
@@ -175,6 +195,8 @@ struct Rank {
     std::map<ModelOptPlanKey, ModelOptPlan> modelopt_plans;
     ModelOptScratch modelopt_scratch;
     Device<uint8_t> modelopt_workspace;
+    const ModelOptTrace* trace = nullptr;
+    int trace_token = 0;
     size_t resident_bytes = 0, uploaded_bytes = 0;
     std::vector<Layer> layers;
 
@@ -281,6 +303,7 @@ struct Rank {
         weight.rows = shard.rows;
         weight.width = shard.width;
         weight.activation_scale = shard.globals.activation;
+        weight.weight_scale = shard.globals.weight;
         weight.alpha = alpha;
         weight.partial = axis == MatrixAxis::columns;
         weight.payload = allocate<uint8_t>(shard.payload.size());
@@ -377,6 +400,82 @@ struct Rank {
         linear<<<grid(rows, warps), warp * warps, 0, stream>>>(x, w, target, rows, width);
     }
 
+    template<class T> std::vector<T> trace_copy(const T* ptr, size_t count) const {
+        std::vector<T> host(count);
+        check(cudaMemcpyAsync(host.data(), ptr, count * sizeof(T), cudaMemcpyDeviceToHost, stream),
+              "download TP2 trace buffer");
+        check(cudaStreamSynchronize(stream), "synchronize TP2 trace");
+        return host;
+    }
+
+    void trace_start(std::string_view kind, size_t layer, std::string_view projection) const {
+        std::clog << "{\"kind\":\"" << kind << "\",\"position\":" << trace->position
+                  << ",\"token\":" << trace_token << ",\"rank\":" << id
+                  << ",\"name\":\"" << projection_name(layer, projection) << '"';
+    }
+
+    void trace_residual(size_t layer, std::string_view projection, size_t width) const {
+        if (!trace) return;
+        const auto host = trace_copy(residual.get(), width);
+        trace_start("residual", layer, projection);
+        trace_bytes("residual_after_f32", host.data(), host.size() * sizeof(float));
+        std::clog << "}\n";
+        if (!std::clog) throw std::runtime_error("Failed to write TP2 ModelOpt residual trace");
+    }
+
+    void trace_projection(const float* input, const ModelOptWeight& weight, void* output,
+                          size_t layer, std::string_view projection) const {
+        const auto values = trace_copy(input, weight.width);
+        const auto payload = trace_copy(modelopt_scratch.payload.get(), weight.width / 2);
+        const auto tiled = trace_copy(modelopt_scratch.scales.get(), packed_v1::scale_bytes(1, weight.width));
+        std::vector<uint8_t> scales(weight.width / nvfp4_cuda::group_width);
+        for (size_t group = 0; group < scales.size(); ++group)
+            scales[group] = tiled[group / 4 * nvfp4_cuda::scale_tile_bytes + group % 4];
+        const auto output_bytes = weight.rows * (weight.partial ? sizeof(float) : sizeof(BF16));
+        const auto native = trace_copy(static_cast<const uint8_t*>(output), output_bytes);
+        trace_start("projection", layer, projection);
+        std::clog << ",\"n\":" << weight.rows << ",\"k\":" << weight.width
+                  << ",\"algorithm_id\":" << weight.plan->setting(CUBLASLT_ALGO_CONFIG_ID)
+                  << ",\"tile\":" << weight.plan->setting(CUBLASLT_ALGO_CONFIG_TILE_ID)
+                  << ",\"split_k\":" << weight.plan->setting(CUBLASLT_ALGO_CONFIG_SPLITK_NUM)
+                  << ",\"reduction_scheme\":" << weight.plan->setting(CUBLASLT_ALGO_CONFIG_REDUCTION_SCHEME);
+        trace_bytes("input_f32", values.data(), values.size() * sizeof(float));
+        trace_bytes("input_scale_f32", &weight.activation_scale, sizeof(float));
+        trace_bytes("weight_scale_f32", &weight.weight_scale, sizeof(float));
+        trace_bytes("alpha_f32", &weight.alpha, sizeof(float));
+        trace_bytes("activation_e2m1", payload.data(), payload.size());
+        trace_bytes("activation_ue4m3", scales.data(), scales.size());
+        trace_bytes(weight.partial ? "partial_f32" : "output_bf16", native.data(), native.size());
+        if (weight.partial) {
+            const auto prior = trace_copy(residual.get(), weight.rows);
+            trace_bytes("residual_before_f32", prior.data(), prior.size() * sizeof(float));
+        }
+        if (!trace->replay.empty()) {
+            // Reuse the production descriptors, weight and activation buffers. The experiment
+            // writes a separate output buffer and never supplies results to the model.
+            const auto path = trace->replay / (projection_name(layer, projection) + "." + std::to_string(id));
+            std::ifstream fixture(path, std::ios::binary);
+            std::vector<uint8_t> alternate(payload.size()), alternate_tiled(tiled.size());
+            if (!fixture.read(reinterpret_cast<char*>(alternate.data()), alternate.size()) ||
+                !fixture.read(reinterpret_cast<char*>(alternate_tiled.data()), alternate_tiled.size()) ||
+                fixture.peek() != std::char_traits<char>::eof())
+                throw std::runtime_error("Invalid TP1 replay operands: " + path.string());
+            void* buffer = nullptr;
+            check(cudaMalloc(&buffer, output_bytes), "allocate TP2 replay output");
+            Device<uint8_t> replay_output(static_cast<uint8_t*>(buffer), DeviceFree{id});
+            check(cudaMemcpyAsync(modelopt_scratch.payload.get(), alternate.data(), alternate.size(),
+                                  cudaMemcpyHostToDevice, stream), "upload TP1 E2M1 operands");
+            check(cudaMemcpyAsync(modelopt_scratch.scales.get(), alternate_tiled.data(), alternate_tiled.size(),
+                                  cudaMemcpyHostToDevice, stream), "upload TP1 UE4M3 operands");
+            weight.plan->multiply(modelopt->handle, modelopt_scratch.payload.get(), weight.payload.get(), buffer,
+                                  weight.partial ? 1.0f : weight.alpha, modelopt_workspace.get(), stream);
+            const auto replay = trace_copy(replay_output.get(), output_bytes);
+            trace_bytes(weight.partial ? "replay_partial_f32" : "replay_output_bf16", replay.data(), replay.size());
+        }
+        std::clog << "}\n";
+        if (!std::clog) throw std::runtime_error("Failed to write TP2 ModelOpt projection trace");
+    }
+
     void project_modelopt(const float* input, const ModelOptWeight& weight, float* output,
                           const ModelOptScratch& scratch, ModelOptPlan& plan, size_t count) const {
         check(cudaMemsetAsync(scratch.scales.get(), 0, packed_v1::scale_bytes(count, weight.width), stream),
@@ -398,6 +497,16 @@ struct Rank {
 
     void project_modelopt(const float* input, const ModelOptWeight& weight, float* output) const {
         project_modelopt(input, weight, output, modelopt_scratch, *weight.plan, 1);
+    }
+
+    void project_modelopt(const float* input, const ModelOptWeight& weight, float* output,
+                          size_t layer, std::string_view projection) const {
+        project_modelopt(input, weight, output);
+        if (trace) {
+            void* target = weight.partial ? static_cast<void*>(output)
+                                          : static_cast<void*>(modelopt_scratch.output.get());
+            trace_projection(input, weight, target, layer, projection);
+        }
     }
 
     void project_modelopt_block(const BlockBuffers& b, const float* input, const ModelOptWeight& weight,
@@ -622,9 +731,9 @@ struct Rank {
         float* value_slot = layer.values.get() + position * kw;
         rms<<<1, block, 0, stream>>>(residual.get(), layer.pre.get(), norm.get(), c.hidden, float(c.epsilon));
         if (layer.modelopt) {
-            project_modelopt(norm.get(), layer.modelopt->q, query.get());
-            project_modelopt(norm.get(), layer.modelopt->k, key.get());
-            project_modelopt(norm.get(), layer.modelopt->v, value_slot);
+            project_modelopt(norm.get(), layer.modelopt->q, query.get(), layer_index, "self_attn.q_proj");
+            project_modelopt(norm.get(), layer.modelopt->k, key.get(), layer_index, "self_attn.k_proj");
+            project_modelopt(norm.get(), layer.modelopt->v, value_slot, layer_index, "self_attn.v_proj");
         } else {
             project_group(c.hidden, fused, {layer.q.get(), query.get(), qw}, {layer.k.get(), key.get(), kw},
                           {layer.v.get(), value_slot, kw});
@@ -648,7 +757,7 @@ struct Rank {
                 scores.get(), layer.values.get(), attention.get(), c.dim, kv_heads, heads / kv_heads, length);
         }
         if (layer.modelopt)
-            project_modelopt(attention.get(), layer.modelopt->o, attention_partial.get());
+            project_modelopt(attention.get(), layer.modelopt->o, attention_partial.get(), layer_index, "self_attn.o_proj");
         else
             project(attention.get(), layer.o.get(), attention_partial.get(), c.hidden, qw);
         check(cudaGetLastError(), "launch TP2 attention partial");
@@ -659,14 +768,14 @@ struct Rank {
         const size_t width = c.intermediate / 2;
         rms<<<1, block, 0, stream>>>(residual.get(), layer.post.get(), norm.get(), c.hidden, float(c.epsilon));
         if (layer.modelopt) {
-            project_modelopt(norm.get(), layer.modelopt->gate, gate.get());
-            project_modelopt(norm.get(), layer.modelopt->up, up.get());
+            project_modelopt(norm.get(), layer.modelopt->gate, gate.get(), layer_index, "mlp.gate_proj");
+            project_modelopt(norm.get(), layer.modelopt->up, up.get(), layer_index, "mlp.up_proj");
         } else {
             project_group(c.hidden, fused, {layer.gate.get(), gate.get(), width}, {layer.up.get(), up.get(), width});
         }
         swiglu<<<grid(width), block, 0, stream>>>(gate.get(), up.get(), width);
         if (layer.modelopt)
-            project_modelopt(gate.get(), layer.modelopt->down, mlp_partial.get());
+            project_modelopt(gate.get(), layer.modelopt->down, mlp_partial.get(), layer_index, "mlp.down_proj");
         else
             project(gate.get(), layer.down.get(), mlp_partial.get(), c.hidden, width);
         check(cudaGetLastError(), "launch TP2 MLP partial");
@@ -704,6 +813,7 @@ class TP2 {
     const size_t capacity;
     const bool fused;
     const bool use_nccl;
+    std::optional<ModelOptTrace> trace;
     size_t position = 0, returned_ids = 0, logit_copies = 0;
     size_t target_forward_vectors = 0, input_vectors = 0;
     size_t collective_groups = 0, prefill_chunk_size = 0, prefill_chunks = 0;
@@ -716,6 +826,15 @@ class TP2 {
     Rank first{0}, second{1};
     std::unique_ptr<dflash2::Runtime<Rank>> draft;
     std::optional<BlockBuffers> verify_first, verify_second;
+
+    void trace_reduction(size_t layer, std::string_view projection) {
+        if (!first.trace) return;
+        first.select();
+        first.trace_residual(layer, projection, c.hidden);
+        second.select();
+        second.trace_residual(layer, projection, c.hidden);
+    }
+
 #ifdef SM120_TP2_NCCL
     NcclPair nccl;
 
@@ -740,12 +859,14 @@ class TP2 {
         second.attention_rank(c, i, position, fused);
         all_reduce(first.attention_partial.get(), second.attention_partial.get(),
                    first.residual.get(), second.residual.get(), c.hidden, attention_alpha);
+        trace_reduction(i, "self_attn.o_proj");
         first.select();
         first.mlp_rank(c, i, fused);
         second.select();
         second.mlp_rank(c, i, fused);
         all_reduce(first.mlp_partial.get(), second.mlp_partial.get(),
                    first.residual.get(), second.residual.get(), c.hidden, mlp_alpha);
+        trace_reduction(i, "mlp.down_proj");
     }
 
     void layer_nccl_block(size_t i, size_t base_position, size_t count, float attention_alpha, float mlp_alpha,
@@ -826,10 +947,14 @@ public:
     size_t cursor() const { return position; }
     size_t conditioned_rows() const { return draft ? draft->conditioned() : 0; }
 
+    void trace_modelopt(ModelOptTrace settings) { trace = std::move(settings); }
+
     int step(int input, bool predict, std::span<float> output = {}, bool capture_draft = true) {
         if (pending_verification || input < 0 || size_t(input) >= c.vocab || position >= capacity ||
             (!output.empty() && (!predict || output.size() != c.vocab)))
             throw std::runtime_error("Invalid TP2 token, context or logit span");
+        first.trace = second.trace = trace && trace->position == position ? &*trace : nullptr;
+        first.trace_token = second.trace_token = input;
         first.begin(c, position, input);
         second.begin(c, position, input);
         for (size_t i = 0; i < c.layers; ++i) {
@@ -855,11 +980,13 @@ public:
             first.select();
             first.reduce(second.attention_ready, first.residual.get(), first.attention_partial.get(),
                          second.attention_partial.get(), c.hidden, attention_alpha);
+            first.trace_residual(i, "self_attn.o_proj", c.hidden);
             first.mlp_rank(c, i, fused);
             first.publish(first.mlp_ready);
             second.select();
             second.reduce(first.attention_ready, second.residual.get(), second.attention_partial.get(),
                           first.attention_partial.get(), c.hidden, attention_alpha);
+            second.trace_residual(i, "self_attn.o_proj", c.hidden);
             second.mlp_rank(c, i, fused);
             second.publish(second.mlp_ready);
 
@@ -869,6 +996,7 @@ public:
             second.select();
             second.reduce(first.mlp_ready, second.residual.get(), second.mlp_partial.get(),
                           first.mlp_partial.get(), c.hidden, mlp_alpha);
+            trace_reduction(i, "mlp.down_proj");
             if (draft && capture_draft) draft->capture_boundary(i + 1, position, second.residual.get());
         }
         int result = -1;
@@ -1132,7 +1260,7 @@ constexpr std::string_view usage =
     "Usage: sm120-tp2 MODEL --ids ID[,ID...] [--generate N | --verify-ids ID[,ID...] [--verify-sequential]] [--fused-projections] "
     "[--prefill-chunk N [--prefill-simt | --prefill-bf16x2] [--prefill-partitioned]] [--collective p2p|nccl] [--logits] [--timings] "
     "[--dflash2 DRAFT [--dflash2-trace] [--dflash2-tiled-top-k] [--verify-sequential]] "
-    "[--verify-bf16x2] [--decode-partitioned] [--modelopt]";
+    "[--verify-bf16x2] [--decode-partitioned] [--modelopt [--modelopt-trace POSITION [--modelopt-replay DIR]]]";
 
 size_t natural(std::string_view value) {
     size_t n = 0;
@@ -1176,6 +1304,8 @@ int run(int argc, char** argv) {
     std::vector<size_t> ids, verify_ids;
     size_t count = 1, prefill_chunk = 0;
     std::optional<std::filesystem::path> draft_path;
+    std::optional<size_t> trace_position;
+    std::filesystem::path trace_replay;
     bool draft_trace = false, draft_tiled_top_k = false, verify_gemm = false, decode_partitioned = false;
     bool show_logits = false, timings = false, fused = false, use_nccl = false;
     bool modelopt = false;
@@ -1197,10 +1327,13 @@ int run(int argc, char** argv) {
         if (flag == "--dflash2-trace") { draft_trace = true; continue; }
         if (flag == "--dflash2-tiled-top-k") { draft_tiled_top_k = true; continue; }
         if (flag != "--ids" && flag != "--generate" && flag != "--verify-ids" && flag != "--collective" &&
-            flag != "--dflash2" && flag != "--prefill-chunk")
+            flag != "--dflash2" && flag != "--prefill-chunk" &&
+            flag != "--modelopt-trace" && flag != "--modelopt-replay")
             throw std::runtime_error("Unknown option: " + std::string(flag));
         if (++i == argc) throw std::runtime_error("Missing option value: " + std::string(flag));
         if (flag == "--ids") ids = parse_ids(argv[i]);
+        else if (flag == "--modelopt-trace") trace_position = natural(argv[i]);
+        else if (flag == "--modelopt-replay") trace_replay = argv[i];
         else if (flag == "--generate") { count = natural(argv[i]); generate_requested = true; }
         else if (flag == "--verify-ids") { verify_ids = parse_ids(argv[i]); verify_requested = true; }
         else if (flag == "--prefill-chunk") {
@@ -1216,6 +1349,10 @@ int run(int argc, char** argv) {
         }
     }
     if (ids.empty()) throw std::runtime_error("A nonempty prompt is required");
+    if (trace_position && (!modelopt || prefill_chunk || *trace_position >= ids.size()))
+        throw std::runtime_error("--modelopt-trace requires --modelopt a prompt position, and sequential prefill");
+    if (!trace_replay.empty() && (!trace_position || !std::filesystem::is_directory(trace_replay)))
+        throw std::runtime_error("--modelopt-replay requires --modelopt-trace and a replay directory");
     if (modelopt && (fused || prefill_simt || prefill_bf16x2 ||
                      draft_path || draft_trace || draft_tiled_top_k || verify_requested || verify_sequential || verify_gemm))
         throw std::runtime_error("--modelopt cannot be combined with fused projections, BF16 prefill overrides or speculation");
@@ -1263,6 +1400,7 @@ int run(int argc, char** argv) {
         draft_config = dflash2::DFlash2Config::read(draft_model->config, c.hidden, c.vocab, c.layers);
     }
     TP2 runtime(model, c, runtime_capacity, fused, use_nccl, modelopt ? &model_path : nullptr);
+    if (trace_position) runtime.trace_modelopt({*trace_position, trace_replay});
     if (draft_model) runtime.enable_dflash2(*draft_model, *draft_config, draft_tiled_top_k);
     if (verify_gemm) runtime.enable_gemm_verification();
     if (decode_partitioned) runtime.enable_partitioned_decode();
