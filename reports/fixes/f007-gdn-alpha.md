@@ -23,7 +23,7 @@ Ce résultat attribue une différence de précision aux bibliothèques d'exponen
 
 Preuve locale sur les deux RTX 5080, pilote 620.73.04, compilation et exécution dans l'image `711046230a9bffebb05cffe74b3b2d83f33ff16dc40e61e1d83ba1e71bc1ff60` avec CUDA 13.5.37, GCC 13.3.0 et glibc 2.39. Les résultats utilisent les sources du commit `02692673e9857d4d2520183a723297a5a8bd50fa`, dans le worktree `/srv/ai/research/sm120-engine/engine/build/f007-gdn`. Le moteur CPU passe les suites runtime et pack, les 18 transactions plus le cas incomplet, et les 11 tests Qwen4 et 4 tests QSA.
 
-Depuis le worktree et après coordination du créneau GPU, utiliser un répertoire de résultats neuf. Le runner applique le verrou et le prévol de la campagne.
+Depuis le dépôt principal et après coordination du créneau GPU, utiliser un répertoire de résultats neuf. Le runner applique le verrou et le prévol de la campagne.
 
 ```bash
 pack=/srv/ai/models/qwen4-35b-a3b-capy-flash-9b2eaac5/qwen4_35b_a3b_nvfp4_a16_vision.ninfer

@@ -267,3 +267,11 @@ $(BUILD)/qwen4-qsa-trace-cuda.o: backends/qwen4_qsa_cuda.cu backends/qwen4_qsa_c
 
 $(BUILD)/test-qwen4-qsa-real-trace: $(BUILD)/qwen4-qsa-real-trace-test.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-gdn-prepare-cuda.o $(BUILD)/qwen4-experts-cuda.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-trace-cuda.o $(BUILD)/qwen4-router-cuda.o
 	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@
+
+$(BUILD)/qwen4-f007-hc-error-recovery-test.o: tests/qwen4_f007_hc_error_recovery.cpp $(wildcard runtime/qwen4_*.hpp)
+	@mkdir -p $(BUILD)
+	$(NVCC) -std=c++20 -O3 -arch=sm_120 -Xcompiler=-fopenmp -DSM120_QWEN4_CUDA -DSM120_F007_TEST -c $< -o $@
+
+$(BUILD)/test-qwen4-f007-hc-error-recovery: $(BUILD)/qwen4-f007-hc-error-recovery-test.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-gdn-prepare-cuda.o $(BUILD)/qwen4-experts-cuda.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o
+	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp -lcublas $^ -o $@ \
+	    -Xlinker=--wrap=cudaStreamCreateWithFlags,--wrap=cudaEventRecord,--wrap=cudaStreamWaitEvent,--wrap=cudaStreamSynchronize

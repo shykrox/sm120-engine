@@ -45,7 +45,7 @@ python3 -B benchmarks/mission-13/run_cuda_test.py "$bin" "$pack" "$out/l3-p2056.
     --test-arg=3 --test-arg=2056 --timeout=180 >"$out/l3-p2056.log" 2>&1
 ```
 
-Les journaux et leurs manifestes sont conservés dans le worktree `/srv/ai/research/sm120-engine/engine/build/f007-gdn`, sous `engine/build/f007-qsa-real-evidence`. SHA-256 du journal `l39-p17.log` : `70fa73574cd5c5f3d22ed7dea26d03fe82f115c91fc50ab736157f7d02baa38c`. SHA-256 du journal `l3-p2056.log` : `56f6c954c12bc6e4741442460f43071a03ac7769addc2c2d6af670bf9b6a151b`.
+Les journaux et leurs manifestes sont conservés sous `engine/build/f007-qsa-real-evidence`, après retrait du worktree isolé. SHA-256 du journal `l39-p17.log` : `70fa73574cd5c5f3d22ed7dea26d03fe82f115c91fc50ab736157f7d02baa38c`. SHA-256 du journal `l3-p2056.log` : `56f6c954c12bc6e4741442460f43071a03ac7769addc2c2d6af670bf9b6a151b`.
 
 ## Vérification du nettoyage
 
