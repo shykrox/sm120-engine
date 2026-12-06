@@ -1,0 +1,7 @@
+# Primitives MoE SM120
+
+Le pack Feyd89 décrit 256 experts, un top-8 et un expert partagé. Les premières primitives isolent la sélection sur scores FP32, la normalisation sur les experts retenus, le regroupement stable par expert et la combinaison pondérée avec porte sigmoïde du partagé. Le fixture CUDA utilise 256 experts et top-8 avec égalités, logits très positifs, plusieurs lignes et valeur non finie. Le comparateur CPU double contrôle les poids et la combinaison. Le résultat maximum mesuré est de 8,58 × 10⁻⁸. Les exécutions CUDA sont synthétiques et n'attestent pas le calcul complet d'un bloc réel. [Résultat](router-combine-test.json) · [Fixture](../../engine/moe/route_test.cu)
+
+Le regroupement fournit des positions ordonnées par token et une table inverse de slots. L'algorithme parcourt toutes les routes par expert et réserve expert × capacité de tokens. Il est un témoin déterministe de petit M, sans mesure de rendement en prefill long. Un regroupement compact par histogramme et scan serait le prochain candidat pour les grandes tailles. Les sorties d'experts sont injectées dans la fixture. La GEMM groupée et le placement de ces sorties sur deux GPU restent à intégrer et mesurer.
+
+Comparer d'abord TP2 et EP à poids identiques avec l'histogramme de charge et les octets transmis, puis ajouter les experts partagés ou légers répliqués. Les 40 couches du checkpoint local et le routeur réel imposent de mesurer le déséquilibre par couche. Les captures CUDA Graphs doivent conserver des allocations et lancements compatibles avec les tailles dynamiques.

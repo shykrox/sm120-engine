@@ -1,0 +1,614 @@
+{
+  "context": 4096,
+  "generated_ids": [
+    23220,
+    220,
+    15,
+    21,
+    271,
+    33,
+    6576,
+    1528,
+    3412,
+    14,
+    2728,
+    12,
+    15,
+    21,
+    12,
+    71909,
+    4265,
+    409,
+    220,
+    18,
+    64,
+    15,
+    66,
+    21,
+    23,
+    68,
+    13,
+    1967,
+    5812,
+    281,
+    19,
+    17,
+    1788,
+    2697,
+    963,
+    1346,
+    7654,
+    56188,
+    1257,
+    963,
+    3740,
+    4942,
+    9753,
+    512,
+    26486,
+    96318,
+    11,
+    3958
+  ],
+  "greedy_ms": 573.079789,
+  "draft_ms": 254.823872,
+  "verify_ms": 418.20700500000004,
+  "accepted": 27,
+  "verified": 130,
+  "cycles": [
+    {
+      "anchor": 23220,
+      "before": 4096,
+      "after": 4104,
+      "accepted_proposals": 7,
+      "committed_proposals": 7,
+      "proposed_ids": [
+        220,
+        15,
+        21,
+        271,
+        33,
+        6576,
+        1528
+      ],
+      "target_after_input_ids": [
+        220,
+        15,
+        21,
+        271,
+        33,
+        6576,
+        1528,
+        3412
+      ],
+      "draft_ms": 78.004061,
+      "target_ms": 21.422325
+    },
+    {
+      "anchor": 3412,
+      "before": 4104,
+      "after": 4111,
+      "accepted_proposals": 6,
+      "committed_proposals": 6,
+      "proposed_ids": [
+        14,
+        2728,
+        12,
+        15,
+        21,
+        12,
+        19133
+      ],
+      "target_after_input_ids": [
+        14,
+        2728,
+        12,
+        15,
+        21,
+        12,
+        71909,
+        2022
+      ],
+      "draft_ms": 8.944251,
+      "target_ms": 21.180737
+    },
+    {
+      "anchor": 71909,
+      "before": 4111,
+      "after": 4114,
+      "accepted_proposals": 2,
+      "committed_proposals": 2,
+      "proposed_ids": [
+        4265,
+        409,
+        1565,
+        1859,
+        823,
+        15,
+        68
+      ],
+      "target_after_input_ids": [
+        4265,
+        409,
+        220,
+        67,
+        15,
+        15,
+        20,
+        18
+      ],
+      "draft_ms": 8.942918,
+      "target_ms": 21.250489
+    },
+    {
+      "anchor": 220,
+      "before": 4114,
+      "after": 4115,
+      "accepted_proposals": 0,
+      "committed_proposals": 0,
+      "proposed_ids": [
+        16,
+        15,
+        15,
+        15,
+        13,
+        4929,
+        29067
+      ],
+      "target_after_input_ids": [
+        18,
+        17,
+        17,
+        20,
+        15,
+        1967,
+        45060,
+        17
+      ],
+      "draft_ms": 15.946153,
+      "target_ms": 21.209171
+    },
+    {
+      "anchor": 18,
+      "before": 4115,
+      "after": 4117,
+      "accepted_proposals": 1,
+      "committed_proposals": 1,
+      "proposed_ids": [
+        64,
+        17,
+        20,
+        20,
+        13,
+        4929,
+        29067
+      ],
+      "target_after_input_ids": [
+        64,
+        15,
+        66,
+        24,
+        20,
+        1967,
+        45060,
+        17
+      ],
+      "draft_ms": 8.926587,
+      "target_ms": 21.189984
+    },
+    {
+      "anchor": 15,
+      "before": 4117,
+      "after": 4118,
+      "accepted_proposals": 0,
+      "committed_proposals": 0,
+      "proposed_ids": [
+        68,
+        20,
+        65,
+        13,
+        4929,
+        29067,
+        19883
+      ],
+      "target_after_input_ids": [
+        66,
+        23,
+        66,
+        18,
+        1967,
+        45060,
+        17,
+        16
+      ],
+      "draft_ms": 8.942247,
+      "target_ms": 21.203761
+    },
+    {
+      "anchor": 66,
+      "before": 4118,
+      "after": 4119,
+      "accepted_proposals": 0,
+      "committed_proposals": 0,
+      "proposed_ids": [
+        18,
+        68,
+        13,
+        4929,
+        29067,
+        19883,
+        50504
+      ],
+      "target_after_input_ids": [
+        21,
+        20,
+        23,
+        1967,
+        45060,
+        17,
+        16,
+        16
+      ],
+      "draft_ms": 8.940684,
+      "target_ms": 21.218468
+    },
+    {
+      "anchor": 21,
+      "before": 4119,
+      "after": 4120,
+      "accepted_proposals": 0,
+      "committed_proposals": 0,
+      "proposed_ids": [
+        65,
+        13,
+        4929,
+        29067,
+        19883,
+        17,
+        50504
+      ],
+      "target_after_input_ids": [
+        23,
+        18,
+        1967,
+        45060,
+        17,
+        16,
+        1788,
+        16
+      ],
+      "draft_ms": 8.927438,
+      "target_ms": 21.235701
+    },
+    {
+      "anchor": 23,
+      "before": 4120,
+      "after": 4121,
+      "accepted_proposals": 0,
+      "committed_proposals": 0,
+      "proposed_ids": [
+        65,
+        13,
+        29070,
+        12,
+        17,
+        50504,
+        16
+      ],
+      "target_after_input_ids": [
+        68,
+        13,
+        1967,
+        17,
+        17,
+        50504,
+        16,
+        21
+      ],
+      "draft_ms": 8.93381,
+      "target_ms": 21.223247
+    },
+    {
+      "anchor": 68,
+      "before": 4121,
+      "after": 4123,
+      "accepted_proposals": 1,
+      "committed_proposals": 1,
+      "proposed_ids": [
+        13,
+        29070,
+        12,
+        7687,
+        50504,
+        16,
+        21
+      ],
+      "target_after_input_ids": [
+        13,
+        1967,
+        17,
+        17,
+        1402,
+        16,
+        21,
+        1842
+      ],
+      "draft_ms": 8.932208,
+      "target_ms": 21.241653
+    },
+    {
+      "anchor": 1967,
+      "before": 4123,
+      "after": 4124,
+      "accepted_proposals": 0,
+      "committed_proposals": 0,
+      "proposed_ids": [
+        1620,
+        19883,
+        17,
+        50504,
+        19,
+        10272,
+        1842
+      ],
+      "target_after_input_ids": [
+        5812,
+        10665,
+        16,
+        15,
+        16,
+        264,
+        89759,
+        512
+      ],
+      "draft_ms": 8.93854,
+      "target_ms": 21.257923
+    },
+    {
+      "anchor": 5812,
+      "before": 4124,
+      "after": 4125,
+      "accepted_proposals": 0,
+      "committed_proposals": 0,
+      "proposed_ids": [
+        409,
+        1207,
+        11698,
+        19,
+        24458,
+        1273,
+        1788
+      ],
+      "target_after_input_ids": [
+        281,
+        281,
+        42,
+        19,
+        1788,
+        11698,
+        963,
+        2697
+      ],
+      "draft_ms": 8.926307,
+      "target_ms": 21.205524
+    },
+    {
+      "anchor": 281,
+      "before": 4125,
+      "after": 4128,
+      "accepted_proposals": 2,
+      "committed_proposals": 2,
+      "proposed_ids": [
+        19,
+        17,
+        9753,
+        24458,
+        1346,
+        7439,
+        409
+      ],
+      "target_after_input_ids": [
+        19,
+        17,
+        1788,
+        24458,
+        11698,
+        541,
+        3740,
+        281
+      ],
+      "draft_ms": 8.930074,
+      "target_ms": 21.17731
+    },
+    {
+      "anchor": 1788,
+      "before": 4128,
+      "after": 4129,
+      "accepted_proposals": 0,
+      "committed_proposals": 0,
+      "proposed_ids": [
+        1273,
+        963,
+        1729,
+        512,
+        1729,
+        3541,
+        9753
+      ],
+      "target_after_input_ids": [
+        2697,
+        963,
+        9753,
+        1207,
+        26486,
+        963,
+        25552,
+        3541
+      ],
+      "draft_ms": 8.961303,
+      "target_ms": 21.219811
+    },
+    {
+      "anchor": 2697,
+      "before": 4129,
+      "after": 4131,
+      "accepted_proposals": 1,
+      "committed_proposals": 1,
+      "proposed_ids": [
+        963,
+        9753,
+        434,
+        16,
+        19883,
+        11,
+        9753
+      ],
+      "target_after_input_ids": [
+        963,
+        1346,
+        650,
+        16,
+        21,
+        16,
+        434,
+        650
+      ],
+      "draft_ms": 8.930936,
+      "target_ms": 21.186838
+    },
+    {
+      "anchor": 1346,
+      "before": 4131,
+      "after": 4132,
+      "accepted_proposals": 0,
+      "committed_proposals": 0,
+      "proposed_ids": [
+        38374,
+        10272,
+        294,
+        11,
+        9753,
+        512,
+        220
+      ],
+      "target_after_input_ids": [
+        7654,
+        3784,
+        89759,
+        527,
+        1842,
+        3541,
+        26486,
+        16
+      ],
+      "draft_ms": 8.936535,
+      "target_ms": 21.231743
+    },
+    {
+      "anchor": 7654,
+      "before": 4132,
+      "after": 4134,
+      "accepted_proposals": 1,
+      "committed_proposals": 1,
+      "proposed_ids": [
+        56188,
+        9753,
+        7654,
+        16948,
+        18,
+        11,
+        9753
+      ],
+      "target_after_input_ids": [
+        56188,
+        1257,
+        512,
+        56188,
+        18,
+        12,
+        1842,
+        3541
+      ],
+      "draft_ms": 8.93847,
+      "target_ms": 21.206956
+    },
+    {
+      "anchor": 1257,
+      "before": 4134,
+      "after": 4139,
+      "accepted_proposals": 4,
+      "committed_proposals": 4,
+      "proposed_ids": [
+        963,
+        3740,
+        4942,
+        9753,
+        1207,
+        16948,
+        18
+      ],
+      "target_after_input_ids": [
+        963,
+        3740,
+        4942,
+        9753,
+        512,
+        16948,
+        18,
+        12
+      ],
+      "draft_ms": 8.945162,
+      "target_ms": 21.196287
+    },
+    {
+      "anchor": 512,
+      "before": 4139,
+      "after": 4141,
+      "accepted_proposals": 1,
+      "committed_proposals": 1,
+      "proposed_ids": [
+        26486,
+        3524,
+        16948,
+        11,
+        650,
+        512,
+        220
+      ],
+      "target_after_input_ids": [
+        26486,
+        96318,
+        83454,
+        11
+      ],
+      "draft_ms": 8.941706,
+      "target_ms": 18.649913
+    },
+    {
+      "anchor": 96318,
+      "before": 4141,
+      "after": 4143,
+      "accepted_proposals": 1,
+      "committed_proposals": 1,
+      "proposed_ids": [
+        11,
+        96318,
+        1842,
+        512,
+        1207,
+        13,
+        467
+      ],
+      "target_after_input_ids": [
+        11,
+        3958
+      ],
+      "draft_ms": 8.934482,
+      "target_ms": 17.499164
+    }
+  ],
+  "sha256": {
+    "greedy": "291631e337703d84de20d515e80b4cab301d6ee521a3a109092e72feecddcb9b",
+    "tiled": "291631e337703d84de20d515e80b4cab301d6ee521a3a109092e72feecddcb9b"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "evidence": "analytical from checkpoint conversion manifest, not runtime counters",
+  "layers": 40,
+  "full_attention_layers": 10,
+  "routed_experts": 256,
+  "experts_per_token": 8,
+  "routed_active_matrix_parameters": 1006632960,
+  "routed_flops_per_token_excluding_elementwise": 2013265920,
+  "routed_code_bytes_without_cache_reuse": 503316480,
+  "routed_k16_scale_bytes_without_cache_reuse": 62914560,
+  "ple_table_code_and_scale_bytes_floor": 20800465920,
+  "ple_lookup_rows_per_token": 16,
+  "ple_lookup_code_and_scale_bytes_floor": 2080,
+  "full_attention_kv_payload_bytes_per_token_int8": 10240,
+  "full_attention_kv_payload_bytes_per_token_bf16": 20480
+}
