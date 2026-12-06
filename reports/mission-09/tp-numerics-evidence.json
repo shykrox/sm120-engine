@@ -1,0 +1,537 @@
+{
+  "source_revision": "ccd10a893cbca613259517c3efe08e151ddf2b8e",
+  "gpu_runtime_image": "711046230a9bffebb05cffe74b3b2d83f33ff16dc40e61e1d83ba1e71bc1ff60",
+  "tp2_binary_sha256": "e5528d9b221a6db0912d3845249e827add81cda74decfd495b526afaf08d19d8",
+  "baseline_revision": "5f0dc81e95ee1df2b9615bfd90f78c024e22de68",
+  "tp1_trace_sha256": "7801c95b9caedbae41f26aeeeae5f49e76fe6a9f3b41693cb9d553fba8da97f9",
+  "tp1_logits_sha256": "8efc669da3b57eff511a46075b391cd03b081dc4eebf000f2ae552fc1b8aba78",
+  "m08_tp2_logits_sha256": "e273fd20fd7caf7efcdec0944d6d56e54c00e8cfa0bc40c25cbab3fdd641ed24",
+  "tp2_logits_sha256": "db298e1d1585cccbda24d7593e07aac1b5d2d67f8ad070ec707058a283a3f106",
+  "position3_logits": {
+    "count": 151936,
+    "m08_tp2_exact": true,
+    "max_abs": 2.5241127000000017,
+    "mean_abs": 0.6831258064900416,
+    "tp1_argmax": 13,
+    "tp2_argmax": 15,
+    "selected_logits": {
+      "13": {
+        "tp1": 25.1913853,
+        "tp2": 23.3293343
+      },
+      "15": {
+        "tp1": 25.0528984,
+        "tp2": 23.3872223
+      }
+    }
+  },
+  "positions": [
+    {
+      "input_prefix": [
+        155
+      ],
+      "position": 0,
+      "tp2_trace_sha256": "233f05cfb7344eed18d3fc2d8897a08db537297144554d79fe60dde6c15d5871",
+      "manifest_sha256": "47e16f147f0f930d60da28883abff9765fe74b706339030711c5a1914c3e3f23",
+      "compare_report_sha256": "a0ec1eecfe2f89860ef4ffc97d372ac1abb4ea3d7d5b6781f28d551f5a53f0f8",
+      "replay_manifest_sha256": "2186c83e6f11bbc42ba7612e7adfd9bcfd4aefc562c9559a29516b00cb23ebb7",
+      "container": "m03-cuda-fd1c396edac5",
+      "container_removed": true,
+      "different_output_rows": {
+        "native_output_bf16": {
+          "N": 0,
+          "K": 1
+        },
+        "same_operands_output_bf16": {
+          "N": 0,
+          "K": 1
+        }
+      },
+      "first": {
+        "input_f32": {
+          "name": "model.layers.0.self_attn.q_proj.weight",
+          "indices_by_rank": [
+            [
+              0,
+              1,
+              3,
+              9
+            ],
+            [
+              0,
+              1,
+              3,
+              9
+            ]
+          ]
+        },
+        "native_output_bf16": {
+          "name": "model.layers.35.mlp.down_proj.weight",
+          "different_rows": 1,
+          "rows": [
+            {
+              "row": 1237,
+              "tp1_bf16": -0.005889892578125,
+              "tp2_bf16": -0.00592041015625,
+              "rank_accumulators_f32": [
+                -16927.63671875,
+                16921.080078125
+              ],
+              "rank_sum_f32": -6.556640625
+            }
+          ]
+        },
+        "same_operands_output_bf16_split_k": {
+          "name": "model.layers.35.mlp.down_proj.weight",
+          "different_rows": 1,
+          "rows": [
+            {
+              "row": 1237,
+              "tp1_bf16": -0.005889892578125,
+              "tp2_bf16": -0.00592041015625,
+              "rank_accumulators_f32": [
+                -16927.63671875,
+                16921.080078125
+              ],
+              "rank_sum_f32": -6.556640625,
+              "alpha_f32": 0.0009009952773340046,
+              "exact_rank_sums_f64": [
+                -16927.6376953125,
+                16921.0849609375
+              ],
+              "exact_full_sum_f64": -6.552734375,
+              "exact_scaled_bf16": -0.005889892578125,
+              "exact_full_rounded_acc_bf16": -0.005889892578125,
+              "exact_halves_rounded_acc_bf16": -0.005889892578125
+            }
+          ],
+          "packed_weight_sha256": "fee67586cd672d71369a015987718eacbb19f8c02a9675e3d2d7f5007abcace9"
+        }
+      },
+      "layer_7_native_qkvo_different_rows": {
+        "q": 0,
+        "k": 0,
+        "v": 0,
+        "o": 0
+      }
+    },
+    {
+      "input_prefix": [
+        155,
+        284
+      ],
+      "position": 1,
+      "tp2_trace_sha256": "328acd5c73a105dc48d0f0f753b39a601bb225d48fa73836785c801d08f0bdd8",
+      "manifest_sha256": "e07ec20708307f887167594fed89e77afe097c5928a0c84801297a13cd5ab350",
+      "compare_report_sha256": "398cc08707429167d3f0ebdbe04e3d770f589539ce191dc19817eb27fee2a123",
+      "replay_manifest_sha256": "87accbe3105c7f60406c8c68577cb4b6dd93a864c1fb9a3e04f2fb1b0bdbb717",
+      "container": "m03-cuda-4a7fd846fb70",
+      "container_removed": true,
+      "different_output_rows": {
+        "native_output_bf16": {
+          "N": 892844,
+          "K": 239625
+        },
+        "same_operands_output_bf16": {
+          "N": 0,
+          "K": 0
+        }
+      },
+      "first": {
+        "input_f32": {
+          "name": "model.layers.0.self_attn.q_proj.weight",
+          "indices_by_rank": [
+            [
+              1,
+              2,
+              3,
+              4
+            ],
+            [
+              1,
+              2,
+              3,
+              4
+            ]
+          ]
+        },
+        "activation_e2m1": {
+          "name": "model.layers.6.mlp.gate_proj.weight",
+          "indices_by_rank": [
+            [
+              1260
+            ],
+            [
+              1260
+            ]
+          ]
+        },
+        "activation_ue4m3": {
+          "name": "model.layers.6.mlp.down_proj.weight",
+          "indices_by_rank": [
+            [
+              6,
+              89,
+              136,
+              152
+            ],
+            [
+              146,
+              152,
+              236,
+              310
+            ]
+          ]
+        },
+        "native_output_bf16": {
+          "name": "model.layers.6.mlp.gate_proj.weight",
+          "different_rows": 4792,
+          "rows": [
+            {
+              "row": 0,
+              "tp1_bf16": -0.4921875,
+              "tp2_bf16": -0.49609375
+            },
+            {
+              "row": 3,
+              "tp1_bf16": -0.255859375,
+              "tp2_bf16": -0.25390625
+            },
+            {
+              "row": 9,
+              "tp1_bf16": -0.10400390625,
+              "tp2_bf16": -0.103515625
+            },
+            {
+              "row": 11,
+              "tp1_bf16": -0.9609375,
+              "tp2_bf16": -0.95703125
+            }
+          ]
+        }
+      },
+      "layer_7_native_qkvo_different_rows": {
+        "q": 3855,
+        "k": 968,
+        "v": 989,
+        "o": 4042
+      },
+      "gate_threshold": {
+        "name": "model.layers.6.mlp.gate_proj.weight",
+        "exact_residual_updates_checked_on_both_ranks": 13,
+        "tp1_rms_exact_from_shared_residual": true,
+        "operand_cases_tp1_then_tp2": [
+          {
+            "rank": 0,
+            "input_index": 2521,
+            "input_f32": [
+              0.22509765625,
+              0.2250976711511612
+            ],
+            "input_bf16": [
+              0.224609375,
+              0.2255859375
+            ],
+            "block_scale_ue4m3": [
+              0.8125,
+              0.8125
+            ],
+            "tensor_scale_f32": 0.0792410746216774,
+            "scaled_f32": [
+              3.488624095916748,
+              3.5037920475006104
+            ],
+            "e2m1_nibble": [
+              5,
+              6
+            ]
+          },
+          {
+            "rank": 1,
+            "input_index": 2521,
+            "input_f32": [
+              0.22509765625,
+              0.2250976711511612
+            ],
+            "input_bf16": [
+              0.224609375,
+              0.2255859375
+            ],
+            "block_scale_ue4m3": [
+              0.8125,
+              0.8125
+            ],
+            "tensor_scale_f32": 0.0792410746216774,
+            "scaled_f32": [
+              3.488624095916748,
+              3.5037920475006104
+            ],
+            "e2m1_nibble": [
+              5,
+              6
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input_prefix": [
+        155,
+        284,
+        220
+      ],
+      "position": 2,
+      "tp2_trace_sha256": "ecfa409fe3512b95ece9bf002185e56592b9f54e1d1b4e70d8b501ff23307d1a",
+      "manifest_sha256": "0e4147db2175afde10cd04718f9cf07398adff6227b6295a77e277ada676f721",
+      "compare_report_sha256": "0b23fa77143d89e405586cebfa6fd8daf46ee39c28ea77c3fc6c0c2be1bfdb9b",
+      "replay_manifest_sha256": "a73f2ee68d5affd5b0e4083e71c4cbed49f85a75a13b80d03d5e30e615225ff8",
+      "container": "m03-cuda-5a437923370a",
+      "container_removed": true,
+      "different_output_rows": {
+        "native_output_bf16": {
+          "N": 875437,
+          "K": 235713
+        },
+        "same_operands_output_bf16": {
+          "N": 0,
+          "K": 0
+        }
+      },
+      "first": {
+        "input_f32": {
+          "name": "model.layers.0.self_attn.q_proj.weight",
+          "indices_by_rank": [
+            [
+              8,
+              10,
+              12,
+              14
+            ],
+            [
+              8,
+              10,
+              12,
+              14
+            ]
+          ]
+        },
+        "activation_e2m1": {
+          "name": "model.layers.7.self_attn.o_proj.weight",
+          "indices_by_rank": [
+            [
+              4,
+              5,
+              7,
+              8
+            ],
+            [
+              0,
+              8,
+              9,
+              18
+            ]
+          ]
+        },
+        "activation_ue4m3": {
+          "name": "model.layers.7.self_attn.o_proj.weight",
+          "indices_by_rank": [
+            [
+              0,
+              4,
+              5,
+              6
+            ],
+            [
+              1,
+              3,
+              10,
+              13
+            ]
+          ]
+        },
+        "native_output_bf16": {
+          "name": "model.layers.7.self_attn.o_proj.weight",
+          "different_rows": 4040,
+          "rows": [
+            {
+              "row": 0,
+              "tp1_bf16": 0.072265625,
+              "tp2_bf16": 0.0654296875,
+              "rank_accumulators_f32": [
+                84423.75,
+                177851.75
+              ],
+              "rank_sum_f32": 262275.5
+            },
+            {
+              "row": 1,
+              "tp1_bf16": 0.013427734375,
+              "tp2_bf16": 0.007476806640625,
+              "rank_accumulators_f32": [
+                174192.8125,
+                -144227.25
+              ],
+              "rank_sum_f32": 29965.5625
+            },
+            {
+              "row": 2,
+              "tp1_bf16": 0.06201171875,
+              "tp2_bf16": 0.057373046875,
+              "rank_accumulators_f32": [
+                174303.625,
+                55529.875
+              ],
+              "rank_sum_f32": 229833.5
+            },
+            {
+              "row": 3,
+              "tp1_bf16": -0.0274658203125,
+              "tp2_bf16": -0.0211181640625,
+              "rank_accumulators_f32": [
+                -34789.0,
+                -50093.125
+              ],
+              "rank_sum_f32": -84882.125
+            }
+          ]
+        }
+      },
+      "layer_7_native_qkvo_different_rows": {
+        "q": 0,
+        "k": 0,
+        "v": 0,
+        "o": 4040
+      }
+    },
+    {
+      "input_prefix": [
+        155,
+        284,
+        220,
+        17
+      ],
+      "position": 3,
+      "tp2_trace_sha256": "b57ce889ffa9e1fd411d8fc7547895055903e6e62a5bd3f6e3e4636160930b84",
+      "manifest_sha256": "54c64196b37070f3bbd198035ecf5bd1d7117ea281cf6676a268e93e98a3047e",
+      "compare_report_sha256": "8f69954d4fed2442a9d8e0dc9f793af145dc1b95f2fab7fc161b6bac803657c5",
+      "replay_manifest_sha256": "ddcfe4808b5eacc97aabb7f76d74f51cfbe9ce78e0c41062439b59cba31af14a",
+      "container": "m03-cuda-94a154b87d3c",
+      "container_removed": true,
+      "different_output_rows": {
+        "native_output_bf16": {
+          "N": 873019,
+          "K": 235597
+        },
+        "same_operands_output_bf16": {
+          "N": 0,
+          "K": 0
+        }
+      },
+      "first": {
+        "input_f32": {
+          "name": "model.layers.0.self_attn.q_proj.weight",
+          "indices_by_rank": [
+            [
+              1,
+              2,
+              4,
+              5
+            ],
+            [
+              1,
+              2,
+              4,
+              5
+            ]
+          ]
+        },
+        "activation_e2m1": {
+          "name": "model.layers.7.self_attn.o_proj.weight",
+          "indices_by_rank": [
+            [
+              4,
+              6,
+              8,
+              11
+            ],
+            [
+              3,
+              4,
+              5,
+              6
+            ]
+          ]
+        },
+        "activation_ue4m3": {
+          "name": "model.layers.7.self_attn.o_proj.weight",
+          "indices_by_rank": [
+            [
+              0,
+              6,
+              64,
+              70
+            ],
+            [
+              0,
+              1,
+              2,
+              3
+            ]
+          ]
+        },
+        "native_output_bf16": {
+          "name": "model.layers.7.self_attn.o_proj.weight",
+          "different_rows": 4026,
+          "rows": [
+            {
+              "row": 0,
+              "tp1_bf16": 0.02294921875,
+              "tp2_bf16": 0.0301513671875,
+              "rank_accumulators_f32": [
+                223562.9375,
+                -102766.5
+              ],
+              "rank_sum_f32": 120796.4375
+            },
+            {
+              "row": 1,
+              "tp1_bf16": 0.083984375,
+              "tp2_bf16": 0.08837890625,
+              "rank_accumulators_f32": [
+                187562.8125,
+                166774.25
+              ],
+              "rank_sum_f32": 354337.0625
+            },
+            {
+              "row": 2,
+              "tp1_bf16": 0.1025390625,
+              "tp2_bf16": 0.087890625,
+              "rank_accumulators_f32": [
+                399059.125,
+                -46800.5
+              ],
+              "rank_sum_f32": 352258.625
+            },
+            {
+              "row": 3,
+              "tp1_bf16": -0.052490234375,
+              "tp2_bf16": -0.0576171875,
+              "rank_accumulators_f32": [
+                -12514.375,
+                -218855.5
+              ],
+              "rank_sum_f32": -231369.875
+            }
+          ]
+        }
+      },
+      "layer_7_native_qkvo_different_rows": {
+        "q": 0,
+        "k": 0,
+        "v": 0,
+        "o": 4026
+      }
+    }
+  ]
+}
