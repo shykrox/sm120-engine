@@ -3,17 +3,19 @@ CXX ?= g++
 BUILD ?= ../build
 NVCCFLAGS ?= -O3 -std=c++20 -arch=sm_120 -Xcompiler=-Wall,-Wextra,-fopenmp
 
-.PHONY: all nccl test test-nccl test-slice test-m06-oracle
+.PHONY: all nccl test test-nccl test-slice test-modelopt-shard test-m06-oracle
 all: $(BUILD)/sm120-tp2
 nccl: $(BUILD)/sm120-tp2-nccl
 
-$(BUILD)/sm120-tp2: tp2.cu m07_attention.cuh dflash2.cuh ../speculative/dflash2_config.hpp tp2_block.cuh tp2_slice.hpp kernels.cuh ../runtime/qwen.hpp ../model_formats/model.hpp ../speculative/m06_greedy_block.hpp
-	mkdir -p $(BUILD)
-	$(NVCC) $(NVCCFLAGS) $< -lcublas -o $@
+TP2_HEADERS = m07_attention.cuh dflash2.cuh ../speculative/dflash2_config.hpp tp2_block.cuh tp2_slice.hpp kernels.cuh ../runtime/qwen.hpp ../model_formats/model.hpp ../speculative/m06_greedy_block.hpp tp2_modelopt.cuh tp2_modelopt.hpp ../model_formats/packed_v1.hpp ../backends/nvfp4_pack.cuh
 
-$(BUILD)/sm120-tp2-nccl: tp2.cu m07_attention.cuh dflash2.cuh ../speculative/dflash2_config.hpp tp2_block.cuh tp2_slice.hpp kernels.cuh ../runtime/qwen.hpp ../model_formats/model.hpp ../speculative/m06_greedy_block.hpp
+$(BUILD)/sm120-tp2: tp2.cu $(TP2_HEADERS)
 	mkdir -p $(BUILD)
-	$(NVCC) $(NVCCFLAGS) -DSM120_TP2_NCCL $< -lcublas -lnccl -o $@
+	$(NVCC) $(NVCCFLAGS) $< -lcublas -lcublasLt -o $@
+
+$(BUILD)/sm120-tp2-nccl: tp2.cu $(TP2_HEADERS)
+	mkdir -p $(BUILD)
+	$(NVCC) $(NVCCFLAGS) -DSM120_TP2_NCCL $< -lcublas -lcublasLt -lnccl -o $@
 
 $(BUILD)/test-tp2-slice: tp2_slice_test.cpp tp2_slice.hpp
 	mkdir -p $(BUILD)
@@ -22,6 +24,13 @@ $(BUILD)/test-tp2-slice: tp2_slice_test.cpp tp2_slice.hpp
 test-slice: $(BUILD)/test-tp2-slice
 	$(BUILD)/test-tp2-slice
 
+$(BUILD)/test-tp2-modelopt: tp2_modelopt_test.cpp tp2_modelopt.hpp tp2_slice.hpp ../model_formats/packed_v1.hpp
+	mkdir -p $(BUILD)
+	$(CXX) -O2 -std=c++20 -Wall -Wextra -Wpedantic $< -o $@
+
+test-modelopt-shard: $(BUILD)/test-tp2-modelopt
+	$(BUILD)/test-tp2-modelopt
+
 $(BUILD)/test-m06-greedy-oracle: ../speculative/m06_greedy_block_test.cpp ../speculative/m06_greedy_block.hpp
 	mkdir -p $(BUILD)
 	$(CXX) -O2 -std=c++20 -Wall -Wextra -Wpedantic $< -o $@
@@ -29,7 +38,7 @@ $(BUILD)/test-m06-greedy-oracle: ../speculative/m06_greedy_block_test.cpp ../spe
 test-m06-oracle: $(BUILD)/test-m06-greedy-oracle
 	$(BUILD)/test-m06-greedy-oracle
 
-test: all test-slice
+test: all test-slice test-modelopt-shard
 	$(BUILD)/sm120-tp2 --help | grep -F -- '--prefill-chunk N'
 	! $(BUILD)/sm120-tp2 missing --ids 155, --generate 4
 	! $(BUILD)/sm120-tp2 missing --ids 155 --collective nccl
@@ -39,6 +48,9 @@ test: all test-slice
 	$(BUILD)/sm120-tp2 missing --ids 155 --prefill-simt 2>&1 | grep -F -- '--prefill-simt requires --prefill-chunk'
 	$(BUILD)/sm120-tp2 missing --ids 155 --prefill-chunk 4 --prefill-bf16x2 --prefill-simt 2>&1 | grep -F -- 'cannot be combined'
 	$(BUILD)/sm120-tp2 missing --ids 155 --dflash2-tiled-top-k 2>&1 | grep -F -- '--dflash2-tiled-top-k requires --dflash2'
+	$(BUILD)/sm120-tp2 missing --ids 155 --modelopt --fused-projections 2>&1 | grep -F -- '--modelopt requires token-at-a-time TP2'
+	$(BUILD)/sm120-tp2 missing --ids 155 --modelopt --prefill-chunk 4 2>&1 | grep -F -- '--modelopt requires token-at-a-time TP2'
+	$(BUILD)/sm120-tp2 missing --ids 155 --modelopt --verify-ids 10 2>&1 | grep -F -- '--modelopt requires token-at-a-time TP2'
 
 test-nccl: nccl
 	$(BUILD)/sm120-tp2-nccl --help

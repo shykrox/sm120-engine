@@ -28,3 +28,18 @@ bash engine/tools/build.sh -C resident -f Makefile.tp2 all test nccl test-nccl
 Cette commande produit aussi `engine/build/sm120-tp2-nccl`, lié à `libnccl.so.2` de l'image CUDA. Le binaire de base conserve sa construction sans NCCL. Passer `--collective nccl` au binaire NCCL sélectionne deux `ncclAllReduce` en place de type `ncclFloat32` et `ncclSum` par couche, une après O et une après Down. Les deux appels de rang sont groupés, puis chaque GPU ajoute le vecteur réduit au résidu local. `--collective p2p` sélectionne la réduction directe commune aux deux binaires et reste le défaut.
 
 Pour une comparaison appariée sous le verrou du runner, utiliser le même binaire avec `--collective p2p` et `--collective nccl`, les mêmes IDs et la même option de fusion. Le compteur `collective_vector_bytes` donne la taille logique cumulée d'un vecteur FP32 par collective et les compteurs `peer_partial_*` suivent les lectures explicites du kernel custom. Relever le transport choisi par NCCL avec `NCCL_DEBUG=INFO`, `NCCL_DEBUG_SUBSYS=INIT,GRAPH,P2P,SHM` et `NCCL_DEBUG_FILE=/dev/stderr` dans le seul conteneur de mesure. Les essais M02 ont déjà utilisé les transports `P2P/direct pointer` et `SHM/direct` dans un conteneur isolé. [Résultats M02](../../audit/multi-gpu/mission-02-results.md).
+
+## TP2 ModelOpt NVFP4 expérimental
+
+Le runner `--tp2-modelopt` vérifie le pack p42 existant. Chaque rang charge les nibbles E2M1 de sa tranche des 252 projections et agence ses échelles locales K16 dans le format tuilé cuBLASLt. Les deux scalaires calibrés `input_scale` et `weight_scale_2` sont les mêmes sur les deux rangs. Les embeddings, les normalisations et le head proviennent du shard BF16 de p42. Le KV reste en FP32. [Format p42](../documentation/packed-m06-modelopt.md) · [Découpage](tp2_modelopt.hpp).
+
+Chaque projection arrondit ses entrées BF16, divise par `input_scale`, puis calcule une échelle UE4M3 par groupe de 16 valeurs et encode l'activation en E2M1. cuBLASLt calcule en W4A4 avec accumulation FP32. Q, K, V, Gate et Up appliquent directement `input_scale × weight_scale_2` et sortent en BF16. O et Down émettent chacun deux accumulateurs FP32 non redimensionnés. Les rangs somment ces accumulateurs par P2P ou NCCL, appliquent l'échelle globale et arrondissent en BF16 avant l'addition résiduelle en FP32. L'ordre des additions et les frontières des tuiles peuvent différer du chemin p42 à un seul GPU. [Implémentation CUDA](tp2_modelopt.cuh).
+
+```sh
+bash engine/tools/build.sh -C resident -f Makefile.tp2 all test nccl test-nccl
+python3 -B engine/tools/run_cuda.py --tp2-modelopt Qwen3-8B-modelopt-p42 \
+  --manifest engine/build/tp2-modelopt-p2p-manifest.json \
+  --ids 155,284,220,17 --generate 4 --logits --timings
+```
+
+Ajouter `--collective nccl` et un second chemin de manifeste pour l'autre transport. Le prefill et le decode avancent token par token. Ce mode refuse les projections fusionnées, le prefill matriciel et la spéculation. L'option `--decode-partitioned` est disponible. Lancer `--tp2` avec le même préfixe pour revenir au chemin BF16 et reconstruire son cache KV. La sélection du moteur reste explicite jusqu'à qualification numérique et applicative.
