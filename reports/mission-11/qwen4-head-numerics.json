@@ -1,0 +1,71 @@
+{
+  "header_sha256": "8898b11fc458f1da8de484d1834c1f7bed6bd83990801923f5fabdeedc022cd0",
+  "block_trace_sha256": "5732db35cccb71aa75aa8420a189245ac8d672f6c58f850d276cb919699f5be1",
+  "vocab_size": 248320,
+  "public_token_count": 248077,
+  "cases": {
+    "zero": {
+      "collapse": {
+        "max_abs": 0.0,
+        "relative_l2": 0.0,
+        "different": 0,
+        "float32_le_sha256": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47"
+      },
+      "q6_same_activation": {
+        "max_abs": 0.0,
+        "relative_l2": 0.0,
+        "different": 0,
+        "float32_le_sha256": "895365e27ed4255bccdcabe85bebf7c22aaaeebab375264d8e90eae30dc28399"
+      },
+      "logits": {
+        "max_abs": 0.0,
+        "relative_l2": 0.0,
+        "different": 0,
+        "float32_le_sha256": "895365e27ed4255bccdcabe85bebf7c22aaaeebab375264d8e90eae30dc28399"
+      },
+      "public_argmax": 0
+    },
+    "asymmetric": {
+      "collapse": {
+        "max_abs": 0.0001220703125,
+        "relative_l2": 3.382204032746885e-06,
+        "different": 5,
+        "float32_le_sha256": "600b711bad31e17b1de4b675ccfbff85489cccb9d023b867a042242cff54f3ca"
+      },
+      "q6_same_activation": {
+        "max_abs": 0.0078125,
+        "relative_l2": 2.5060163271261315e-05,
+        "different": 24,
+        "float32_le_sha256": "94636a68ddd3b9cd7e3b68b578e3093d49ca24c3c177edb1400a51f2c1e64fbe"
+      },
+      "logits": {
+        "max_abs": 0.0078125,
+        "relative_l2": 0.00013092160318617065,
+        "different": 823,
+        "float32_le_sha256": "94636a68ddd3b9cd7e3b68b578e3093d49ca24c3c177edb1400a51f2c1e64fbe"
+      },
+      "public_argmax": 7541
+    },
+    "block0_pos9_token13": {
+      "collapse": {
+        "max_abs": 2.9802322387695312e-08,
+        "relative_l2": 7.63479470426759e-10,
+        "different": 1,
+        "float32_le_sha256": "6091a5165aff29daa738efc2498bc281ff604b43f1b7036ad730552e613a9cd3"
+      },
+      "q6_same_activation": {
+        "max_abs": 0.001953125,
+        "relative_l2": 7.2875043004436335e-06,
+        "different": 19,
+        "float32_le_sha256": "1a182d29a850a0c488a09ac90e12236ae0f3701ed3fbfb4bd5ecdc21c5bea50b"
+      },
+      "logits": {
+        "max_abs": 0.001953125,
+        "relative_l2": 7.287671646371861e-06,
+        "different": 20,
+        "float32_le_sha256": "1a182d29a850a0c488a09ac90e12236ae0f3701ed3fbfb4bd5ecdc21c5bea50b"
+      },
+      "public_argmax": 225600
+    }
+  }
+}
