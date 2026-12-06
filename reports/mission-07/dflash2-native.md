@@ -15,6 +15,12 @@ Le binaire isolé compilé à `685afb4` a émis les mêmes 24 IDs que le témoin
 
 Un passage par chemin, chacun lancé dans un nouveau processus. Les temps de decode du chemin DFlash2 totalisent 125,95 ms pour les propositions et 302,56 ms pour les vérifications. Le premier calcul du draft prend 92,20 ms et les quatre derniers prennent environ 5 ms chacun. Le vérificateur cible reste SIMT par ligne et prend environ 55 ms par bloc complet. Sur cette paire, le decode DFlash2 prend 1,65 fois le temps de la référence séquentielle. Les pics sont échantillonnés et incluent les processus résidents. Cette mesure couvre le contexte de 32 tokens, la sélection gloutonne et le transport P2P. À `685afb4`, la compilation NCCL passe. Les autres contextes et les performances après chauffe restent à qualifier.
 
+## Composition avec le prefill compensé
+
+Le binaire intégré a traité le même prompt en deux chunks de 16 avec `--prefill-bf16x2`. Le premier bloc propose les mêmes sept IDs et les 24 IDs générés reproduisent les deux références. Les sept cycles acceptent `[0,0,2,4,4,4,2]`, soit 16 sur 44 propositions. Toutes les vérifications reproduisent l’oracle séquentiel. Les ensembles de candidats du premier bloc contiennent respectivement `[16,15,16,16,16,16,15]` IDs de la référence SGLang. Le prefill prend 74,59 ms. Le temps de decode totalise 116,06 ms de proposition et 356,61 ms de vérification, avec la trace activée et hors rejeu de l’oracle. Le binaire de ce passage a le SHA-256 `1aa584ec89a5618125f62a70c4f8ea4f6de478052ffa2624c3c69858ed3d9c09`. [Trace intégrée](dflash2-with-prefill.json).
+
+Le vérificateur utilise encore les projections SIMT par ligne et alloue deux espaces de travail pour chaque bloc. Le prochain essai peut exposer un mode GEMM activé explicitement pour le verify et réutiliser un espace de travail dimensionné au plus grand bloc. La qualification doit mesurer les deux changements séparément, vérifier les logits et argmax pour les mêmes ancres et propositions, puis comparer les générations multi-cycles avec des captures fraîches après rollback. Chronométrer après chauffe à plusieurs longueurs de contexte et isoler les coûts de proposition, de vérification et de reprise. Le passage apparié actuel établit un surcoût de decode sur ce prompt.
+
 ## Reproduction
 
 ```sh
