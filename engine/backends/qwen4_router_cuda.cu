@@ -4,8 +4,13 @@
 #include <cuda_runtime.h>
 
 #include <cmath>
+#include <cstdio>
 #include <stdexcept>
 #include <string>
+
+#if defined(SM120_F008_ROUTER_AUDIT) && !defined(SM120_F008_ROUTER)
+#error "SM120_F008_ROUTER_AUDIT requires SM120_F008_ROUTER"
+#endif
 
 namespace sm120 {
 namespace {
@@ -67,7 +72,7 @@ __device__ __forceinline__ void router_probabilities(RoutingPacket* packet, unsi
     packet->status.shared_weight = 1.0f / (1.0f + expf(-packet->logits[experts]));
 }
 
-#if !defined(SM120_F008_ROUTER) || defined(SM120_F008_ROUTER_TEST)
+#if !defined(SM120_F008_ROUTER) || defined(SM120_F008_ROUTER_TEST) || defined(SM120_F008_ROUTER_AUDIT)
 __global__ void select_router(RoutingPacket* packet, unsigned experts, unsigned count) {
     packet->status.bad = 0;
     for (unsigned id = 0; id <= experts; ++id) {
@@ -151,6 +156,33 @@ __global__ void select_router_parallel(RoutingPacket* packet, unsigned experts, 
         router_probabilities(packet, experts, count);
 }
 #endif
+
+#ifdef SM120_F008_ROUTER_AUDIT
+__global__ void audit_router(const RoutingPacket* candidate, const RoutingPacket* reference,
+                             unsigned experts, unsigned count, int device) {
+    unsigned id_differences = 0, weight_differences = 0;
+    for (unsigned i = 0; i < count; ++i) {
+        id_differences += candidate->ids[i] != reference->ids[i];
+        weight_differences += __float_as_uint(candidate->weights[i]) != __float_as_uint(reference->weights[i]);
+    }
+    const unsigned status_differences = (candidate->status.bad != reference->status.bad) +
+        (__float_as_uint(candidate->status.shared_weight) != __float_as_uint(reference->status.shared_weight));
+    double margin = -1;
+    if (!reference->status.bad && count < experts) {
+        unsigned next = experts;
+        for (unsigned id = 0; id < experts; ++id) {
+            bool selected = false;
+            for (unsigned i = 0; i < count; ++i)
+                selected |= reference->ids[i] == id;
+            if (!selected && (next == experts || reference->logits[id] > reference->logits[next]))
+                next = id;
+        }
+        margin = double(reference->logits[reference->ids[count - 1]]) - double(reference->logits[next]);
+    }
+    printf("F008ROUTE,%d,%u,%u,%u,%d,%u,%.17g\n", device, id_differences, weight_differences,
+           status_differences, reference->status.bad, count, margin);
+}
+#endif
 } // namespace
 
 struct Qwen4CudaRouter::Storage {
@@ -159,6 +191,9 @@ struct Qwen4CudaRouter::Storage {
     __nv_bfloat16* weights = nullptr;
     float* input = nullptr;
     RoutingPacket* output = nullptr;
+#ifdef SM120_F008_ROUTER_AUDIT
+    RoutingPacket* audit = nullptr;
+#endif
     cudaStream_t stream = nullptr;
 
     Storage(int device, size_t experts, size_t hidden, size_t count)
@@ -170,6 +205,9 @@ struct Qwen4CudaRouter::Storage {
             return;
         if (stream)
             cudaStreamDestroy(stream);
+#ifdef SM120_F008_ROUTER_AUDIT
+        cudaFree(audit);
+#endif
         cudaFree(output);
         cudaFree(input);
         cudaFree(weights);
@@ -189,6 +227,9 @@ Qwen4CudaRouter::Qwen4CudaRouter(int device, size_t experts, size_t hidden, size
     check(cudaMalloc(&w.input, hidden * sizeof(float)), "allocate CUDA router activation");
     check(cudaMalloc(&w.output, sizeof(RoutingPacket)), "allocate CUDA routing result");
     check(cudaMemset(w.output, 0, sizeof(RoutingPacket)), "initialize CUDA routing result");
+#ifdef SM120_F008_ROUTER_AUDIT
+    check(cudaMalloc(&w.audit, sizeof(RoutingPacket)), "allocate CUDA routing audit packet");
+#endif
     check(cudaMemcpy(w.weights, weights.data(), weights.size_bytes(), cudaMemcpyHostToDevice),
           "upload CUDA router weights");
     check(cudaMemcpy(w.weights + experts * hidden, shared.data(), shared.size_bytes(), cudaMemcpyHostToDevice),
@@ -215,6 +256,14 @@ Qwen4DeviceRoute Qwen4CudaRouter::enqueue(const float* device_input, void* strea
     select_router<<<1, 1, 0, stream>>>(w.output, w.experts, w.count);
 #endif
     check(cudaGetLastError(), "launch CUDA router selection");
+#ifdef SM120_F008_ROUTER_AUDIT
+    check(cudaMemcpyAsync(w.audit, w.output, sizeof(RoutingPacket), cudaMemcpyDeviceToDevice, stream),
+          "copy CUDA routing audit packet");
+    select_router<<<1, 1, 0, stream>>>(w.audit, w.experts, w.count);
+    check(cudaGetLastError(), "launch CUDA routing audit reference");
+    audit_router<<<1, 1, 0, stream>>>(w.output, w.audit, w.experts, w.count, w.device);
+    check(cudaGetLastError(), "launch CUDA routing audit comparison");
+#endif
     return {w.output->ids, w.output->weights, &w.output->status};
 }
 
