@@ -24,7 +24,7 @@ def main():
     modes.add_argument("--tp2-nccl", action="store_true")
     modes.add_argument("--modelopt", metavar="CHECKPOINT_NAME")
     parser.add_argument("--manifest", type=Path, default=ROOT / "engine/build/cuda-manifest.json")
-    parser.add_argument("--checkpoint-root", type=Path, default=ROOT / "engine/checkpoints")
+    parser.add_argument("--checkpoint-root", "--checkpoints", type=Path, default=ROOT / "engine/checkpoints")
     options, forward = parser.parse_known_args()
     if "--cuda-head" in forward and (not options.modelopt or "--fp32-head" in forward):
         parser.error("--cuda-head requires --modelopt and conflicts with --fp32-head")
