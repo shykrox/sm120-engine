@@ -1,6 +1,12 @@
-# Recherche LLM Blackwell SM120
+# SM120 Engine
 
-Base de recherche sur Godzilla pour co-optimiser un moteur LLM autonome et son premier modèle expérimental, Qwen3-8B. Le travail de cette mission porte sur l’audit des sources, les options d’architecture et la préparation des mesures.
+Native inference engine exclusively optimized for NVIDIA Blackwell SM120.
+
+SM120 Engine is an experimental, standalone C++ and CUDA runtime. The Mission 13 baseline runs Qwen4-35B-A3B Feyd89 on two RTX 5080s. Qwen3-8B BF16 is the regression control. The Qwen4 fast and W4A4 paths remain experimental.
+
+- [Build, tests and usage](engine/README.md)
+- [Mission 13 results and reproduction](reports/mission-13/campaign.md)
+- [Research reports from M01 to M13](reports/)
 
 - [Plan de mission](MASTER_PLAN.md)
 - [État et reprise](PROGRESS.md)

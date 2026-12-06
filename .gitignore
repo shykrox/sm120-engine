@@ -7,3 +7,40 @@
 /sources/papers/*/
 /experiments/runs/
 __pycache__/
+
+# Local model and build artifacts
+/engine/build/
+/engine/checkpoints/
+/build/
+/checkpoints/
+/.cache/
+.pytest_cache/
+.venv/
+*.safetensors
+*.gguf
+*.ninfer
+*.ninfer.part
+*.pt
+*.pth
+*.ckpt
+*.o
+*.a
+*.so
+*.so.*
+*.bin
+
+# Local captures and profiler databases
+*.nsys-rep
+*.ncu-rep
+*.qdrep
+*.nsys-sqlite
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+
+# Local credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
