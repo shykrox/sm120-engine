@@ -56,6 +56,66 @@ __global__ void q8_rows(const signed char* codes, const __half* scales, const fl
     if (!lane)
         output[row] = __bfloat162float(__float2bfloat16_rn(sum));
 }
+
+#ifdef SM120_F008_Q8_KERNEL
+template<unsigned Columns, unsigned Warps>
+__global__ void q8_rows_aligned(const signed char* codes, const __half* scales, const float* input,
+                                float* output, size_t rows) {
+    constexpr unsigned groups = Columns / warp_size;
+    const unsigned row = blockIdx.x * Warps + threadIdx.x / warp_size;
+    const unsigned lane = threadIdx.x % warp_size;
+    if (row >= rows)
+        return;
+
+    input += blockIdx.y * Columns + lane;
+    output += blockIdx.y * rows;
+    codes += row * Columns + lane;
+    scales += row * groups;
+    float sum = 0;
+    // Unroll independent loads while keeping each lane's FMA chain identical to q8_rows.
+    #pragma unroll 4
+    for (unsigned group = 0; group < groups; ++group) {
+        const unsigned offset = group * warp_size;
+        const float weight = static_cast<float>(codes[offset]) * __half2float(scales[group]);
+        sum = fmaf(weight, input[offset], sum);
+    }
+    for (int offset = warp_size / 2; offset; offset /= 2)
+        sum += __shfl_down_sync(0xffffffffu, sum, offset);
+    if (!lane)
+        output[row] = __bfloat162float(__float2bfloat16_rn(sum));
+}
+
+template<unsigned Columns, unsigned Warps>
+void launch_aligned_q8(const signed char* codes, const __half* scales, const float* input, float* output,
+                       size_t rows, size_t tokens, cudaStream_t stream) {
+    const dim3 grid((rows + Warps - 1) / Warps, tokens);
+    q8_rows_aligned<Columns, Warps><<<grid, warp_size * Warps, 0, stream>>>(codes, scales, input, output, rows);
+}
+#endif
+
+void launch_q8(const signed char* codes, const __half* scales, const float* input, float* output,
+               size_t rows, size_t columns, size_t code_stride, size_t scale_stride,
+               size_t tokens, cudaStream_t stream) {
+#ifdef SM120_F008_Q8_KERNEL
+    // These input widths have no padding under the constructor's enforced stride contract.
+    if (columns == 512)
+        return launch_aligned_q8<512, warps>(codes, scales, input, output, rows, tokens, stream);
+    if (columns == 2048) {
+        // Spread the narrow GDN control and QSA index projections across more SMs.
+        if (rows <= 128)
+            return launch_aligned_q8<2048, 1>(codes, scales, input, output, rows, tokens, stream);
+        if (rows <= 512)
+            return launch_aligned_q8<2048, 4>(codes, scales, input, output, rows, tokens, stream);
+        return launch_aligned_q8<2048, warps>(codes, scales, input, output, rows, tokens, stream);
+    }
+    if (columns == 4096)
+        return launch_aligned_q8<4096, warps>(codes, scales, input, output, rows, tokens, stream);
+#endif
+    const dim3 grid((rows + warps - 1) / warps, tokens);
+    q8_rows<<<grid, warp_size * warps, 0, stream>>>(codes, scales, input, output, rows, columns,
+                                                   code_stride, scale_stride / sizeof(__half));
+}
+
 __global__ void shared_swiglu(float* gate, const float* up, size_t width) {
     const size_t i = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
     if (i < width) {
@@ -154,8 +214,8 @@ std::vector<float> Qwen4CudaDense::forward(std::span<const float> activation) co
         w.events.start(w.stream);
         check(cudaMemcpyAsync(w.input, activation.data(), activation.size_bytes(), cudaMemcpyHostToDevice,
                               w.stream), "upload CUDA Q8 input");
-        q8_rows<<<(w.rows + warps - 1) / warps, warp_size * warps, 0, w.stream>>>(
-            w.codes, w.scales, w.input, w.output, w.rows, w.columns, w.code_stride, w.scale_stride / sizeof(__half));
+        launch_q8(w.codes, w.scales, w.input, w.output, w.rows, w.columns, w.code_stride, w.scale_stride,
+                  1, w.stream);
         check(cudaGetLastError(), "launch CUDA Q8 projection");
         check(cudaMemcpyAsync(output.data(), w.output, output.size() * sizeof(float), cudaMemcpyDeviceToHost,
                               w.stream), "read CUDA Q8 output");
@@ -183,9 +243,8 @@ std::vector<Qwen4DeviceActivation> Qwen4CudaDense::project_device_group(
     try {
         for (const auto* matrix : matrices) {
             const auto& w = *matrix->weights_;
-            q8_rows<<<(w.rows + warps - 1) / warps, warp_size * warps, 0, first.stream>>>(
-                w.codes, w.scales, input.data, w.output, w.rows, w.columns,
-                w.code_stride, w.scale_stride / sizeof(__half));
+            launch_q8(w.codes, w.scales, input.data, w.output, w.rows, w.columns, w.code_stride, w.scale_stride,
+                      1, first.stream);
             check(cudaGetLastError(), "launch Q8 device projection");
             check(cudaEventRecord(w.output_ready, first.stream), "publish Q8 device output");
             result.push_back({w.output, w.rows, w.device, w.output_ready});
@@ -265,10 +324,8 @@ std::vector<std::vector<float>> Qwen4CudaDense::forward_group(
                               first.stream), "upload grouped CUDA Q8 input");
         for (const auto* matrix : matrices) {
             const auto& w = *matrix->weights_;
-            const dim3 grid((w.rows + warps - 1) / warps, tokens);
-            q8_rows<<<grid, warp_size * warps, 0, first.stream>>>(
-                w.codes, w.scales, input, tokens == 1 ? w.output : w.batch_output, w.rows, w.columns,
-                w.code_stride, w.scale_stride / sizeof(__half));
+            launch_q8(w.codes, w.scales, input, tokens == 1 ? w.output : w.batch_output, w.rows, w.columns,
+                      w.code_stride, w.scale_stride, tokens, first.stream);
             check(cudaGetLastError(), "launch grouped CUDA Q8 projection");
         }
         for (size_t i = 0; i < matrices.size(); ++i) {
@@ -319,9 +376,8 @@ const float* Qwen4CudaShared::enqueue(const float* device_input, void* stream_ha
     const auto& d = *weights_->down->weights_;
     const auto stream = static_cast<cudaStream_t>(stream_handle);
     const auto launch = [&](const auto& weight, const float* input) {
-        q8_rows<<<(weight.rows + warps - 1) / warps, warp_size * warps, 0, stream>>>(
-            weight.codes, weight.scales, input, weight.output, weight.rows, weight.columns,
-            weight.code_stride, weight.scale_stride / sizeof(__half));
+        launch_q8(weight.codes, weight.scales, input, weight.output, weight.rows, weight.columns,
+                  weight.code_stride, weight.scale_stride, 1, stream);
         check(cudaGetLastError(), "launch CUDA Q8 shared projection");
     };
     launch(g, device_input);

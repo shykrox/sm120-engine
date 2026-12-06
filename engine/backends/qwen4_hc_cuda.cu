@@ -68,6 +68,40 @@ __global__ void normalize(const float* residual, const float* norm, float* norma
     }
 }
 
+#ifdef SM120_F008_HC_NORMALIZE
+constexpr unsigned feyd_hidden = 2048;
+
+__global__ void normalize_feyd(const float* residual, const float* norm, float* normalized,
+                               float epsilon) {
+    constexpr unsigned per_thread = feyd_hidden / threads;
+    const unsigned start = blockIdx.x * feyd_hidden + threadIdx.x;
+    __shared__ float squared[feyd_hidden], inverse_rms;
+    float values[per_thread];
+    #pragma unroll
+    for (unsigned i = 0; i < per_thread; ++i) {
+        const unsigned offset = i * threads;
+        values[i] = residual[start + offset];
+        squared[threadIdx.x + offset] = __fmul_rn(values[i], values[i]);
+    }
+    __syncthreads();
+    if (threadIdx.x == 0) {
+        // Preserve the F007 summation order. Only the loads and squares move to other lanes.
+        float sum = 0;
+        #pragma unroll 8
+        for (unsigned h = 0; h < feyd_hidden; ++h)
+            sum = __fadd_rn(sum, squared[h]);
+        inverse_rms = __fdiv_rn(1.0f, sqrtf(__fadd_rn(__fdiv_rn(sum, float(feyd_hidden)), epsilon)));
+    }
+    __syncthreads();
+    #pragma unroll
+    for (unsigned i = 0; i < per_thread; ++i) {
+        const unsigned index = start + i * threads;
+        const float scaled = __fmul_rn(values[i], inverse_rms);
+        normalized[index] = bf16(__fmul_rn(scaled, __fadd_rn(1.0f, norm[index])));
+    }
+}
+#endif
+
 // Column-major weights coalesce across rows while preserving each CPU dot's accumulation order.
 __device__ float project_row(const float* weights, const float* input, size_t row,
                              size_t rows, size_t columns) {
@@ -248,8 +282,12 @@ Qwen4CudaHc::~Qwen4CudaHc() = default;
 
 void Qwen4CudaHc::Storage::enqueue_mix(bool ffn) const {
     const auto& projections = weights[ffn];
-    normalize<<<streams, threads, 0, stream>>>(residual, projections.norm, normalized,
-                                                 hidden, epsilon);
+#ifdef SM120_F008_HC_NORMALIZE
+    if (hidden == feyd_hidden)
+        normalize_feyd<<<streams, threads, 0, stream>>>(residual, projections.norm, normalized, epsilon);
+    else
+#endif
+        normalize<<<streams, threads, 0, stream>>>(residual, projections.norm, normalized, hidden, epsilon);
     check(cudaGetLastError(), "launch CUDA HC normalization");
     if (blas) {
         const auto project = [&](const float* matrix, size_t rows, size_t columns,
