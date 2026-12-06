@@ -242,3 +242,17 @@ $(BUILD)/qwen4-qsa-device-test.o: tests/qwen4_qsa_device.cu runtime/qwen4_qsa.hp
 
 $(BUILD)/test-qwen4-qsa-device: $(BUILD)/qwen4-qsa-device-test.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o
 	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -o $@
+
+$(BUILD)/qwen4-f007-resident-transaction.o: tests/qwen4_f007_resident_transaction.cpp $(wildcard runtime/qwen4_*.hpp)
+	@mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -DSM120_QWEN4_CUDA -c $< -o $@
+
+$(BUILD)/test-qwen4-f007-resident-transaction: $(BUILD)/qwen4-f007-resident-transaction.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-gdn-prepare-cuda.o $(BUILD)/qwen4-experts-cuda.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o
+	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@
+
+$(BUILD)/qwen4-f007-error-recovery-test.o: tests/qwen4_f007_graph_error_recovery.cpp $(wildcard runtime/qwen4_*.hpp)
+	@mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -DSM120_QWEN4_CUDA -DSM120_F004_INJECT -c $< -o $@
+
+$(BUILD)/test-qwen4-f007-error-recovery: $(BUILD)/qwen4-f007-error-recovery-test.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-gdn-prepare-cuda.o $(BUILD)/qwen4-experts-f004.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o
+	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@
