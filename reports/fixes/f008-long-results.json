@@ -1,0 +1,374 @@
+{
+  "baseline-4096": {
+    "samples": [
+      {
+        "run": 1,
+        "generated_ids": [
+          5631,
+          1725,
+          56485,
+          13,
+          2229,
+          5631,
+          1725,
+          56485,
+          13,
+          1900,
+          5631,
+          1725,
+          56485,
+          13,
+          2229,
+          5631
+        ],
+        "logits_count": 248320,
+        "logits_sha256_f32le": "eb238a37b06423fa7142b7f47b1411e7c596f70c417b3a15b3372e7b5f806234",
+        "decode_median_ms": 22.164499,
+        "decode_ms": [
+          23.320459,
+          22.95197,
+          22.874324,
+          22.886146,
+          22.280178,
+          22.119663,
+          22.116178,
+          22.177102,
+          22.164499,
+          22.108894,
+          22.085418,
+          22.073126,
+          22.04895,
+          22.066553,
+          22.543287
+        ],
+        "prefill_ms": 79830.4949,
+        "load_ms": 6517.72451,
+        "binary_sha256": "ef12eeaa47361a2646596e18f40a4efb0cd71591f92ff10155ef56337ed032d0",
+        "peak_gpu_mib": [
+          12389.0,
+          12477.0
+        ],
+        "median_gpu_power_watts": [
+          89.735,
+          83.67
+        ],
+        "median_gpu_utilization_percent": [
+          35.0,
+          39.0
+        ],
+        "nvml_samples": 208,
+        "both_gpus_nonzero_utilization_samples": 199
+      },
+      {
+        "run": 2,
+        "generated_ids": [
+          5631,
+          1725,
+          56485,
+          13,
+          2229,
+          5631,
+          1725,
+          56485,
+          13,
+          1900,
+          5631,
+          1725,
+          56485,
+          13,
+          2229,
+          5631
+        ],
+        "logits_count": 248320,
+        "logits_sha256_f32le": "eb238a37b06423fa7142b7f47b1411e7c596f70c417b3a15b3372e7b5f806234",
+        "decode_median_ms": 22.079107,
+        "decode_ms": [
+          23.27907,
+          22.843926,
+          22.870397,
+          22.836692,
+          22.143489,
+          22.018031,
+          21.956514,
+          22.070831,
+          22.098423,
+          22.044552,
+          22.03893,
+          22.079107,
+          22.049661,
+          22.029022,
+          22.383974
+        ],
+        "prefill_ms": 79759.8039,
+        "load_ms": 6532.38044,
+        "binary_sha256": "ef12eeaa47361a2646596e18f40a4efb0cd71591f92ff10155ef56337ed032d0",
+        "peak_gpu_mib": [
+          12389.0,
+          12477.0
+        ],
+        "median_gpu_power_watts": [
+          86.975,
+          79.55000000000001
+        ],
+        "median_gpu_utilization_percent": [
+          36.0,
+          39.0
+        ],
+        "nvml_samples": 208,
+        "both_gpus_nonzero_utilization_samples": 196
+      },
+      {
+        "run": 3,
+        "generated_ids": [
+          5631,
+          1725,
+          56485,
+          13,
+          2229,
+          5631,
+          1725,
+          56485,
+          13,
+          1900,
+          5631,
+          1725,
+          56485,
+          13,
+          2229,
+          5631
+        ],
+        "logits_count": 248320,
+        "logits_sha256_f32le": "eb238a37b06423fa7142b7f47b1411e7c596f70c417b3a15b3372e7b5f806234",
+        "decode_median_ms": 22.143248,
+        "decode_ms": [
+          23.223044,
+          22.943685,
+          22.880235,
+          22.921142,
+          22.26018,
+          22.177393,
+          22.131847,
+          22.134602,
+          22.101219,
+          22.143248,
+          22.108112,
+          22.107821,
+          22.095047,
+          22.090899,
+          22.563285
+        ],
+        "prefill_ms": 79766.3157,
+        "load_ms": 6544.93116,
+        "binary_sha256": "ef12eeaa47361a2646596e18f40a4efb0cd71591f92ff10155ef56337ed032d0",
+        "peak_gpu_mib": [
+          12389.0,
+          12477.0
+        ],
+        "median_gpu_power_watts": [
+          86.14,
+          81.03999999999999
+        ],
+        "median_gpu_utilization_percent": [
+          35.0,
+          38.0
+        ],
+        "nvml_samples": 208,
+        "both_gpus_nonzero_utilization_samples": 197
+      }
+    ],
+    "median_of_decode_medians_ms": 22.143248,
+    "median_prefill_ms": 79766.3157
+  },
+  "device-4096": {
+    "samples": [
+      {
+        "run": 1,
+        "generated_ids": [
+          5631,
+          1725,
+          56485,
+          13,
+          2229,
+          5631,
+          1725,
+          56485,
+          13,
+          1900,
+          5631,
+          1725,
+          56485,
+          13,
+          2229,
+          5631
+        ],
+        "logits_count": 248320,
+        "logits_sha256_f32le": "eb238a37b06423fa7142b7f47b1411e7c596f70c417b3a15b3372e7b5f806234",
+        "decode_median_ms": 16.118632,
+        "decode_ms": [
+          17.358702,
+          16.959275,
+          16.917356,
+          16.85097,
+          16.185058,
+          16.076413,
+          16.078306,
+          16.181892,
+          16.098043,
+          16.111458,
+          16.086081,
+          16.118632,
+          16.084859,
+          16.097993,
+          16.446132
+        ],
+        "prefill_ms": 58825.2036,
+        "load_ms": 6482.31319,
+        "binary_sha256": "ae725e39af163a1f56687da84710fa33a8e29d5b4350179b22a307bb49632580",
+        "peak_gpu_mib": [
+          12389.0,
+          12477.0
+        ],
+        "median_gpu_power_watts": [
+          94.99000000000001,
+          85.82499999999999
+        ],
+        "median_gpu_utilization_percent": [
+          30.0,
+          34.0
+        ],
+        "nvml_samples": 158,
+        "both_gpus_nonzero_utilization_samples": 148,
+        "ids_match_baseline": true,
+        "logits_bitwise_match_baseline": true,
+        "logits_differing": 0,
+        "logits_max_abs": 0.0
+      },
+      {
+        "run": 2,
+        "generated_ids": [
+          5631,
+          1725,
+          56485,
+          13,
+          2229,
+          5631,
+          1725,
+          56485,
+          13,
+          1900,
+          5631,
+          1725,
+          56485,
+          13,
+          2229,
+          5631
+        ],
+        "logits_count": 248320,
+        "logits_sha256_f32le": "eb238a37b06423fa7142b7f47b1411e7c596f70c417b3a15b3372e7b5f806234",
+        "decode_median_ms": 16.147648,
+        "decode_ms": [
+          17.217505,
+          17.021513,
+          17.046441,
+          17.01471,
+          16.222028,
+          16.100408,
+          16.095279,
+          16.148479,
+          16.106009,
+          16.129904,
+          16.147648,
+          16.132098,
+          16.078767,
+          16.09114,
+          16.350962
+        ],
+        "prefill_ms": 58839.9502,
+        "load_ms": 5967.54873,
+        "binary_sha256": "ae725e39af163a1f56687da84710fa33a8e29d5b4350179b22a307bb49632580",
+        "peak_gpu_mib": [
+          12389.0,
+          12477.0
+        ],
+        "median_gpu_power_watts": [
+          94.38,
+          84.31
+        ],
+        "median_gpu_utilization_percent": [
+          30.0,
+          34.0
+        ],
+        "nvml_samples": 157,
+        "both_gpus_nonzero_utilization_samples": 146,
+        "ids_match_baseline": true,
+        "logits_bitwise_match_baseline": true,
+        "logits_differing": 0,
+        "logits_max_abs": 0.0
+      },
+      {
+        "run": 3,
+        "generated_ids": [
+          5631,
+          1725,
+          56485,
+          13,
+          2229,
+          5631,
+          1725,
+          56485,
+          13,
+          1900,
+          5631,
+          1725,
+          56485,
+          13,
+          2229,
+          5631
+        ],
+        "logits_count": 248320,
+        "logits_sha256_f32le": "eb238a37b06423fa7142b7f47b1411e7c596f70c417b3a15b3372e7b5f806234",
+        "decode_median_ms": 16.149881,
+        "decode_ms": [
+          17.252812,
+          16.959185,
+          16.987709,
+          16.868373,
+          16.293995,
+          16.063177,
+          16.11743,
+          16.149881,
+          16.050212,
+          16.081332,
+          16.123552,
+          16.17545,
+          16.089457,
+          16.057387,
+          16.460821
+        ],
+        "prefill_ms": 58764.4156,
+        "load_ms": 6478.14088,
+        "binary_sha256": "ae725e39af163a1f56687da84710fa33a8e29d5b4350179b22a307bb49632580",
+        "peak_gpu_mib": [
+          12389.0,
+          12477.0
+        ],
+        "median_gpu_power_watts": [
+          92.14,
+          87.1
+        ],
+        "median_gpu_utilization_percent": [
+          30.0,
+          34.0
+        ],
+        "nvml_samples": 158,
+        "both_gpus_nonzero_utilization_samples": 148,
+        "ids_match_baseline": true,
+        "logits_bitwise_match_baseline": true,
+        "logits_differing": 0,
+        "logits_max_abs": 0.0
+      }
+    ],
+    "median_of_decode_medians_ms": 16.147648,
+    "median_prefill_ms": 58825.2036
+  }
+}

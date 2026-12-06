@@ -40,6 +40,9 @@ def main():
                     if gpu_samples:
                         sample['peak_gpu_mib'] = [max(float(gpu[i]['memory.used [MiB]']) for gpu in gpu_samples) for i in range(2)]
                         sample['median_gpu_power_watts'] = [statistics.median(float(gpu[i]['power.draw [W]']) for gpu in gpu_samples) for i in range(2)]
+                        sample['median_gpu_utilization_percent'] = [statistics.median(float(gpu[i]['utilization.gpu [%]']) for gpu in gpu_samples) for i in range(2)]
+                        sample['nvml_samples'] = len(gpu_samples)
+                        sample['both_gpus_nonzero_utilization_samples'] = sum(all(float(g['utilization.gpu [%]']) > 0 for g in gpu) for gpu in gpu_samples)
                 if config == 'baseline':
                     baseline.append(data)
                 elif len(baseline) >= run:

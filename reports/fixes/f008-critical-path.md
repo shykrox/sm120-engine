@@ -23,3 +23,5 @@ python3 -B benchmarks/mission-12/run_profile.py engine/build/f007-release-profil
 python3 -B benchmarks/fixes/f008_trace.py engine/build/f008/profile-replay/critical.sqlite > engine/build/f008/trace-replay.json
 python3 -B benchmarks/fixes/f008_ncu.py engine/build/f007-release/sm120-qwen4-cuda "$pack" engine/build/f008/ncu-replay.manifest.json
 ```
+
+La campagne M02 a mesuré environ 818 Go/s de débit logique de copie locale par carte et environ 28,6 Go/s P2P par sens ; ces plafonds expérimentaux sont documentés dans [M02](../../audit/multi-gpu/mission-02-results.md). Ils ne sont pas des compteurs de trafic DRAM des kernels F008 et ne permettent pas de calculer leur bande passante effective sans les compteurs indisponibles.
