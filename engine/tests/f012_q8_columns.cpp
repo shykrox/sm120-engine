@@ -47,7 +47,8 @@ int main(int argc, char** argv) {
     assert(invalid);
     if (argc > 1) {
         W pack(argv[1], W::Tensor::embedding);
-        const auto matrix = pack.packed_q8_rows("text/layers/3/attention/output", 2048, 4096);
+        for (size_t layer = 3; layer < 40; layer += 4) {
+        const auto matrix = pack.packed_q8_rows("text/layers/" + std::to_string(layer) + "/attention/output", 2048, 4096);
         const auto a = W::q8_column_shard(matrix, 0, 2048);
         const auto b = W::q8_column_shard(matrix, 2048, 4096);
         for (size_t row = 0; row < matrix.rows; ++row) {
@@ -60,7 +61,8 @@ int main(int argc, char** argv) {
                 assert(shard.scales[row * shard.scale_stride + (c % 128)] == matrix.scales[row * matrix.scale_stride + c]);
             }
         }
-        std::cout << "Feyd89 QSA output codes/scales reconstructed bit-for-bit\n";
+        }
+        std::cout << "Feyd89 QSA outputs, 10 layers: codes/scales reconstructed bit-for-bit\n";
     }
     std::cout << "Q8 column shard tests PASS\n";
 }
