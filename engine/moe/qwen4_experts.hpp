@@ -82,6 +82,7 @@ public:
     }
     virtual void begin_device_token() {}
     virtual void verify_device_token() {}
+    virtual void drain_device_token() noexcept {}
     virtual void wait_device_output(Qwen4DeviceActivation) {
         throw std::runtime_error("Qwen4 backend has no device output dependency");
     }

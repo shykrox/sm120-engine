@@ -147,7 +147,7 @@ public:
             : owner_(std::exchange(other.owner_, nullptr)), position_(other.position_),
               revision_(other.revision_), host_(std::move(other.host_)), device_(std::move(other.device_)) {}
         Checkpoint& operator=(Checkpoint&&) = delete;
-#ifdef SM120_F004_INJECT
+#if defined(SM120_F004_INJECT) || defined(SM120_F007_TEST)
         bool equivalent(const Checkpoint& other) const {
             if (owner_ != other.owner_ || position_ != other.position_ ||
                 host_.size() != other.host_.size() || device_.size() != other.device_.size())
@@ -387,12 +387,12 @@ public:
             qwen4_profile::Scope phase("embedding");
             return layers_.front()->block.embed(token);
         }();
-        for (auto* expert : expert_projection_)
-            expert->begin_device_token();
         failed_ = true;
         Qwen4CudaHc* previous = nullptr;
         std::vector<float> output;
         try {
+            for (auto* expert : expert_projection_)
+                expert->begin_device_token();
             for (size_t index = 0; index < layers_.size(); ++index) {
                 qwen4_profile::at_layer(static_cast<int>(index));
                 qwen4_profile::Scope layer_scope("layer");
@@ -449,6 +449,9 @@ public:
             for (auto* expert : expert_projection_)
                 expert->verify_device_token();
         } catch (...) {
+            // HC may have failed before waiting on a submitted expert output.
+            for (auto* expert : expert_projection_)
+                expert->drain_device_token();
             for (auto& layer : layers_) {
                 layer->block.cuda_residual().synchronize();
                 layer->block.synchronize_gdn_device();

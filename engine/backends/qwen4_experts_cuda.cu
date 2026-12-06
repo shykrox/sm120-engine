@@ -504,6 +504,17 @@ void Qwen4CudaExperts::verify_device_token() {
         throw std::runtime_error("invalid Qwen4 device routing or expert output");
 }
 
+void Qwen4CudaExperts::drain_device_token() noexcept {
+    auto& w = *storage_;
+    int previous;
+    if (cudaGetDevice(&previous) != cudaSuccess ||
+        (previous != w.device && cudaSetDevice(w.device) != cudaSuccess))
+        return;
+    cudaStreamSynchronize(w.stream);
+    if (previous != w.device)
+        cudaSetDevice(previous);
+}
+
 void Qwen4CudaExperts::wait_device_output(Qwen4DeviceActivation input) {
     auto& w = *storage_;
     if (input.device != w.device || !input.ready)

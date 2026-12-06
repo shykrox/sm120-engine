@@ -44,6 +44,7 @@ public:
 #endif
     void begin_device_token() override;
     void verify_device_token() override;
+    void drain_device_token() noexcept override;
     void wait_device_output(Qwen4DeviceActivation input) override;
     void release_device_route(size_t layer, const Qwen4CudaRouter& router) noexcept override;
     bool runs_routed_on_device() const noexcept override;
