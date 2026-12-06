@@ -1,0 +1,40 @@
+{
+  "prefill": {
+    "max_abs": 0.0,
+    "rms": 0.0,
+    "logits": 64,
+    "top10_overlap": 10
+  },
+  "decode": [
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 64,
+      "top10_overlap": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 64,
+      "top10_overlap": 10
+    },
+    {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "logits": 64,
+      "top10_overlap": 10
+    }
+  ],
+  "generated_ids": [
+    15,
+    45,
+    59,
+    11
+  ],
+  "reference_ids": [
+    15,
+    45,
+    59,
+    11
+  ]
+}

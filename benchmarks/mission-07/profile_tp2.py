@@ -23,7 +23,9 @@ def main():
     parser.add_argument("--transport", choices=("p2p", "nccl"), default="p2p")
     parser.add_argument("--generate", type=int, default=1)
     parser.add_argument("--checkpoints", type=Path, default=ROOT / "engine/checkpoints")
-    parser.add_argument("--draft", type=str)
+    weights = parser.add_mutually_exclusive_group()
+    weights.add_argument("--draft")
+    weights.add_argument("--modelopt", metavar="CHECKPOINT_NAME")
     parser.add_argument("--tiled-top-k", action="store_true")
     parser.add_argument("--decode-partitioned", action="store_true")
     args = parser.parse_args()
@@ -41,8 +43,12 @@ def main():
             any(type(token) is not int or token < 0 for token in ids)):
         parser.error("expected a list of 1–32768 nonnegative token IDs")
     checkpoints = args.checkpoints.resolve()
-    if not (checkpoints / "Qwen3-8B").is_dir():
-        parser.error("Qwen3-8B must be present in --checkpoints")
+    checkpoint = args.modelopt or "Qwen3-8B"
+    if (Path(checkpoint).name != checkpoint or checkpoint in (".", "..") or
+            not (checkpoints / checkpoint).is_dir() or (checkpoints / checkpoint).is_symlink()):
+        parser.error("expected a named model directory directly under --checkpoints")
+    if args.modelopt and args.chunk is not None:
+        parser.error("ModelOpt TP2 currently requires token-at-a-time prefill")
     if args.draft and (Path(args.draft).name != args.draft or args.draft in (".", "..") or
                        not (checkpoints / args.draft).is_dir() or (checkpoints / args.draft).is_symlink()):
         parser.error("--draft expects a named model directory directly under --checkpoints")
@@ -65,7 +71,7 @@ def main():
         "--entrypoint", "/usr/local/bin/nsys", guard.IMAGE,
         "profile", "--trace=cuda", "--sample=none", "--cpuctxsw=none",
         "--output=/results/tp2", f"/src/build/{binary}",
-        "/checkpoints/Qwen3-8B", "--fused-projections", "--ids", ids,
+        f"/checkpoints/{checkpoint}", "--modelopt" if args.modelopt else "--fused-projections", "--ids", ids,
         "--generate", str(args.generate), "--timings", "--collective", args.transport,
     ]
     if args.chunk is not None:

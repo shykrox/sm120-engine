@@ -1,0 +1,74 @@
+[
+  {
+    "name": "p42",
+    "ids": [
+      155,
+      284,
+      220,
+      17,
+      13,
+      15,
+      15
+    ],
+    "prefill": 4
+  },
+  {
+    "name": "arithmetic-fr",
+    "prompt": "Calcule 12 fois 8. Réponse :",
+    "forced_suffix": " 96.",
+    "ids": [
+      47168,
+      1111,
+      220,
+      16,
+      17,
+      36191,
+      220,
+      23,
+      13,
+      50123,
+      1025,
+      549,
+      220,
+      24,
+      21,
+      13
+    ],
+    "prefill": 12
+  },
+  {
+    "name": "code-en",
+    "prompt": "In Python, return the length of the list [2, 4, 6]. Answer only with the integer.",
+    "forced_suffix": " 3.",
+    "ids": [
+      641,
+      13027,
+      11,
+      470,
+      279,
+      3084,
+      315,
+      279,
+      1140,
+      508,
+      17,
+      11,
+      220,
+      19,
+      11,
+      220,
+      21,
+      936,
+      21806,
+      1172,
+      448,
+      279,
+      7546,
+      13,
+      220,
+      18,
+      13
+    ],
+    "prefill": 24
+  }
+]
