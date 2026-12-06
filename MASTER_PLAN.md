@@ -64,3 +64,7 @@ Le [rapport M09](reports/mission-09/campaign.md) documente la première localisa
 ## Mission 10 — états récurrents et premier bloc Qwen4
 
 La [campagne M10](reports/mission-10/campaign.md) fixe le contrat local du bloc zéro, le budget transactionnel et la preuve matérielle de Grouped GEMM. Poursuivre par l'injection PLE du bloc 1, QSA, la tête Q6 et le forward complet, puis qualifier les placements et la spéculation. [Point de reprise](reports/mission-10/roadmap.md)
+
+## Mission 11 — fermeture textuelle Qwen4
+
+Le [rapport M11](reports/mission-11/campaign.md) établit la génération Feyd89 autonome et le début du portage GPU. La suite vise à réduire la dérive du graphe complet puis à porter un bloc de bout en bout, avant toute optimisation spéculative. [Point de reprise](reports/mission-11/roadmap.md)

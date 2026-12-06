@@ -1,0 +1,7 @@
+# MoE dans le graphe Qwen4
+
+Le chemin autonome exécute le routeur, le top-8, les poids normalisés, les projections Gate/Up/Down puis l'agrégation des experts routés et partagés sur chaque couche CPU. Il réutilise le lecteur de banques original de M10 avec les poids NVFP4 décodés au calcul et des frontières d'activation BF16. Il conserve les codes et échelles du pack et lit seulement les experts retenus. Les 400 observations du prompt de 10 IDs contiennent la topologie de routage effective et les marges, dont la marge 0,00407 à la position 9 du bloc 4.
+
+Le mode hybride M11 expérimental exécute Gate, Up et Down des experts routés sur CUDA à chaque couche, avec stockage E2M1 et activation BF16. Le calcul décode les poids dans le noyau W4A16. Le routeur, SwiGLU, le partagé et l'agrégation restent CPU. Les décisions du routeur et le résidu de la couche 0 sont comparés indépendamment, puis un essai à 40 couches produit huit IDs. Le cas à historique imposé révèle une différence de 1,0390625 dans les logits du graphe complet. [Oracle de couche](qwen4-experts-cuda.md) · [Exécution et limites](gpu-runtime.md)
+
+La preuve OMMA groupée synthétique M10 couvre un autre chemin. W4A4, fusion Gate-Up et choix TP2/EP2 restent ouverts. Le prochain essai de placement doit maintenir des poids GPU résidents et compter les transferts GDDR7/PCIe sur les mêmes décisions de routage. [MoE M10](../mission-10/qwen4-moe.md) · [Grouped GEMM M10](../mission-10/grouped-gemm.md)

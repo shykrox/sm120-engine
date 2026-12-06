@@ -1,0 +1,11 @@
+# Validation indépendante M11
+
+Un agent qui n'a développé ni PLE, ni QSA, ni la tête a exécuté le graphe CPU à profondeur 40 sur les dix IDs de contrôle. Les 400 observations recouvrent exactement les 20, 40 et 80 observations des sondes à profondeurs 2, 4 et 8. Le contrôle a pris 19,49 s et culminé à 6 619 236 Kio de RSS. La norme du résidu du bloc 39 à la position 9 est de 210,0189680611. La trace de contrôle est identifiée par SHA-256 `d870ba21b0ef190151ebd20bd7850cd8e88caf830193f1d2effcdd527314390f`.
+
+Le recalcul indépendant NumPy FP64 de la tête, sur ce résidu final et avec sortie BF16, reproduit le même top-8 public et l'argmax 271. Sur les 248 320 logits, 67 différences ont un maximum absolu de 0,015625 et une erreur L2 relative de 2,48 × 10⁻⁵. Le gagnant vaut 14,3125 et le suivant 13,6875, soit une marge de 0,625. Le SHA-256 des logits natifs f32 est `513eb5a3e24f773d6a81ecb4bdf52c344c5aa3d130296c2c032b6e727ef0c15f`.
+
+Un deuxième contrôle a fourni les dix entrées du bloc 4 capturées par CapyFlash au même calcul GDN/MoE CPU. À la dernière position l'erreur relative baisse de 5,312 % à 0,185 %. Pour sept experts sur huit, la sélection CPU reste égale à la trajectoire CPU libre. L'expert 253 remplace le 15 quand les entrées sont appariées. La marge CPU du routeur passe de 0,00407 à 0,00132. Les IDs de routage CapyFlash résident ne sont pas capturés. Deux rejeux produisent un résultat identique. [Données du rejeu](layer4-matched-input.json)
+
+Les comparaisons PLE, QSA et tête couvrent séparément leurs contrats. La validation QSA sur 2 056 positions déclenche la sélection au-delà du budget réel, avec sélections exactement égales à l'oracle aux six positions sondées. Le graphe entier sur dix IDs ne déclenche pas la sélection parcimonieuse. [Comparaison QSA](qsa.md)
+
+Les deux moteurs produisent un préfixe de texte commun `\n\n$`, puis divergent au quatrième caractère. Le contrôle CapyFlash BF16 exporte aussi les résidus de la dernière position pour les 40 couches. L'écart relatif vaut 0,220 % au bloc 0, 0,405 % au bloc 3, 5,312 % au bloc 4 et 17,826 % au bloc 39. Cet écart ne permet pas de déclarer l'équivalence numérique du modèle complet. [Résidus](capy-layer-numerics.json) · [Comparaison des logits à historique imposé](generation.json)

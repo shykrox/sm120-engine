@@ -67,3 +67,7 @@ Le [rapport de campagne](reports/mission-09/campaign.md) consigne les traces TP1
 ## Mission 10
 
 Le GDN du bloc zéro Feyd89 restaure ses 2 195 456 octets d'état à l'identique sur trois préfixes acceptés testés. Les experts BF16 d'activation exécutent les poids choisis du pack original et le témoin CUTLASS 79d réalise huit GEMM W4A4 natives sur SM120. Le forward Qwen4 complet et la qualification p42 par segmentation restent ouverts. [Campagne](reports/mission-10/campaign.md) · [Reprise](reports/mission-10/roadmap.md)
+
+## Mission 11
+
+SM120 Engine exécute les 40 couches de Feyd89 avec PLE, QSA et tête Q6. Le CPU a généré 1, 8 et 32 IDs. Les deux RTX 5080 exécutent la tête Q6 et des états GDN dans un chemin hybride. Le contrôle CapyFlash identifie une première dérive notable au bloc 4 et le rejeu précise la contribution des résidus entrants. [Campagne](reports/mission-11/campaign.md) · [Reprise](reports/mission-11/roadmap.md)

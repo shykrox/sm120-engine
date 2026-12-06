@@ -1,5 +1,6 @@
 """Private in-container client for the pinned CapyFlash server."""
 import json
+import os
 import subprocess
 import sys
 import time
@@ -15,6 +16,8 @@ command = [
     "--no-prefix-reuse", "--no-reasoning-close-retry",
     "--chat-template", "/fixtures/raw-prompt.jinja",
 ]
+if os.environ.get("NINFER_QWEN4_TFDUMP"):
+    command.append("--no-cuda-graph")
 origin = "http://127.0.0.1:18080"
 
 

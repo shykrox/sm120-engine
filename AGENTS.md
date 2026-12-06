@@ -57,3 +57,7 @@ Reprendre la [campagne M09](reports/mission-09/campaign.md) et la [feuille de ro
 ### Reprise de la Mission 10
 
 Lire la [campagne](reports/mission-10/campaign.md) et le [point de reprise](reports/mission-10/roadmap.md). Réutiliser le pack Feyd89 et l'oracle CPU du bloc zéro. Distinguer rollback du GDN local, restauration synthétique à deux rangs et restauration GPU intégrée. Conserver la segmentation W4A4 en expérimentation jusqu'à la qualification. Les données GPU sont sous engine/build/m10 et les rapports contiennent les références aux traces par rang.
+
+### Reprise de la Mission 11
+
+Lire le [rapport M11](reports/mission-11/campaign.md) et le [point de reprise](reports/mission-11/roadmap.md). Le graphe Qwen4 de 40 couches génère sur CPU et en hybride sur Godzilla. Comparer à environnement et historique imposés. Garder la distinction entre la parité des primitives, la dérive du modèle complet et la résidence GPU. Les preuves sont sous engine/build/m11.

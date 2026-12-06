@@ -1,0 +1,646 @@
+{
+  "generation": {
+    "generate-1": {
+      "backend": "cpu",
+      "layers_executed": 40,
+      "token_ids": [
+        2229,
+        5631,
+        1725,
+        56485,
+        13,
+        1900,
+        5631,
+        1725,
+        56485,
+        13
+      ],
+      "generated_ids": [
+        271
+      ],
+      "load_ms": 5978.69066,
+      "prefill_ms": 14735.4743,
+      "decode_ms": [],
+      "logits_sha256": "513eb5a3e24f773d6a81ecb4bdf52c344c5aa3d130296c2c032b6e727ef0c15f",
+      "completion": "\n\n"
+    },
+    "generate-8": {
+      "backend": "cpu",
+      "layers_executed": 40,
+      "token_ids": [
+        2229,
+        5631,
+        1725,
+        56485,
+        13,
+        1900,
+        5631,
+        1725,
+        56485,
+        13
+      ],
+      "generated_ids": [
+        271,
+        56749,
+        7038,
+        90,
+        24507,
+        362,
+        59,
+        9
+      ],
+      "load_ms": 5727.57957,
+      "prefill_ms": 13471.1647,
+      "decode_ms": [
+        1457.78606,
+        1495.47712,
+        1456.03475,
+        1445.29658,
+        1453.31706,
+        1436.16954,
+        1410.4985
+      ],
+      "logits_sha256": "ccf1f3193183433095f00e9c9e9bd50d2c5e0794aea47b6ca7daea548e633efd",
+      "completion": "\n\n$\\begin{equation\\*",
+      "decode_median_ms": 1453.31706
+    },
+    "generate-32": {
+      "backend": "cpu",
+      "layers_executed": 40,
+      "token_ids": [
+        2229,
+        5631,
+        1725,
+        56485,
+        13,
+        1900,
+        5631,
+        1725,
+        56485,
+        13
+      ],
+      "generated_ids": [
+        271,
+        56749,
+        7038,
+        90,
+        24507,
+        362,
+        59,
+        9,
+        10713,
+        1272,
+        90,
+        1860,
+        264,
+        10713,
+        2282,
+        59,
+        34521,
+        7038,
+        90,
+        1595,
+        14728,
+        75,
+        92,
+        2884,
+        59,
+        10065,
+        5248,
+        426,
+        3307,
+        59,
+        14717,
+        83
+      ],
+      "load_ms": 5725.12022,
+      "prefill_ms": 13517.3147,
+      "decode_ms": [
+        1369.72214,
+        1369.63586,
+        1373.08324,
+        1374.71224,
+        1387.98479,
+        1403.00832,
+        1413.68198,
+        1450.49735,
+        1417.94581,
+        1403.98494,
+        1395.16688,
+        1448.47923,
+        1437.37012,
+        1440.24625,
+        1443.14549,
+        1425.9376,
+        1447.79295,
+        1424.31045,
+        1446.90123,
+        1433.27373,
+        1422.70144,
+        1424.52097,
+        1415.11476,
+        1399.54451,
+        1391.71056,
+        1411.8884,
+        1397.52874,
+        1406.72917,
+        1399.89965,
+        1401.46073,
+        1408.64159
+      ],
+      "logits_sha256": "a251fa03481fe5b62a6b2881c5e758c214ea2bcf172878e324c76e4a9ea0b997",
+      "completion": "\n\n$\\begin{equation\\*}\\text{On a}\\left\\{\\begin{array}{l}{{\\mathcal F}}\\_{t",
+      "decode_median_ms": 1411.8884
+    },
+    "hybrid-mono": {
+      "backend": "cpu+cuda-q6-head",
+      "layers_executed": 40,
+      "token_ids": [
+        2229,
+        5631,
+        1725,
+        56485,
+        13,
+        1900,
+        5631,
+        1725,
+        56485,
+        13
+      ],
+      "generated_ids": [
+        271,
+        13682,
+        59,
+        1272,
+        313,
+        220,
+        16,
+        13
+      ],
+      "load_ms": 6217.99103,
+      "prefill_ms": 13518.7713,
+      "decode_ms": [
+        1358.25107,
+        1381.54301,
+        1360.72182,
+        1372.54091,
+        1376.01966,
+        1412.1191,
+        1415.98301
+      ],
+      "logits_sha256": "e362743085ad44bc9023a109735e9e540717af59b2a35169d3bf11fd2d8be39a",
+      "completion": "\n\n$$\\text { 1.",
+      "decode_median_ms": 1376.01966
+    },
+    "hybrid-dual": {
+      "backend": "cpu+cuda-q6-head-tp2",
+      "layers_executed": 40,
+      "token_ids": [
+        2229,
+        5631,
+        1725,
+        56485,
+        13,
+        1900,
+        5631,
+        1725,
+        56485,
+        13
+      ],
+      "generated_ids": [
+        271,
+        13682,
+        59,
+        1272,
+        313,
+        220,
+        16,
+        13
+      ],
+      "load_ms": 6290.31082,
+      "prefill_ms": 13613.1617,
+      "decode_ms": [
+        1360.52865,
+        1364.87498,
+        1363.93031,
+        1359.77564,
+        1366.13893,
+        1364.27167,
+        1362.07817
+      ],
+      "logits_sha256": "e362743085ad44bc9023a109735e9e540717af59b2a35169d3bf11fd2d8be39a",
+      "completion": "\n\n$$\\text { 1.",
+      "decode_median_ms": 1363.93031
+    },
+    "hybrid-gdn": {
+      "backend": "cpu+cuda-gdn+cuda-q6-head-tp2",
+      "layers_executed": 40,
+      "token_ids": [
+        2229,
+        5631,
+        1725,
+        56485,
+        13,
+        1900,
+        5631,
+        1725,
+        56485,
+        13
+      ],
+      "generated_ids": [
+        271,
+        13682,
+        59,
+        1272,
+        313,
+        220,
+        16,
+        13
+      ],
+      "load_ms": 6131.80282,
+      "prefill_ms": 13377.554,
+      "decode_ms": [
+        1338.25371,
+        1338.7409,
+        1337.73345,
+        1338.65597,
+        1339.04408,
+        1339.03599,
+        1340.63701
+      ],
+      "logits_sha256": "e362743085ad44bc9023a109735e9e540717af59b2a35169d3bf11fd2d8be39a",
+      "completion": "\n\n$$\\text { 1.",
+      "decode_median_ms": 1338.7409
+    },
+    "hybrid-ops": {
+      "backend": "cpu+cuda-gdn+w4a16+q6-head-tp2",
+      "layers_executed": 40,
+      "token_ids": [
+        2229,
+        5631,
+        1725,
+        56485,
+        13,
+        1900,
+        5631,
+        1725,
+        56485,
+        13
+      ],
+      "generated_ids": [
+        271,
+        56749,
+        7038,
+        90,
+        24507,
+        362,
+        59,
+        9
+      ],
+      "load_ms": 6241.49582,
+      "prefill_ms": 10692.1218,
+      "decode_ms": [
+        1070.38654,
+        1066.3536,
+        1065.88243,
+        1072.06498,
+        1066.82145,
+        1064.94779,
+        1066.03687
+      ],
+      "logits_sha256": "aa3153d6f8f73b9ae420ea11f8ebe88098c4e5e09e1922eb5636e86a772686d9",
+      "completion": "\n\n$\\begin{equation\\*",
+      "decode_median_ms": 1066.3536
+    }
+  },
+  "raw_text_prompts": [
+    {
+      "backend": "cpu",
+      "layers_executed": 40,
+      "token_ids": [
+        78768
+      ],
+      "generated_ids": [
+        11,
+        4606,
+        34454,
+        644
+      ],
+      "load_ms": 5947.88705,
+      "prefill_ms": 1462.37183,
+      "decode_ms": [
+        1444.36413,
+        1445.01755,
+        1437.73152
+      ],
+      "prompt": "Bonjour",
+      "completion": ", je suis en"
+    },
+    {
+      "backend": "cpu",
+      "layers_executed": 40,
+      "token_ids": [
+        727,
+        884,
+        2784,
+        11,
+        292,
+        1590,
+        198
+      ],
+      "generated_ids": [
+        262,
+        460,
+        264,
+        478
+      ],
+      "load_ms": 5999.11987,
+      "prefill_ms": 10220.1961,
+      "decode_ms": [
+        1412.63294,
+        1437.55056,
+        1459.27247
+      ],
+      "prompt": "def add(a, b):\n",
+      "completion": "    return a +"
+    },
+    {
+      "backend": "cpu",
+      "layers_executed": 40,
+      "token_ids": [
+        81911,
+        3396,
+        82,
+        93076,
+        13
+      ],
+      "generated_ids": [
+        271,
+        234746,
+        13,
+        271
+      ],
+      "load_ms": 5857.52379,
+      "prefill_ms": 6920.25331,
+      "decode_ms": [
+        1400.62752,
+        1403.22308,
+        1398.07088
+      ],
+      "prompt": "Réponds oui.",
+      "completion": "\n\nOui.\n\n"
+    }
+  ],
+  "capy_comparison": {
+    "load_s": 9.356363041006261,
+    "request_s": 0.18308611799875507,
+    "prompt": "Le calcul est causal. Le calcul est causal.",
+    "result": {
+      "choices": [
+        {
+          "finish_reason": "length",
+          "index": 0,
+          "logprobs": null,
+          "message": {
+            "content": "\n\n$$\\text { 1. } \\begin{aligned} & \\text { Le calcul est causal. } \\\\ & \\text { 2.",
+            "refusal": null,
+            "role": "assistant"
+          }
+        }
+      ],
+      "created": 1796554865,
+      "id": "chatcmpl-d76289e02d13b2c6",
+      "model": "qwen4-m11",
+      "object": "chat.completion",
+      "timings": {
+        "cache_n": 0,
+        "predicted_ms": 166.61379300000002,
+        "predicted_n": 32,
+        "predicted_per_second": 186.059025737443,
+        "predicted_per_token_ms": 5.374638483870968,
+        "prompt_ms": 15.487779,
+        "prompt_n": 10,
+        "prompt_per_second": 645.6703701673429,
+        "prompt_per_token_ms": 1.5487779
+      },
+      "usage": {
+        "completion_tokens": 32,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens": 10,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "total_tokens": 42
+      }
+    }
+  },
+  "forced_next_token": {
+    "input_ids": [
+      2229,
+      5631,
+      1725,
+      56485,
+      13,
+      1900,
+      5631,
+      1725,
+      56485,
+      13,
+      271
+    ],
+    "heads": {
+      "forced-cpu-11": {
+        "top5": [
+          [
+            56749,
+            15.3125
+          ],
+          [
+            13682,
+            15.1875
+          ],
+          [
+            550,
+            14.8125
+          ],
+          [
+            2,
+            14.375
+          ],
+          [
+            2229,
+            13.875
+          ]
+        ],
+        "margin": 0.125,
+        "logits_sha256": "87d49116ec56d4a96dc6f2704ce6eaf77956fa92be97d3c23fe3b7e78f34f749"
+      },
+      "forced-cpu-cuda-host-11": {
+        "top5": [
+          [
+            56749,
+            15.3125
+          ],
+          [
+            13682,
+            15.1875
+          ],
+          [
+            550,
+            14.8125
+          ],
+          [
+            2,
+            14.375
+          ],
+          [
+            2229,
+            13.875
+          ]
+        ],
+        "margin": 0.125,
+        "logits_sha256": "87d49116ec56d4a96dc6f2704ce6eaf77956fa92be97d3c23fe3b7e78f34f749"
+      },
+      "forced-cpu-cuda-image-11": {
+        "top5": [
+          [
+            13682,
+            15.3125
+          ],
+          [
+            56749,
+            15.3125
+          ],
+          [
+            550,
+            15.0
+          ],
+          [
+            2,
+            14.625
+          ],
+          [
+            2229,
+            13.875
+          ]
+        ],
+        "margin": 0.0,
+        "logits_sha256": "076e32ef1ebc6a466b486646a9fd8ac018a8d0aae5c238c18e428ca3a071334d"
+      },
+      "forced-dual-11": {
+        "top5": [
+          [
+            13682,
+            15.3125
+          ],
+          [
+            56749,
+            15.3125
+          ],
+          [
+            550,
+            15.0
+          ],
+          [
+            2,
+            14.625
+          ],
+          [
+            2229,
+            13.875
+          ]
+        ],
+        "margin": 0.0,
+        "logits_sha256": "9c6875ca318b3e619cce4ea277e1756fd5f143eb3bbde0a0b1e6dd9ba3e40e89"
+      },
+      "forced-ops-11": {
+        "top5": [
+          [
+            56749,
+            15.375
+          ],
+          [
+            13682,
+            15.3125
+          ],
+          [
+            550,
+            14.875
+          ],
+          [
+            2,
+            14.4375
+          ],
+          [
+            2229,
+            13.8125
+          ]
+        ],
+        "margin": 0.0625,
+        "logits_sha256": "04ff204109517427023a9195314bb291a205855f0d12307850cced6da30a63e7"
+      },
+      "capy": {
+        "top5": [
+          [
+            13682,
+            15.25
+          ],
+          [
+            2,
+            14.9375
+          ],
+          [
+            550,
+            14.8125
+          ],
+          [
+            56749,
+            14.5
+          ],
+          [
+            2229,
+            13.625
+          ]
+        ],
+        "margin": 0.3125,
+        "logits_sha256": "bc7a49cb1f6806b2b36e4f536472df12ced34b16f1458b9d3c022bcb9308f7d2"
+      }
+    },
+    "same_binary_host_vs_image": {
+      "max_abs": 1.109375,
+      "rms": 0.20239741244282844,
+      "relative_l2": 0.1050494386564253,
+      "changed": 244328
+    },
+    "same_image_cpu_vs_gpu": {
+      "max_abs": 0.015625,
+      "rms": 4.397352743521601e-05,
+      "relative_l2": 2.2823388335212455e-05,
+      "changed": 62
+    },
+    "host_cpu_vs_capy": {
+      "max_abs": 2.25,
+      "rms": 0.44609926084410534,
+      "relative_l2": 0.22255667811176405,
+      "changed": 246489
+    },
+    "hybrid_dual_head_vs_full_ops": {
+      "max_abs": 1.0390625,
+      "rms": 0.21641855299261883,
+      "relative_l2": 0.11146296047978302,
+      "changed": 244501
+    }
+  },
+  "cpu_binary_control": {
+    "standalone_vs_cuda_binary_on_host": {
+      "max_abs": 0.0,
+      "rms": 0.0,
+      "relative_l2": 0.0,
+      "changed": 0
+    }
+  },
+  "dual_gdn_same_logits": true,
+  "mono_dual_same_logits": true
+}
