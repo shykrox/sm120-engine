@@ -93,6 +93,46 @@ void launch_aligned_q8(const signed char* codes, const __half* scales, const flo
 }
 #endif
 
+#if defined(SM120_F008_Q8_KERNEL) && defined(SM120_F011_Q8_GROUP)
+constexpr unsigned max_q8_group = 8;
+struct Q8GroupEntry {
+    const signed char* codes;
+    const __half* scales;
+    float* output;
+    unsigned rows, warps, first_block, block_count;
+};
+struct Q8Group {
+    Q8GroupEntry entries[max_q8_group];
+    unsigned count;
+};
+
+template<unsigned Columns>
+__global__ void q8_rows_grouped(Q8Group group, const float* input) {
+    unsigned entry = 0;
+    while (entry < group.count && blockIdx.x >= group.entries[entry].first_block + group.entries[entry].block_count)
+        ++entry;
+    if (entry == group.count) return;
+    const auto item = group.entries[entry];
+    const unsigned warp = threadIdx.x / warp_size, lane = threadIdx.x % warp_size;
+    if (warp >= item.warps) return;
+    const unsigned row = (blockIdx.x - item.first_block) * item.warps + warp;
+    if (row >= item.rows) return;
+    constexpr unsigned groups = Columns / warp_size;
+    const auto* codes = item.codes + size_t(row) * Columns + lane;
+    const auto* scales = item.scales + size_t(row) * groups;
+    float sum = 0;
+    #pragma unroll 4
+    for (unsigned g = 0; g < groups; ++g) {
+        const unsigned offset = g * warp_size;
+        const float weight = static_cast<float>(codes[offset]) * __half2float(scales[g]);
+        sum = fmaf(weight, input[offset + lane], sum);
+    }
+    for (int offset = warp_size / 2; offset; offset /= 2)
+        sum += __shfl_down_sync(0xffffffffu, sum, offset);
+    if (!lane) item.output[row] = __bfloat162float(__float2bfloat16_rn(sum));
+}
+#endif
+
 void launch_q8(const signed char* codes, const __half* scales, const float* input, float* output,
                size_t rows, size_t columns, size_t code_stride, size_t scale_stride,
                size_t tokens, cudaStream_t stream) {
@@ -241,6 +281,39 @@ std::vector<Qwen4DeviceActivation> Qwen4CudaDense::project_device_group(
     std::vector<Qwen4DeviceActivation> result;
     result.reserve(matrices.size());
     try {
+#if defined(SM120_F008_Q8_KERNEL) && defined(SM120_F011_Q8_GROUP)
+        bool distinct = true;
+        for (size_t i = 0; i < matrices.size(); ++i)
+            for (size_t j = 0; j < i; ++j)
+                distinct &= matrices[i] != matrices[j];
+        bool bounded = true;
+        for (const auto* matrix : matrices)
+            bounded &= matrix->weights_->rows <= (1u << 24);
+        if (distinct && bounded && matrices.size() > 1 && matrices.size() <= max_q8_group &&
+            (input.size == 512 || input.size == 2048 || input.size == 4096)) {
+            Q8Group group{};
+            unsigned blocks = 0;
+            for (const auto* matrix : matrices) {
+                const auto& w = *matrix->weights_;
+                const unsigned group_warps = w.columns == 2048 && w.rows <= 128 ? 1 :
+                                             w.columns == 2048 && w.rows <= 512 ? 4 : warps;
+                const unsigned count = (w.rows + group_warps - 1) / group_warps;
+                group.entries[group.count++] = {w.codes, w.scales, w.output, unsigned(w.rows),
+                                                group_warps, blocks, count};
+                blocks += count;
+            }
+            if (input.size == 512) q8_rows_grouped<512><<<blocks, warp_size * warps, 0, first.stream>>>(group, input.data);
+            else if (input.size == 2048) q8_rows_grouped<2048><<<blocks, warp_size * warps, 0, first.stream>>>(group, input.data);
+            else q8_rows_grouped<4096><<<blocks, warp_size * warps, 0, first.stream>>>(group, input.data);
+            check(cudaGetLastError(), "launch fused Q8 projection group");
+            for (const auto* matrix : matrices) {
+                const auto& w = *matrix->weights_;
+                check(cudaEventRecord(w.output_ready, first.stream), "publish Q8 device output");
+                result.push_back({w.output, w.rows, w.device, w.output_ready});
+            }
+            return result;
+        }
+#endif
         for (const auto* matrix : matrices) {
             const auto& w = *matrix->weights_;
             launch_q8(w.codes, w.scales, input.data, w.output, w.rows, w.columns, w.code_stride, w.scale_stride,

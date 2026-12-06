@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdint>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 
 namespace {
@@ -90,6 +91,39 @@ void projection(int device, size_t rows, size_t columns) {
     std::cout << "GPU " << device << " Q8 " << rows << 'x' << columns << " PASS\n";
 }
 
+void mixed_group(int device) {
+    constexpr size_t columns = 2048;
+    const std::array<size_t, 3> sizes{32, 512, 2048};
+    std::vector<std::unique_ptr<sm120::Qwen4CudaDense>> owned;
+    std::vector<const sm120::Qwen4CudaDense*> matrices;
+    std::vector<std::vector<float>> expected;
+    std::vector<float> input(columns);
+    for (size_t i = 0; i < columns; ++i) input[i] = float(int(i % 117) - 58) / 91;
+    for (auto rows : sizes) {
+        std::vector<unsigned char> codes(rows * columns), scales(rows * columns / 16);
+        for (size_t i = 0; i < codes.size(); ++i)
+            codes[i] = static_cast<unsigned char>(int((i * 13 + i / columns) % 255) - 127);
+        for (size_t i = 0; i < scales.size(); i += 2) {
+            const auto v = __half_as_ushort(__float2half(float(int(i % 31) - 15) / 113));
+            scales[i] = v & 255; scales[i + 1] = v >> 8;
+        }
+        expected.push_back(warp_reference(rows, columns, columns, codes, scales, input));
+        owned.push_back(std::make_unique<sm120::Qwen4CudaDense>(device, rows, columns, columns,
+                                                               columns / 16, codes, scales));
+        matrices.push_back(owned.back().get());
+    }
+    float* activation = nullptr; cudaEvent_t ready;
+    assert(cudaMalloc(&activation, columns * sizeof(float)) == cudaSuccess);
+    assert(cudaMemcpy(activation, input.data(), columns * sizeof(float), cudaMemcpyHostToDevice) == cudaSuccess);
+    assert(cudaEventCreateWithFlags(&ready, cudaEventDisableTiming) == cudaSuccess);
+    assert(cudaEventRecord(ready) == cudaSuccess);
+    const auto actual = sm120::Qwen4CudaDense::read_device_group(
+        sm120::Qwen4CudaDense::project_device_group(matrices, {activation, columns, device, ready}));
+    for (size_t i = 0; i < sizes.size(); ++i) exact(expected[i], actual.at(i));
+    cudaEventDestroy(ready); cudaFree(activation);
+    std::cout << "GPU " << device << " mixed Q8 projection group PASS\n";
+}
+
 } // namespace
 
 int main() {
@@ -102,5 +136,6 @@ int main() {
         assert(cudaSetDevice(device) == cudaSuccess);
         for (const auto& [rows, columns] : shapes)
             projection(device, rows, columns);
+        mixed_group(device);
     }
 }
