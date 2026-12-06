@@ -15,7 +15,7 @@ def main():
     p.add_argument('candidate', type=Path)
     p.add_argument('pack', type=Path)
     p.add_argument('output', type=Path)
-    p.add_argument('--mode', default='generate-f007-device')
+    p.add_argument('--mode', default='generate-f009-head')
     p.add_argument('--baseline-mode', default='generate-f009-head')
     p.add_argument('--tokens', type=int, default=16)
     p.add_argument('--contexts', default='10,4096,8192')
