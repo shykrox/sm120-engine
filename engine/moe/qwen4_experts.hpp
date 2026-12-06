@@ -30,6 +30,13 @@ struct Qwen4Nvfp4Matrix {
 
 enum class Qwen4ExpertTerm : size_t { gate, up, down };
 
+inline float qwen4_moe_sigmoid(float value) {
+    if (value >= 0)
+        return 1.0F / (1.0F + std::exp(-value));
+    const float exponential = std::exp(value);
+    return exponential / (1.0F + exponential);
+}
+
 struct Qwen4Nvfp4Slice {
     const detail::Json& descriptor;
     size_t rows;
@@ -59,6 +66,11 @@ public:
     virtual std::vector<float> project(const Qwen4Nvfp4Matrix& matrix,
                                        std::span<const float> input) = 0;
     virtual bool uses_resident_weights() const noexcept { return false; }
+    virtual bool runs_routed_on_device() const noexcept { return false; }
+    virtual std::vector<float> project_routed(size_t, std::span<const size_t>,
+                                             std::span<const float>, std::span<const float>) {
+        throw std::runtime_error("Qwen4 backend has no resident routed FFN");
+    }
     virtual std::vector<float> project_resident(size_t, size_t, Qwen4ExpertTerm,
                                                 std::span<const float>) {
         throw std::runtime_error("Qwen4 backend has no resident NVFP4 projections");
@@ -95,13 +107,6 @@ class Qwen4Experts {
         if (!std::isfinite(value) || !std::isfinite(rounded))
             throw std::runtime_error("non-finite Qwen4 MoE activation");
         return rounded;
-    }
-
-    static float sigmoid(float value) {
-        if (value >= 0)
-            return 1.0F / (1.0F + std::exp(-value));
-        const float exponential = std::exp(value);
-        return exponential / (1.0F + exponential);
     }
 
     static const std::vector<detail::Json>& array(const detail::Json& node, size_t count) {
@@ -284,7 +289,7 @@ class Qwen4Experts {
         auto gate = project(Qwen4ExpertTerm::gate, input);
         const auto up = project(Qwen4ExpertTerm::up, input);
         for (size_t index = 0; index < intermediate; ++index)
-            gate[index] = bf16(gate[index] * sigmoid(gate[index]) * up[index]);
+            gate[index] = bf16(gate[index] * qwen4_moe_sigmoid(gate[index]) * up[index]);
         return project(Qwen4ExpertTerm::down, gate);
     }
 
@@ -325,7 +330,7 @@ public:
             result.logits = bf16_projection(matrix("router", experts_, hidden_, Format::bf16), x, bytes_read);
             result.shared_logit = bf16_projection(matrix("shared_score", 1, hidden_, Format::bf16),
                                                  x, bytes_read).front();
-            result.shared_weight = sigmoid(result.shared_logit);
+            result.shared_weight = qwen4_moe_sigmoid(result.shared_logit);
             result.expert_ids.resize(experts_);
             std::iota(result.expert_ids.begin(), result.expert_ids.end(), size_t{0});
             std::partial_sort(result.expert_ids.begin(), result.expert_ids.begin() + top_k_,
@@ -341,26 +346,31 @@ public:
             const float normalizer = std::accumulate(result.expert_weights.begin(), result.expert_weights.end(), 0.0F);
             for (auto& weight : result.expert_weights)
                 weight /= normalizer;
-
         }
 
         {
             qwen4_profile::Scope phase("moe_routed");
             const auto before_routed = bytes_read;
             const bool resident = device && device->uses_resident_weights();
-            result.routed.resize(hidden_);
-            for (size_t index = 0; index < top_k_; ++index) {
-                const auto id = result.expert_ids[index];
-                const auto expert = ffn(intermediate_, x, [&](Qwen4ExpertTerm term, std::span<const float> input) {
-                    auto output = resident ? device->project_resident(layer_, id, term, input)
-                                           : nvfp4_projection(routed_slice(id, term), input, bytes_read, device);
-                    const auto rows = term == Qwen4ExpertTerm::down ? hidden_ : intermediate_;
-                    if (output.size() != rows)
-                        throw std::runtime_error("Qwen4 NVFP4 backend returned wrong row count");
-                    return output;
-                });
-                for (size_t row = 0; row < hidden_; ++row)
-                    result.routed[row] = std::fma(result.expert_weights[index], expert[row], result.routed[row]);
+            if (device && device->runs_routed_on_device()) {
+                result.routed = device->project_routed(layer_, result.expert_ids, result.expert_weights, x);
+                if (result.routed.size() != hidden_)
+                    throw std::runtime_error("Qwen4 NVFP4 backend returned wrong routed row count");
+            } else {
+                result.routed.resize(hidden_);
+                for (size_t index = 0; index < top_k_; ++index) {
+                    const auto id = result.expert_ids[index];
+                    const auto expert = ffn(intermediate_, x, [&](Qwen4ExpertTerm term, std::span<const float> input) {
+                        auto output = resident ? device->project_resident(layer_, id, term, input)
+                                               : nvfp4_projection(routed_slice(id, term), input, bytes_read, device);
+                        const auto rows = term == Qwen4ExpertTerm::down ? hidden_ : intermediate_;
+                        if (output.size() != rows)
+                            throw std::runtime_error("Qwen4 NVFP4 backend returned wrong row count");
+                        return output;
+                    });
+                    for (size_t row = 0; row < hidden_; ++row)
+                        result.routed[row] = std::fma(result.expert_weights[index], expert[row], result.routed[row]);
+                }
             }
             result.routed_nvfp4_bytes_read = bytes_read - before_routed;
         }

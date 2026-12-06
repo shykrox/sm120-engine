@@ -12,8 +12,10 @@ struct Qwen4CudaExpertTraffic {
     uint64_t load_weight_h2d_bytes = 0;
     uint64_t weight_h2d_bytes = 0;
     uint64_t activation_h2d_bytes = 0;
+    uint64_t routing_h2d_bytes = 0;
     uint64_t output_d2h_bytes = 0;
     uint64_t projections = 0;
+    uint64_t routed_layers = 0;
 };
 
 class Qwen4CudaExperts final : public Qwen4Nvfp4Projection {
@@ -24,11 +26,15 @@ class Qwen4CudaExperts final : public Qwen4Nvfp4Projection {
 
 public:
     Qwen4CudaExperts(const Qwen4Weights& pack, int device);
-    Qwen4CudaExperts(Qwen4Weights& pack, int device, std::span<const size_t> resident_layers);
+    Qwen4CudaExperts(Qwen4Weights& pack, int device, std::span<const size_t> resident_layers,
+                     bool device_routed = false);
     ~Qwen4CudaExperts() override;
 
     const Qwen4CudaExpertTraffic& traffic() const noexcept;
     bool uses_resident_weights() const noexcept override;
+    bool runs_routed_on_device() const noexcept override;
+    std::vector<float> project_routed(size_t layer, std::span<const size_t> experts,
+                                     std::span<const float> weights, std::span<const float> input) override;
     std::vector<float> project(const Qwen4Nvfp4Matrix& matrix,
                                std::span<const float> input) override;
     std::vector<float> project_resident(size_t layer, size_t expert, Qwen4ExpertTerm term,
