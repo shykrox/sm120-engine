@@ -1,0 +1,46 @@
+{
+  "scope": "one forced 10-ID history; post-MoE residuals",
+  "token_ids": [
+    2229,
+    5631,
+    1725,
+    56485,
+    13,
+    1900,
+    5631,
+    1725,
+    56485,
+    13
+  ],
+  "layers": 40,
+  "all_layer_bits_equal": true,
+  "logits_bits_equal": true,
+  "route_ids_directly_observed": false,
+  "manifests": {
+    "f007-resident-transaction": {
+      "sha256": "08094d308799958cebfbd24f5595ace6009a7bb3c379470c4bc747e4581c0259",
+      "returncode": 0,
+      "container_removed": true
+    },
+    "f007-error-recovery": {
+      "sha256": "34ca411252ecb74655a9e76692079328e4b718a14efd32a778ca3289ab8ac7d0",
+      "returncode": 0,
+      "container_removed": true
+    },
+    "f007-hc-error-recovery": {
+      "sha256": "3155189154d7b63edfce92bbf9cbf2c6ce6927c923ba7d54fbb32640d2be3c20",
+      "returncode": 0,
+      "container_removed": true
+    },
+    "error-recovery": {
+      "sha256": "64901f6f39d736f2ed1db00efd8bee57494f1ed046b27a9034727b5857003432",
+      "returncode": 0,
+      "container_removed": true
+    },
+    "combine-final-memcheck": {
+      "sha256": "a28d295f3acd0a56236bcc5cf891a7a150772bc06f62e53689b4b9f2410cc412",
+      "returncode": 0,
+      "container_removed": true
+    }
+  }
+}

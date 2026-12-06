@@ -127,3 +127,5 @@ F012-QSA	attention_specialist	Review	reports/fixes/f012-qsa-tp2.md	Découpage de
 F012-EP2	multi_gpu_specialist	Review	reports/fixes/f012-ep2.md	Chargeur et dispatch par tranches à implémenter ; aucun EP2 nouveau exécuté
 F012-NUMERICS	independent_validator	Review	reports/fixes/f012-numerics.md	Captures intra-bloc Capy appariées absentes ; premier opérateur divergent inconnu
 F013-GDN	multi_gpu_specialist	Review	reports/fixes/f013.md	Primitives testées séparément ; assemblage du bloc réel, transactions distribuées et mesure de bout en bout restent à faire
+F014-MOE	cuda_kernel_specialist	Review	reports/fixes/f014-moe.md	Fusion combinaison et finitude expérimentale ; gain modeste et routes non capturées directement
+F014-HC	cuda_kernel_specialist	Review	reports/fixes/f014-hc.md	GEMV HC non remplacées ; poursuivre avec validation numérique et ablations

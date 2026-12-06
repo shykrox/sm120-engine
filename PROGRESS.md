@@ -107,3 +107,7 @@ Une primitive expérimentale répartit récurrence et gating GDN sur deux rangs 
 ## Correctif F013
 
 Les six projections Q8 GDN du bloc 0 ont été vérifiées par rang sur activation archivée. Des sondes couvrent la préparation et récurrence par rang, ainsi que la projection de sortie à partiels FP32 et réduction P2P. Ces composants ne sont pas encore assemblés dans le forward ; le TP2 complet reste ouvert. [Rapport](reports/fixes/f013.md)
+
+## Correctif F014
+
+Une fusion expérimentale de la combinaison MoE et du contrôle de finitude réduit les kernels physiques de 1 447 à 1 407 sur le token profilé ; les trois paires appariées donnent un gain de decode modeste et des sorties exactes aux trois contextes. Gate/Up/SwiGLU fusionné est rejeté pour régression ; HC et GDN ne sont pas modifiés. [Rapport](reports/fixes/f014.md)

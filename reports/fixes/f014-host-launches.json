@@ -1,0 +1,12 @@
+{
+  "before": {
+    "cudaLaunchKernel_v7000": 767,
+    "cudaLaunchKernelExC_v11060": 80,
+    "cudaGraphLaunch_v10000": 40
+  },
+  "after": {
+    "cudaLaunchKernel_v7000": 767,
+    "cudaLaunchKernelExC_v11060": 80,
+    "cudaGraphLaunch_v10000": 40
+  }
+}
