@@ -103,6 +103,13 @@ $(BUILD)/qwen4-f009-head-test.o: tests/qwen4_f009_head.cu $(wildcard runtime/qwe
 $(BUILD)/test-qwen4-f009-head: $(BUILD)/qwen4-f009-head-test.o $(BUILD)/qwen4-head-cuda.o
 	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -o $@
 
+$(BUILD)/qwen4-f011-head-recovery-test.o: tests/qwen4_f011_head_recovery.cu $(wildcard runtime/qwen4_*.hpp) backends/qwen4_head_cuda.hpp
+	mkdir -p $(BUILD)
+	$(NVCC) -std=c++20 -O3 -arch=sm_120 -Xcompiler=-fopenmp -c $< -o $@
+
+$(BUILD)/test-qwen4-f011-head-recovery: $(BUILD)/qwen4-f011-head-recovery-test.o $(BUILD)/qwen4-head-cuda.o
+	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -Xlinker=--wrap=cudaMemcpyPeerAsync -o $@
+
 $(BUILD)/qwen4-gdn-cuda.o: backends/qwen4_gdn_cuda.cu backends/qwen4_gdn_cuda.hpp backends/qwen4_hc_cuda.hpp profiling/qwen4_cuda_events.cuh
 	mkdir -p $(BUILD)
 	$(NVCC) $(QWEN4_PROFILE_FLAGS) -std=c++20 -O3 -arch=sm_120 -c $< -o $@
