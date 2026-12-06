@@ -70,6 +70,72 @@ def write_fixture(entry, *, split=True, bad_part=False, bad_router_range=False, 
     entry.write_bytes((frame + directory).ljust(4096, b"\0") + payload[:split_at])
 
 
+def write_block_fixture(entry, *, misaligned_query=False):
+    payload = bytearray()
+    objects = []
+    bindings = {}
+
+    def allocate(name, shape, fmt, layout, data):
+        start = (len(payload) + 255) // 256 * 256
+        payload.extend(bytes(start - len(payload)))
+        payload.extend(data)
+        objects.append({"id": name, "kind": "tensor", "shape": shape, "format": fmt,
+                        "layout": layout, "offset": start, "bytes": len(data)})
+
+    def dense(name, shape, values, fmt="bf16"):
+        if fmt == "bf16":
+            data = b"".join(struct.pack("<f", x)[2:] for x in values)
+        else:
+            data = struct.pack(f"<{len(values)}f", *values)
+        allocate(name, shape, fmt, "contiguous_le_v1", data)
+        bindings[name] = {"object": name}
+
+    def q8(name, matrix, parts=()):
+        columns = len(matrix[0])
+        codes = b"".join(bytes(x % 256 for x in row).ljust(128, b"\0") for row in matrix)
+        scales = struct.pack("<4e", 1, 0, 0, 0) * len(matrix)
+        allocate(name, [len(matrix), columns], "q8_g32_fp16", "row_split_k128_v1",
+                 codes.ljust((len(codes) + 255) // 256 * 256, b"\0") + scales)
+        if not parts:
+            bindings[name] = {"object": name}
+        for binding, first, last in parts:
+            bindings[binding] = {"parts": [{"object": name,
+                                           "range": [first * columns, last * columns]}]}
+
+    layer = "text/layers/0/"
+    q8("text/token_embedding", [[2, 0], [0, 4]])
+    for sublayer in ("attn_hc", "ffn_hc"):
+        hc = layer + sublayer + "/"
+        dense(hc + "norm", [8], [0] * 8)
+        q8(hc + "down_inject", [[0] * 8 for _ in range(5)],
+           [(hc + "down", 0, 1), (hc + "inject", 1, 5)])
+        q8(hc + "up", [[0] for _ in range(8)])
+
+    gdn = layer + "gdn/"
+    q8(gdn + "qkvz", [[1, 1], [1, -1], [1, 1], [1, -1], [0, 0], [0, 0]],
+       [(gdn + "query", 0, 1), (gdn + "key", 1, 2), (gdn + "value", 2, 4), (gdn + "z", 4, 6)])
+    if misaligned_query:
+        bindings[gdn + "query"]["parts"][0]["range"] = [1, 3]
+    q8(gdn + "ab", [[0, 0] for _ in range(4)],
+       [(gdn + "a_projection", 0, 2), (gdn + "b_projection", 2, 4)])
+    dense(gdn + "a_log", [2], [0, 0], "fp32")
+    dense(gdn + "dt_bias", [2], [0, 0], "fp32")
+    dense(gdn + "convolution", [2, 4], [1] * 8)
+    dense(gdn + "norm", [1], [1])
+    q8(gdn + "output", [[1, 0], [0, 1]])
+    config = {"model_type": "qwen4_exp_text", "vocab_size": 2, "hidden_size": 2,
+              "layer_types": ["linear_attention"], "hc_count": 4, "hc_lowrank": 1,
+              "rms_norm_eps": 1e-6, "output_gate_type": "sigmoid", "linear_num_key_heads": 1,
+              "linear_num_value_heads": 2, "linear_key_head_dim": 1,
+              "linear_value_head_dim": 1, "linear_conv_kernel_dim": 2}
+    directory = json.dumps({"components": {"text": {"config": config}}, "objects": objects,
+                            "bindings": bindings, "uses": [],
+                            "files": [{"path": None, "payload_bytes": len(payload)}]}).encode()
+    frame = struct.pack("<8sQ16s", b"NINFER\0\3", len(directory), ARTIFACT_ID)
+    entry.write_bytes((frame + directory).ljust((len(frame) + len(directory) + 4095) // 4096 * 4096,
+                                               b"\0") + payload)
+
+
 class Qwen4EmbeddingTest(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -137,6 +203,32 @@ class Qwen4EmbeddingTest(unittest.TestCase):
         result = self.run_cli("router-probe", self.entry, "1")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("router range", result.stderr)
+
+    def test_block_probe_keeps_causal_convolution_and_gdn_state(self):
+        write_block_fixture(self.entry)
+        result = self.run_cli("block-probe", self.entry, "0", "1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        output = json.loads(result.stdout)
+        self.assertEqual(output["token_ids"], [0, 1])
+        first, second = output["tokens"]
+        self.assertEqual(first["attention_input"], [0.70703125, 0])
+        self.assertEqual(first["attention_inject"], [1, 1, 1, 1])
+        self.assertEqual(first["gdn_qkv"], [0.70703125] * 4)
+        self.assertEqual(second["gdn_convolution"][1], 0)
+        self.assertGreater(second["gdn_recurrent"][0], 0)
+        self.assertEqual(first["gdn_output"], [0.5, 0.5])
+        self.assertEqual(first["attention_residual"], [2.5, 0.5] * 4)
+        self.assertEqual(first["ffn_inject"], [1, 1, 1, 1])
+        standalone = self.run_cli("block-probe", self.entry, "1")
+        self.assertEqual(standalone.returncode, 0, standalone.stderr)
+        self.assertNotEqual(second["gdn_output"], json.loads(standalone.stdout)["tokens"][0]["gdn_output"])
+
+    def test_block_probe_rejects_nonrow_slice(self):
+        write_block_fixture(self.entry, misaligned_query=True)
+        result = self.run_cli("block-probe", self.entry, "0")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(result.stdout)
+        self.assertIn("row range", result.stderr)
 
     def test_generation_reports_missing_operations_before_loading_weights(self):
         result = self.run_cli("generate", self.entry)

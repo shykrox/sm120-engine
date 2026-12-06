@@ -1,4 +1,4 @@
-#include "../model_formats/qwen4_weights.hpp"
+#include "qwen4_block.hpp"
 
 #include <charconv>
 #include <iomanip>
@@ -20,6 +20,29 @@ static void array(const std::vector<T>& values) {
     std::cout << ']';
 }
 
+static void block_trace(const sm120::Qwen4BlockTrace& trace) {
+    std::cout << "{\"gdn_state_l2\":" << trace.gdn_state_l2;
+    const auto field = [](const char* name, const std::vector<float>& values) {
+        std::cout << ",\"" << name << "\":";
+        array(values);
+    };
+    field("embedding", trace.embedding);
+    field("attention_input", trace.attention_input);
+    field("attention_inject", trace.attention_inject);
+    field("gdn_qkv", trace.gdn_qkv);
+    field("gdn_convolution", trace.gdn_convolution);
+    field("gdn_decay", trace.gdn_decay);
+    field("gdn_beta", trace.gdn_beta);
+    field("gdn_z", trace.gdn_z);
+    field("gdn_recurrent", trace.gdn_recurrent);
+    field("gdn_gated", trace.gdn_gated);
+    field("gdn_output", trace.gdn_output);
+    field("attention_residual", trace.attention_residual);
+    field("ffn_input", trace.ffn_input);
+    field("ffn_inject", trace.ffn_inject);
+    std::cout << '}';
+}
+
 int main(int argc, char** argv) try {
     using Weights = sm120::Qwen4Weights;
     const std::string_view operation = argc > 1 ? argv[1] : "";
@@ -27,11 +50,12 @@ int main(int argc, char** argv) try {
         operation == "decode" || operation == "logits")
         throw std::runtime_error(
             "Qwen4 inference requires hyper-connections, GDN, QSA, PLE, MoE, final norm and output head");
-    if (argc < 4 || (operation != "embed" && operation != "router-probe") ||
+    if (argc < 4 || (operation != "embed" && operation != "router-probe" && operation != "block-probe") ||
         (operation == "router-probe" && argc != 4))
         throw std::runtime_error(
             "Usage: sm120-qwen4 embed PACK.ninfer TOKEN_ID [TOKEN_ID ...]\n"
-            "       sm120-qwen4 router-probe PACK.ninfer BASIS_INDEX");
+            "       sm120-qwen4 router-probe PACK.ninfer BASIS_INDEX\n"
+            "       sm120-qwen4 block-probe PACK.ninfer TOKEN_ID [TOKEN_ID ...]");
 
     std::cout << std::setprecision(std::numeric_limits<float>::max_digits10);
     if (operation == "router-probe") {
@@ -52,6 +76,20 @@ int main(int argc, char** argv) try {
     for (const auto id : ids) {
         if (id >= weights.vocab_size())
             throw std::runtime_error("token ID outside Qwen4 vocabulary");
+    }
+
+    if (operation == "block-probe") {
+        sm120::Qwen4FirstBlock block(weights);
+        std::cout << "{\"token_ids\":";
+        array(ids);
+        std::cout << ",\"tokens\":[";
+        for (size_t index = 0; index < ids.size(); ++index) {
+            if (index)
+                std::cout << ',';
+            block_trace(block.step(ids[index]));
+        }
+        std::cout << "]}\n";
+        return 0;
     }
 
     std::cout << "{\"hidden_size\":" << weights.hidden_size() << ",\"token_ids\":";
