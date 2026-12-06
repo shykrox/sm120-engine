@@ -81,7 +81,12 @@ def main():
     backend = ["--cuda"] if binary_name == "sm120-cuda" and "--nvfp4" not in forward else []
     checkpoint_mount = []
     if checkpoint_root != (ROOT / "engine/checkpoints").resolve():
-        checkpoint_mount = ["-v", f"{checkpoint_root}:/src/checkpoints:ro"]
+        checkpoint_mount = ["-v", f"{checkpoint_root}:/checkpoints:ro"]
+        checkpoint = '/checkpoints/' + Path(checkpoint).name
+        for flag in ('--packed', '--dflash2'):
+            if flag in forward:
+                value = forward.index(flag) + 1
+                forward[value] = '/checkpoints/' + Path(forward[value]).name
     args = ["podman", "run", "--rm", "--name", name, "--pull=never", "--network=none",
             "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
             "--device", "nvidia.com/gpu=all", "--memory=42g", "--env", "OMP_NUM_THREADS=4",
