@@ -4,9 +4,13 @@
 
 #include <charconv>
 #include <numeric>
+#ifdef SM120_F006_VALIDATE
+#include <iostream>
+#endif
 
 #ifdef SM120_QWEN4_CUDA
 #include "../backends/qwen4_gdn_cuda.hpp"
+#include "../backends/qwen4_gdn_prepare_cuda.hpp"
 #include "../backends/qwen4_hc_cuda.hpp"
 #endif
 
@@ -48,6 +52,7 @@ class Qwen4Block {
     std::vector<float> conv_history_, state_;
 #ifdef SM120_QWEN4_CUDA
     std::unique_ptr<Qwen4CudaGdn> cuda_gdn_;
+    std::unique_ptr<Qwen4CudaGdnPrepare> cuda_prepare_;
     std::unique_ptr<Qwen4CudaHc> cuda_hc_;
 #endif
 
@@ -391,6 +396,102 @@ public:
         recurrent(trace);
         gdn_finish(trace);
         return std::move(trace.gdn_output);
+    }
+
+    void use_cuda_gdn_device(int device) {
+        if (!is_gdn_ || !cuda_gdn_ || !cuda_hc_ || !grouped_q8_ || cuda_prepare_)
+            throw std::logic_error("Qwen4 GDN device mode requires aligned CUDA components");
+        cuda_prepare_ = std::make_unique<Qwen4CudaGdnPrepare>(
+            device, key_heads_, dk_, value_width_, taps_, convolution_, a_log_, dt_bias_);
+        cuda_gdn_->prepare_output(norm_, epsilon_);
+    }
+
+    bool uses_cuda_gdn_device() const noexcept { return bool(cuda_prepare_); }
+
+    void synchronize_gdn_device() noexcept {
+        a_.synchronize_device();
+        output_.synchronize_device();
+        if (cuda_prepare_) cuda_prepare_->synchronize();
+        if (cuda_gdn_) cuda_gdn_->synchronize();
+    }
+
+    void download_convolution_state() {
+        if (cuda_prepare_) {
+            const auto saved = cuda_prepare_->checkpoint();
+            if (saved.size() != conv_history_.size())
+                throw std::logic_error("CUDA GDN convolution state size changed");
+            std::ranges::copy(saved, conv_history_.begin());
+        }
+    }
+
+    void upload_convolution_state() {
+        if (cuda_prepare_)
+            cuda_prepare_->restore(conv_history_);
+    }
+
+    Qwen4DeviceActivation resident_gdn_device(Qwen4DeviceActivation input) {
+        if (!cuda_prepare_ || !cuda_gdn_)
+            throw std::logic_error("Qwen4 GDN device path is not configured");
+        const std::array weights{&a_, &b_, &query_, &key_, &value_, &z_};
+        const auto projections = Qwen4DenseMatrix::project_device_group(weights, input);
+#ifdef SM120_F006_VALIDATE
+        download_convolution_state();
+        const auto host = Qwen4CudaDense::read_device_group(projections);
+        Qwen4BlockTrace diagnostic;
+        diagnostic.gdn_decay = host[0];
+        diagnostic.gdn_beta = host[1];
+        for (size_t i = 2; i < 5; ++i)
+            diagnostic.gdn_qkv.insert(diagnostic.gdn_qkv.end(), host[i].begin(), host[i].end());
+        diagnostic.gdn_z = host[5];
+        gdn_prepare_state(diagnostic);
+        std::vector<float> q(diagnostic.gdn_convolution.begin(), diagnostic.gdn_convolution.begin() + key_width_);
+        std::vector<float> k(diagnostic.gdn_convolution.begin() + key_width_, diagnostic.gdn_convolution.begin() + 2 * key_width_);
+        normalize_qk(q, k);
+        std::vector<float> v(diagnostic.gdn_convolution.end() - value_width_, diagnostic.gdn_convolution.end());
+        std::vector<float> alpha(value_heads_);
+        std::ranges::transform(diagnostic.gdn_decay, alpha.begin(), [](float x) { return std::exp(x); });
+#endif
+        const auto prepared = cuda_prepare_->prepare(std::span(projections).first(5));
+#ifdef SM120_F006_VALIDATE
+        const std::array views{prepared.q, prepared.k, prepared.v, prepared.alpha, prepared.beta};
+        const auto actual = Qwen4CudaDense::read_device_group(views);
+        const std::array expected{q, k, v, alpha, diagnostic.gdn_beta};
+        for (size_t n = 0; n < views.size(); ++n) {
+            size_t different = 0; float max_abs = 0;
+            for (size_t i = 0; i < expected[n].size(); ++i) {
+                different += std::bit_cast<uint32_t>(actual[n][i]) != std::bit_cast<uint32_t>(expected[n][i]);
+                max_abs = std::max(max_abs, std::abs(actual[n][i] - expected[n][i]));
+            }
+            std::cerr << "F006_PREP stage=" << n << " elements=" << expected[n].size()
+                      << " different=" << different << " max_abs=" << max_abs << '\n';
+        }
+#endif
+        a_.wait_device_consumer(prepared.q);
+        const auto recurrent = cuda_gdn_->step_device(prepared.q, prepared.k, prepared.v,
+                                                       prepared.alpha, prepared.beta, recurrent_scale());
+        cuda_prepare_->wait_for_consumer(recurrent);
+        const auto gated = cuda_gdn_->gate_device(recurrent, projections[5]);
+#ifdef SM120_F006_VALIDATE
+        diagnostic.gdn_recurrent = Qwen4CudaDense::read_device_group(std::array{recurrent}).front();
+        gdn_gate(diagnostic);
+        const auto actual_gate = Qwen4CudaDense::read_device_group(std::array{gated}).front();
+        size_t gate_different = 0; float gate_max = 0;
+        for (size_t i = 0; i < actual_gate.size(); ++i) {
+            gate_different += std::bit_cast<uint32_t>(actual_gate[i]) != std::bit_cast<uint32_t>(diagnostic.gdn_gated[i]);
+            gate_max = std::max(gate_max, std::abs(actual_gate[i] - diagnostic.gdn_gated[i]));
+        }
+        std::cerr << "F006_GATE elements=" << actual_gate.size() << " different=" << gate_different
+                  << " max_abs=" << gate_max << '\n';
+#endif
+        a_.wait_device_consumer(gated);
+        const std::array output_weights{&output_};
+        const auto output = Qwen4DenseMatrix::project_device_group(output_weights, gated).front();
+        cuda_gdn_->wait_for_consumer(output);
+        return output;
+    }
+
+    void finish_gdn_device(Qwen4DeviceActivation consumer) {
+        output_.wait_device_consumer(consumer);
     }
 
     Qwen4CudaGdn* cuda_recurrence() const noexcept { return cuda_gdn_.get(); }

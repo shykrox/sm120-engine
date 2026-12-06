@@ -51,7 +51,7 @@ class Qwen4Graph {
 #ifdef SM120_QWEN4_CUDA
     size_t transaction_revision_ = 0;
     bool cuda_dense_ = false;
-    bool device_route_ = false, route_graph_ = false, resident_residual_ = false;
+    bool device_route_ = false, route_graph_ = false, resident_residual_ = false, gdn_aligned_ = false;
 #endif
     size_t max_positions_ = 0;
     size_t total_layers_ = 0;
@@ -113,8 +113,10 @@ public:
 #ifdef SM120_QWEN4_CUDA
     ~Qwen4Graph() {
         if (resident_residual_)
-            for (auto& layer : layers_)
+            for (auto& layer : layers_) {
                 layer->block.cuda_residual().synchronize();
+                layer->block.synchronize_gdn_device();
+            }
         if (device_route_)
             for (size_t i = 0; i < layers_.size(); ++i)
                 expert_projection_[i % expert_projection_.size()]->release_device_route(i, *layers_[i]->router);
@@ -184,6 +186,7 @@ public:
                 save(layer->qsa->transaction_state());
             } else if (auto* device = layer->block.cuda_recurrence()) {
                 result.device_.push_back({device, device->checkpoint()});
+                layer->block.download_convolution_state();
                 save(layer->block.convolution_state());
             } else {
                 for (auto state : layer->block.transaction_state())
@@ -200,13 +203,18 @@ public:
             if (layer->qsa && layer->qsa->size() < saved.position_)
                 throw std::logic_error("Qwen4 QSA prefix was overwritten");
         if (resident_residual_ && failed_)
-            for (auto& layer : layers_)
+            for (auto& layer : layers_) {
                 layer->block.cuda_residual().synchronize();
+                layer->block.synchronize_gdn_device();
+            }
         failed_ = true;
         for (const auto& item : saved.device_)
             item.state->restore(item.saved);
         for (const auto& item : saved.host_)
             std::ranges::copy(item.saved, item.state.begin());
+        for (auto& layer : layers_)
+            if (layer->block.is_gdn())
+                layer->block.upload_convolution_state();
         truncate(saved.position_);
     }
 
@@ -242,6 +250,14 @@ public:
         resident_residual_ = true;
     }
 
+    void use_cuda_gdn_device() {
+        if (position_ || failed_ || !resident_residual_ || !gdn_aligned_)
+            throw std::logic_error("Qwen4 device GDN requires aligned recurrent and resident execution");
+        for (size_t i = 0; i < layers_.size(); ++i)
+            if (layers_[i]->block.is_gdn())
+                layers_[i]->block.use_cuda_gdn_device(static_cast<int>(i % 2));
+    }
+
     void use_cuda_hc_tp2(bool fast = false) {
         if (position_ || failed_)
             throw std::logic_error("CUDA HC placement must precede inference");
@@ -260,17 +276,19 @@ public:
                 layer->qsa->use_cuda_cache(static_cast<int>(ordinal++ % 2), capacity);
     }
 
-    void use_cuda_recurrence_tp2() {
+    void use_cuda_recurrence_tp2(bool align_layers = false) {
         if (position_ || failed_)
             throw std::logic_error("CUDA GDN placement must precede inference");
         ++transaction_revision_;
         int device = 0;
-        for (auto& layer : layers_) {
+        for (size_t i = 0; i < layers_.size(); ++i) {
+            auto& layer = layers_[i];
             if (layer->block.is_gdn()) {
-                layer->block.use_cuda_recurrence(device);
+                layer->block.use_cuda_recurrence(align_layers ? static_cast<int>(i % 2) : device);
                 device ^= 1;
             }
         }
+        gdn_aligned_ = align_layers;
     }
 #endif
 
@@ -339,10 +357,16 @@ public:
                 if constexpr (requires { observe.after_ple(std::span<const float>(residual)); })
                     observe.after_ple(std::span<const float>(residual));
             }
+#ifdef SM120_QWEN4_CUDA
+            layer.block.download_convolution_state();
+#endif
             auto trace = layer.block.step_residual(std::move(residual), [&layer](auto input) {
                 qwen4_profile::Scope phase("qsa");
                 return layer.qsa->forward(input);
             });
+#ifdef SM120_QWEN4_CUDA
+            layer.block.upload_convolution_state();
+#endif
             if constexpr (requires { observe.after_attention(std::span<const float>(trace.attention_residual)); })
                 observe.after_attention(std::span<const float>(trace.attention_residual));
             const auto moe = finish_layer(index, trace, residual);
@@ -389,14 +413,22 @@ public:
                     }
                 }
 
-                const auto attention = layer.block.resident_attention([&](auto input) {
-                    qwen4_profile::Scope phase("qsa");
-                    return layer.qsa->forward(input);
-                });
+                if (layer.block.uses_cuda_gdn_device()) {
+                    qwen4_profile::Scope phase("gdn");
+                    const auto input = residual.mix_device(false);
+                    const auto attention = layer.block.resident_gdn_device(input);
+                    const auto consumed = residual.combine_device(attention);
+                    layer.block.finish_gdn_device(consumed);
+                } else {
+                    const auto attention = layer.block.resident_attention([&](auto input) {
+                        qwen4_profile::Scope phase("qsa");
+                        return layer.qsa->forward(input);
+                    });
+                    residual.combine_resident(attention);
+                }
                 Qwen4DeviceActivation ffn{};
                 {
                     qwen4_profile::Scope phase("hc");
-                    residual.combine_resident(attention);
                     ffn = residual.mix_device_ffn();
                 }
                 auto* expert = expert_projection_[index % expert_projection_.size()];
@@ -417,8 +449,10 @@ public:
             for (auto* expert : expert_projection_)
                 expert->verify_device_token();
         } catch (...) {
-            for (auto& layer : layers_)
+            for (auto& layer : layers_) {
                 layer->block.cuda_residual().synchronize();
+                layer->block.synchronize_gdn_device();
+            }
             throw;
         }
         ++position_;
@@ -442,6 +476,10 @@ public:
             throw std::invalid_argument("invalid Qwen4 prefill chunk size");
         if (tokens.size() > max_positions_ - position_)
             throw std::out_of_range("Qwen4 context limit reached");
+#ifdef SM120_QWEN4_CUDA
+        if (tokens.size() == 1 && resident_residual_)
+            return {step(tokens.front())};
+#endif
         std::vector<std::vector<float>> residuals;
         residuals.reserve(tokens.size());
         {
@@ -471,7 +509,9 @@ public:
                 continue;
             }
             if (layer.block.cuda_recurrence() && tokens.size() > 1) {
+                layer.block.download_convolution_state();
                 auto traces = layer.block.step_gdn_chunk(residuals);
+                layer.block.upload_convolution_state();
                 for (size_t i = 0; i < tokens.size(); ++i)
                     finish_layer(index, traces[i], residuals[i]);
                 continue;

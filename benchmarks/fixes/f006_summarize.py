@@ -1,0 +1,52 @@
+"""Summarize paired F006 runner JSON without retaining full logits in Git."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import statistics
+import struct
+
+
+def digest(values):
+    return hashlib.sha256(b''.join(struct.pack('<f', value) for value in values)).hexdigest()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('directory', type=Path)
+    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--baseline-dir', type=Path, help='directory containing baseline and aligned runs')
+    args = parser.parse_args()
+    result = {}
+    for context in ('short', '4096'):
+        baseline = []
+        for config in ('baseline', 'aligned', 'device'):
+            samples = []
+            for run in range(1, 4):
+                directory = args.baseline_dir if args.baseline_dir and config != 'device' else args.directory
+                file = directory / f'{config}-{context}-{run}.json'
+                if not file.exists() or not file.stat().st_size:
+                    continue
+                data = json.loads(file.read_text())
+                sample = {'run': run, 'generated_ids': data['generated_ids'],
+                          'logits_count': len(data['last_logits']), 'logits_sha256_f32le': digest(data['last_logits']),
+                          'decode_median_ms': statistics.median(data['decode_ms']), 'decode_ms': data['decode_ms'],
+                          'prefill_ms': data['prefill_ms'], 'load_ms': data['load_ms']}
+                if config == 'baseline':
+                    baseline.append(data)
+                elif len(baseline) >= run:
+                    reference = baseline[run - 1]
+                    sample['ids_match_baseline'] = data['generated_ids'] == reference['generated_ids']
+                    sample['logits_bitwise_match_baseline'] = digest(data['last_logits']) == digest(reference['last_logits'])
+                    sample['logits_differing'] = sum(a != b for a, b in zip(data['last_logits'], reference['last_logits']))
+                    sample['logits_max_abs'] = max(abs(a - b) for a, b in zip(data['last_logits'], reference['last_logits']))
+                samples.append(sample)
+            if samples:
+                result[f'{config}-{context}'] = {'samples': samples,
+                    'median_of_decode_medians_ms': statistics.median(x['decode_median_ms'] for x in samples),
+                    'median_prefill_ms': statistics.median(x['prefill_ms'] for x in samples)}
+    args.output.write_text(json.dumps(result, indent=2) + '\n')
+
+
+if __name__ == '__main__':
+    main()

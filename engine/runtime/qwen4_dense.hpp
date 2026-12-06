@@ -37,7 +37,18 @@ public:
     }
 
 #ifdef SM120_QWEN4_CUDA
-    static std::vector<std::vector<float>> forward_device_group(
+    void wait_device_consumer(Qwen4DeviceActivation consumer) const {
+        if (!cuda_)
+            throw std::logic_error("Q8 consumer requires CUDA weights");
+        cuda_->wait_for_consumer(consumer);
+    }
+
+    void synchronize_device() const noexcept {
+        if (cuda_)
+            cuda_->synchronize();
+    }
+
+    static std::vector<Qwen4DeviceActivation> project_device_group(
         std::span<const Qwen4DenseMatrix* const> matrices, Qwen4DeviceActivation input) {
         std::vector<const Qwen4CudaDense*> cuda;
         cuda.reserve(matrices.size());
@@ -46,7 +57,12 @@ public:
                 throw std::invalid_argument("Q8 device projection requires CUDA weights");
             cuda.push_back(matrix->cuda_.get());
         }
-        return Qwen4CudaDense::read_device_group(Qwen4CudaDense::project_device_group(cuda, input));
+        return Qwen4CudaDense::project_device_group(cuda, input);
+    }
+
+    static std::vector<std::vector<float>> forward_device_group(
+        std::span<const Qwen4DenseMatrix* const> matrices, Qwen4DeviceActivation input) {
+        return Qwen4CudaDense::read_device_group(project_device_group(matrices, input));
     }
 #endif
 

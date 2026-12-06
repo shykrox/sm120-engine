@@ -126,6 +126,24 @@ Qwen4CudaDense::Qwen4CudaDense(int device, size_t rows, size_t columns, size_t c
 
 Qwen4CudaDense::~Qwen4CudaDense() = default;
 
+void Qwen4CudaDense::synchronize() const noexcept {
+    const auto& w = *weights_;
+    int previous;
+    if (cudaGetDevice(&previous) != cudaSuccess || cudaSetDevice(w.device) != cudaSuccess)
+        return;
+    cudaStreamSynchronize(w.stream);
+    cudaSetDevice(previous);
+}
+
+void Qwen4CudaDense::wait_for_consumer(Qwen4DeviceActivation consumer) const {
+    const auto& w = *weights_;
+    if (consumer.device != w.device || !consumer.ready)
+        throw std::invalid_argument("Q8 consumer belongs to another device");
+    DeviceScope current(w.device);
+    check(cudaStreamWaitEvent(w.stream, static_cast<cudaEvent_t>(consumer.ready), 0),
+          "wait for Q8 output consumer");
+}
+
 std::vector<float> Qwen4CudaDense::forward(std::span<const float> activation) const {
     const auto& w = *weights_;
     if (activation.size() != w.columns)
