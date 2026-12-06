@@ -27,12 +27,41 @@ struct Qwen4Nvfp4Matrix {
     float divisor;
 };
 
+enum class Qwen4ExpertTerm : size_t { gate, up, down };
+
+struct Qwen4Nvfp4Slice {
+    const detail::Json& descriptor;
+    size_t rows;
+    size_t columns;
+    size_t code_offset;
+    size_t scale_offset;
+    size_t divisor_offset;
+    size_t bank_scale_offset;
+    size_t bank_divisor_offset;
+    size_t bank_bytes;
+
+    static float decode_divisor(std::span<const unsigned char, 4> bytes) {
+        uint32_t word = 0;
+        for (unsigned index = 0; index < 4; ++index)
+            word |= uint32_t(bytes[index]) << (index * 8);
+        const float divisor = std::bit_cast<float>(word);
+        if (!(divisor > 0) || !std::isfinite(divisor))
+            throw std::runtime_error("invalid Qwen4 MoE NVFP4 divisor");
+        return divisor;
+    }
+};
+
 class Qwen4Nvfp4Projection {
 public:
     virtual ~Qwen4Nvfp4Projection() = default;
     // Both spans borrow one selected expert matrix for this call. Activations and output are BF16 values.
     virtual std::vector<float> project(const Qwen4Nvfp4Matrix& matrix,
                                        std::span<const float> input) = 0;
+    virtual bool uses_resident_weights() const noexcept { return false; }
+    virtual std::vector<float> project_resident(size_t, size_t, Qwen4ExpertTerm,
+                                                std::span<const float>) {
+        throw std::runtime_error("Qwen4 backend has no resident NVFP4 projections");
+    }
 };
 
 class Qwen4Experts {
@@ -47,6 +76,7 @@ class Qwen4Experts {
     };
 
     Qwen4Weights& weights_;
+    const size_t layer_;
     const std::string prefix_;
     const size_t hidden_;
     const size_t experts_;
@@ -189,9 +219,7 @@ class Qwen4Experts {
                         : std::ldexp(float(fraction), -9);
     }
 
-    std::vector<float> nvfp4_projection(const Matrix& m, std::span<const float> input,
-                                       uint64_t& bytes_read, Qwen4Nvfp4Projection* device) {
-        static constexpr float e2m1[]{0, .5F, 1, 1.5F, 2, 3, 4, 6, -0.F, -.5F, -1, -1.5F, -2, -3, -4, -6};
+    static Qwen4Nvfp4Slice nvfp4_slice(const Matrix& m) {
         const auto divisor_field = m.descriptor.fields.find("divisors");
         const size_t divisors = divisor_field == m.descriptor.fields.end() ? 1 : divisor_field->second.integer();
         if (m.rows % 128 || m.first_row % m.rows || m.columns % 64 ||
@@ -202,23 +230,30 @@ class Qwen4Experts {
         const size_t groups = m.columns / 16;
         const size_t scale_offset = align(m.parent_rows * code_stride, 256);
         const size_t divisor_offset = scale_offset + m.parent_rows * groups;
-        validate_bytes(m, divisor_offset + divisors * 4);
-        const auto divisor_bytes = read(m, divisor_offset + (m.first_row / m.rows) * 4, 4, bytes_read);
-        uint32_t divisor_word = 0;
-        for (unsigned index = 0; index < 4; ++index)
-            divisor_word |= uint32_t(divisor_bytes[index]) << (index * 8);
-        const float divisor = std::bit_cast<float>(divisor_word);
-        if (!(divisor > 0) || !std::isfinite(divisor))
-            throw std::runtime_error("invalid Qwen4 MoE NVFP4 divisor");
+        const size_t bank_bytes = divisor_offset + divisors * 4;
+        validate_bytes(m, bank_bytes);
+        return {m.descriptor, m.rows, m.columns, m.first_row * code_stride,
+                scale_offset + m.first_row * groups, divisor_offset + (m.first_row / m.rows) * 4,
+                scale_offset, divisor_offset, bank_bytes};
+    }
 
-        const auto codes = read(m, m.first_row * code_stride, m.rows * code_stride, bytes_read);
-        const auto scales = read(m, scale_offset + m.first_row * groups, m.rows * groups, bytes_read);
-        if (device) {
-            auto result = device->project({codes, scales, m.rows, m.columns, divisor}, input);
-            if (result.size() != m.rows)
-                throw std::runtime_error("Qwen4 NVFP4 backend returned wrong row count");
-            return result;
-        }
+    std::vector<float> nvfp4_projection(const Qwen4Nvfp4Slice& m, std::span<const float> input,
+                                       uint64_t& bytes_read, Qwen4Nvfp4Projection* device) {
+        static constexpr float e2m1[]{0, .5F, 1, 1.5F, 2, 3, 4, 6, -0.F, -.5F, -1, -1.5F, -2, -3, -4, -6};
+        const size_t code_stride = m.columns / 2;
+        const size_t groups = m.columns / 16;
+        const auto read_plane = [&](size_t offset, size_t size) {
+            auto bytes = weights_.tensor_bytes(m.descriptor, offset, size);
+            bytes_read += bytes.size();
+            return bytes;
+        };
+        const auto divisor_bytes = read_plane(m.divisor_offset, 4);
+        const float divisor = Qwen4Nvfp4Slice::decode_divisor(
+            std::span<const unsigned char, 4>(divisor_bytes.data(), 4));
+        const auto codes = read_plane(m.code_offset, m.rows * code_stride);
+        const auto scales = read_plane(m.scale_offset, m.rows * groups);
+        if (device)
+            return device->project({codes, scales, m.rows, m.columns, divisor}, input);
         std::vector<float> output(m.rows);
         for (size_t row = 0; row < m.rows; ++row) {
             double acc = 0;
@@ -241,24 +276,20 @@ class Qwen4Experts {
         return output;
     }
 
-    std::vector<float> ffn(const std::string& name, size_t intermediate, Format format,
-                           std::span<const float> input, uint64_t& bytes_read,
-                           Qwen4Nvfp4Projection* device = nullptr) {
-        const auto project = [&](const std::string& term, size_t rows, std::span<const float> x) {
-            const auto slice = matrix(name + term, rows, x.size(), format);
-            return format == Format::nvfp4 ? nvfp4_projection(slice, x, bytes_read, device)
-                                          : q8_projection(slice, x, bytes_read);
-        };
-        auto gate = project("/gate", intermediate, input);
-        const auto up = project("/up", intermediate, input);
+    static constexpr std::array<std::string_view, 3> terms{"/gate", "/up", "/down"};
+
+    template<class Project>
+    static std::vector<float> ffn(size_t intermediate, std::span<const float> input, Project project) {
+        auto gate = project(Qwen4ExpertTerm::gate, input);
+        const auto up = project(Qwen4ExpertTerm::up, input);
         for (size_t index = 0; index < intermediate; ++index)
             gate[index] = bf16(gate[index] * sigmoid(gate[index]) * up[index]);
-        return project("/down", hidden_, gate);
+        return project(Qwen4ExpertTerm::down, gate);
     }
 
 public:
-    explicit Qwen4Experts(Qwen4Weights& weights, unsigned layer = 0)
-        : weights_(weights), prefix_("text/layers/" + std::to_string(layer) + "/moe/"),
+    explicit Qwen4Experts(Qwen4Weights& weights, size_t layer = 0)
+        : weights_(weights), layer_(layer), prefix_("text/layers/" + std::to_string(layer) + "/moe/"),
           hidden_(weights.hidden_size()), experts_(weights.configuration().at("num_experts").integer()),
           top_k_(weights.configuration().at("num_experts_per_tok").integer()),
           intermediate_(weights.configuration().at("moe_intermediate_size").integer()),
@@ -268,6 +299,15 @@ public:
             !hidden_ || hidden_ % 128 || !intermediate_ || intermediate_ > 4096 ||
             intermediate_ % 128 || !shared_intermediate_ || shared_intermediate_ > 4096)
             throw std::runtime_error("unsupported Qwen4 MoE layer or geometry");
+    }
+
+    Qwen4Nvfp4Slice routed_slice(size_t expert, Qwen4ExpertTerm term) const {
+        if (expert >= experts_)
+            throw std::runtime_error("invalid Qwen4 MoE expert ID");
+        const bool down = term == Qwen4ExpertTerm::down;
+        const auto name = "experts/" + std::to_string(expert) + std::string(terms.at(static_cast<size_t>(term)));
+        return nvfp4_slice(matrix(name, down ? hidden_ : intermediate_, down ? intermediate_ : hidden_,
+                                  Format::nvfp4));
     }
 
     Qwen4MoeResult forward(std::span<const float> input, Qwen4Nvfp4Projection* device = nullptr) {
@@ -299,15 +339,27 @@ public:
             weight /= normalizer;
 
         const auto before_routed = bytes_read;
+        const bool resident = device && device->uses_resident_weights();
         result.routed.resize(hidden_);
         for (size_t index = 0; index < top_k_; ++index) {
-            const auto expert = ffn("experts/" + std::to_string(result.expert_ids[index]),
-                                    intermediate_, Format::nvfp4, x, bytes_read, device);
+            const auto id = result.expert_ids[index];
+            const auto expert = ffn(intermediate_, x, [&](Qwen4ExpertTerm term, std::span<const float> input) {
+                auto output = resident ? device->project_resident(layer_, id, term, input)
+                                       : nvfp4_projection(routed_slice(id, term), input, bytes_read, device);
+                const auto rows = term == Qwen4ExpertTerm::down ? hidden_ : intermediate_;
+                if (output.size() != rows)
+                    throw std::runtime_error("Qwen4 NVFP4 backend returned wrong row count");
+                return output;
+            });
             for (size_t row = 0; row < hidden_; ++row)
                 result.routed[row] = std::fma(result.expert_weights[index], expert[row], result.routed[row]);
         }
         result.routed_nvfp4_bytes_read = bytes_read - before_routed;
-        result.shared = ffn("shared", shared_intermediate_, Format::q8, x, bytes_read);
+        result.shared = ffn(shared_intermediate_, x, [&](Qwen4ExpertTerm term, std::span<const float> input) {
+            const auto rows = term == Qwen4ExpertTerm::down ? hidden_ : shared_intermediate_;
+            const auto name = "shared" + std::string(terms[static_cast<size_t>(term)]);
+            return q8_projection(matrix(name, rows, input.size(), Format::q8), input, bytes_read);
+        });
         result.output.resize(hidden_);
         for (size_t row = 0; row < hidden_; ++row)
             result.output[row] = bf16(std::fma(result.shared_weight, result.shared[row], result.routed[row]));
