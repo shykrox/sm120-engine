@@ -1,0 +1,197 @@
+#include "qwen4_dense_cuda.hpp"
+#include "../profiling/qwen4_cuda_events.cuh"
+#include "../model_formats/qwen4_weights.hpp"
+#include <cuda_bf16.h>
+#include <cuda_fp16.h>
+#include <cuda_runtime.h>
+
+#include <cmath>
+#include <stdexcept>
+#include <string>
+
+namespace sm120 {
+namespace {
+void check(cudaError_t code, const char* message) {
+    if (code != cudaSuccess)
+        throw std::runtime_error(std::string(message) + ": " + cudaGetErrorString(code));
+}
+
+class DeviceScope {
+    int previous_;
+    int current_;
+
+public:
+    explicit DeviceScope(int device) : current_(device) {
+        check(cudaGetDevice(&previous_), "query CUDA device");
+        if (previous_ != current_)
+            check(cudaSetDevice(current_), "select CUDA Q8 device");
+    }
+    ~DeviceScope() {
+        if (previous_ != current_)
+            cudaSetDevice(previous_);
+    }
+};
+
+constexpr int warp_size = 32;
+constexpr int warps = 8;
+
+__global__ void q8_rows(const signed char* codes, const __half* scales, const float* input, float* output,
+                        size_t rows, size_t columns, size_t code_stride, size_t scale_stride) {
+    auto row = size_t(blockIdx.x) * warps + threadIdx.x / warp_size;
+    const unsigned lane = threadIdx.x % warp_size;
+    if (row >= rows)
+        return;
+
+    codes += row * code_stride;
+    scales += row * scale_stride;
+    float sum = 0;
+    for (size_t column = lane; column < columns; column += warp_size) {
+        const float weight = static_cast<float>(codes[column]) * __half2float(scales[column / warp_size]);
+        sum = fmaf(weight, input[column], sum);
+    }
+    for (int offset = warp_size / 2; offset; offset /= 2)
+        sum += __shfl_down_sync(0xffffffffu, sum, offset);
+    if (!lane)
+        output[row] = __bfloat162float(__float2bfloat16_rn(sum));
+}
+__global__ void shared_swiglu(float* gate, const float* up, size_t width) {
+    const size_t i = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
+    if (i < width) {
+        const float sigmoid = 1.0f / (1.0f + expf(-gate[i]));
+        gate[i] = __bfloat162float(__float2bfloat16_rn(gate[i] * sigmoid * up[i]));
+    }
+}
+} // namespace
+
+struct Qwen4CudaDense::Storage {
+    int device;
+    size_t rows, columns, code_stride, scale_stride;
+    signed char* codes = nullptr;
+    __half* scales = nullptr;
+    float *input = nullptr, *output = nullptr;
+    cudaStream_t stream = nullptr;
+    qwen4_profile::CudaEvents events;
+
+    Storage(int device, size_t rows, size_t columns, size_t codes, size_t scales)
+        : device(device), rows(rows), columns(columns), code_stride(codes), scale_stride(scales) {}
+
+    ~Storage() {
+        int previous;
+        if (cudaGetDevice(&previous) != cudaSuccess || cudaSetDevice(device) != cudaSuccess)
+            return;
+        events.release();
+        if (stream)
+            cudaStreamDestroy(stream);
+        cudaFree(output);
+        cudaFree(input);
+        cudaFree(scales);
+        cudaFree(codes);
+        cudaSetDevice(previous);
+    }
+};
+
+Qwen4CudaDense::Qwen4CudaDense(int device, size_t rows, size_t columns, size_t code_stride, size_t scale_stride,
+                               std::span<const unsigned char> codes, std::span<const unsigned char> scales)
+    : weights_(std::make_unique<Storage>(device, rows, columns, code_stride, scale_stride)) {
+    if (!rows || rows > 262144 || !columns || columns > 65536 ||
+        code_stride != (columns + 127) / 128 * 128 || scale_stride != code_stride / 16 ||
+        codes.size() != rows * code_stride || scales.size() != rows * scale_stride)
+        throw std::invalid_argument("invalid Q8 CUDA tensor");
+    for (size_t i = 0; i < scales.size(); i += 2)
+        if ((scales[i + 1] & 0x7c) == 0x7c)
+            throw std::invalid_argument("non-finite Q8 CUDA scale");
+    auto& w = *weights_;
+    DeviceScope current(device);
+    check(cudaMalloc(&w.codes, codes.size_bytes()), "allocate CUDA Q8 codes");
+    check(cudaMalloc(&w.scales, scales.size_bytes()), "allocate CUDA Q8 scales");
+    check(cudaMalloc(&w.input, columns * sizeof(float)), "allocate CUDA Q8 input");
+    check(cudaMalloc(&w.output, rows * sizeof(float)), "allocate CUDA Q8 output");
+    check(cudaMemcpy(w.codes, codes.data(), codes.size_bytes(), cudaMemcpyHostToDevice), "upload Q8 codes");
+    check(cudaMemcpy(w.scales, scales.data(), scales.size_bytes(), cudaMemcpyHostToDevice), "upload Q8 scales");
+    check(cudaStreamSynchronize(nullptr), "complete CUDA Q8 weight upload");
+    check(cudaStreamCreateWithFlags(&w.stream, cudaStreamNonBlocking), "create CUDA Q8 stream");
+    w.events.initialize();
+}
+
+Qwen4CudaDense::~Qwen4CudaDense() = default;
+
+std::vector<float> Qwen4CudaDense::forward(std::span<const float> activation) const {
+    const auto& w = *weights_;
+    if (activation.size() != w.columns)
+        throw std::invalid_argument("invalid CUDA Q8 activation width");
+    DeviceScope current(w.device);
+    std::vector<float> output(w.rows);
+    try {
+        w.events.start(w.stream);
+        check(cudaMemcpyAsync(w.input, activation.data(), activation.size_bytes(), cudaMemcpyHostToDevice,
+                              w.stream), "upload CUDA Q8 input");
+        q8_rows<<<(w.rows + warps - 1) / warps, warp_size * warps, 0, w.stream>>>(
+            w.codes, w.scales, w.input, w.output, w.rows, w.columns, w.code_stride, w.scale_stride / sizeof(__half));
+        check(cudaGetLastError(), "launch CUDA Q8 projection");
+        check(cudaMemcpyAsync(output.data(), w.output, output.size() * sizeof(float), cudaMemcpyDeviceToHost,
+                              w.stream), "read CUDA Q8 output");
+        w.events.finish(w.stream);
+        check(cudaStreamSynchronize(w.stream), "complete CUDA Q8 projection");
+        w.events.report("q8", w.device);
+    } catch (...) {
+        cudaStreamSynchronize(w.stream);
+        throw;
+    }
+    return output;
+}
+struct Qwen4CudaShared::Storage {
+    std::unique_ptr<Qwen4CudaDense> gate, up, down;
+
+    Storage(Qwen4Weights& pack, size_t layer, int device) {
+        const auto hidden = pack.hidden_size();
+        const auto width = pack.configuration().at("shared_expert_intermediate_size").integer();
+        const auto prefix = "text/layers/" + std::to_string(layer) + "/moe/shared/";
+        const auto load = [&](const char* name, size_t rows, size_t columns) {
+            const auto view = pack.packed_q8_rows(prefix + name, rows, columns);
+            return std::make_unique<Qwen4CudaDense>(device, rows, columns, view.code_stride,
+                                                   view.scale_stride, view.codes, view.scales);
+        };
+        gate = load("gate", width, hidden);
+        up = load("up", width, hidden);
+        down = load("down", hidden, width);
+    }
+};
+
+Qwen4CudaShared::Qwen4CudaShared(Qwen4Weights& pack, size_t layer, int device)
+    : weights_(std::make_unique<Storage>(pack, layer, device)) {}
+
+Qwen4CudaShared::~Qwen4CudaShared() = default;
+
+std::vector<float> Qwen4CudaShared::forward(std::span<const float> activation) const {
+    const auto& g = *weights_->gate->weights_;
+    const auto& u = *weights_->up->weights_;
+    const auto& d = *weights_->down->weights_;
+    if (activation.size() != g.columns)
+        throw std::invalid_argument("invalid Qwen4 CUDA shared expert input");
+    DeviceScope current(g.device);
+    std::vector<float> result(d.rows);
+    const auto stream = g.stream;
+    const auto launch = [&](const auto& weight, const float* input) {
+        q8_rows<<<(weight.rows + warps - 1) / warps, warp_size * warps, 0, stream>>>(
+            weight.codes, weight.scales, input, weight.output, weight.rows, weight.columns,
+            weight.code_stride, weight.scale_stride / sizeof(__half));
+        check(cudaGetLastError(), "launch CUDA Q8 shared projection");
+    };
+    try {
+        check(cudaMemcpyAsync(g.input, activation.data(), activation.size_bytes(), cudaMemcpyHostToDevice, stream),
+              "upload CUDA shared expert input");
+        launch(g, g.input);
+        launch(u, g.input);
+        shared_swiglu<<<(g.rows + 255) / 256, 256, 0, stream>>>(g.output, u.output, g.rows);
+        check(cudaGetLastError(), "launch CUDA shared expert activation");
+        launch(d, g.output);
+        check(cudaMemcpyAsync(result.data(), d.output, result.size() * sizeof(float), cudaMemcpyDeviceToHost, stream),
+              "read CUDA shared expert output");
+        check(cudaStreamSynchronize(stream), "complete CUDA shared expert");
+    } catch (...) {
+        cudaStreamSynchronize(stream);
+        throw;
+    }
+    return result;
+}
+} // namespace sm120

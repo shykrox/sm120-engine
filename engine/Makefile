@@ -65,7 +65,7 @@ $(BUILD)/test-state-transaction: tests/state_transaction.cpp memory/state_transa
 test-state-transaction: $(BUILD)/test-state-transaction
 	$(BUILD)/test-state-transaction
 
-$(BUILD)/test-qwen4-transaction: tests/qwen4_transaction.cpp memory/state_transaction.hpp memory/paged_kv.hpp runtime/qwen4_block.hpp moe/qwen4_experts.hpp model_formats/qwen4_weights.hpp
+$(BUILD)/test-qwen4-transaction: tests/qwen4_transaction.cpp memory/state_transaction.hpp memory/paged_kv.hpp runtime/qwen4_block.hpp runtime/qwen4_dense.hpp moe/qwen4_experts.hpp model_formats/qwen4_weights.hpp
 	mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) $< -o $@
 
@@ -73,7 +73,7 @@ $(BUILD)/test-qwen4-transaction: tests/qwen4_transaction.cpp memory/state_transa
 test-qwen4-qsa: $(BUILD)/test-qwen4-qsa
 	python3 -B tests/qwen4_qsa_test.py $<
 
-$(BUILD)/test-qwen4-qsa: tests/qwen4_qsa_probe.cpp runtime/qwen4_qsa.hpp model_formats/qwen4_weights.hpp model_formats/model.hpp
+$(BUILD)/test-qwen4-qsa: tests/qwen4_qsa_probe.cpp runtime/qwen4_qsa.hpp runtime/qwen4_dense.hpp model_formats/qwen4_weights.hpp model_formats/model.hpp
 	mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) $< -o $@
 
@@ -84,7 +84,7 @@ $(BUILD)/test-qwen4-graph-transaction: tests/qwen4_graph_transaction.cpp memory/
 .PHONY: qwen4-cuda
 qwen4-cuda: $(BUILD)/sm120-qwen4-cuda
 
-$(BUILD)/qwen4-main-cuda.o: runtime/qwen4.cpp $(wildcard runtime/qwen4_*.hpp) moe/qwen4_experts.hpp model_formats/qwen4_weights.hpp backends/qwen4_head_cuda.hpp backends/qwen4_gdn_cuda.hpp backends/qwen4_experts_cuda.hpp
+$(BUILD)/qwen4-main-cuda.o: runtime/qwen4.cpp $(wildcard runtime/qwen4_*.hpp) moe/qwen4_experts.hpp model_formats/qwen4_weights.hpp $(wildcard backends/qwen4_*_cuda.hpp)
 	mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) $(QWEN4_PROFILE_FLAGS) -DSM120_QWEN4_CUDA -c $< -o $@
 
@@ -92,7 +92,7 @@ $(BUILD)/qwen4-head-cuda.o: backends/qwen4_head_cuda.cu backends/qwen4_head_cuda
 	mkdir -p $(BUILD)
 	$(NVCC) $(QWEN4_PROFILE_FLAGS) -std=c++20 -O3 -arch=sm_120 -Xcompiler=-fopenmp -c $< -o $@
 
-$(BUILD)/qwen4-gdn-cuda.o: backends/qwen4_gdn_cuda.cu backends/qwen4_gdn_cuda.hpp
+$(BUILD)/qwen4-gdn-cuda.o: backends/qwen4_gdn_cuda.cu backends/qwen4_gdn_cuda.hpp profiling/qwen4_cuda_events.cuh
 	mkdir -p $(BUILD)
 	$(NVCC) $(QWEN4_PROFILE_FLAGS) -std=c++20 -O3 -arch=sm_120 -c $< -o $@
 
@@ -100,5 +100,17 @@ $(BUILD)/qwen4-experts-cuda.o: backends/qwen4_experts_cuda.cu backends/qwen4_exp
 	mkdir -p $(BUILD)
 	$(NVCC) $(QWEN4_PROFILE_FLAGS) -std=c++20 -O3 -arch=sm_120 -c $< -o $@
 
-$(BUILD)/sm120-qwen4-cuda: $(BUILD)/qwen4-main-cuda.o $(BUILD)/qwen4-head-cuda.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-experts-cuda.o
+$(BUILD)/qwen4-hc-cuda.o: backends/qwen4_hc_cuda.cu backends/qwen4_hc_cuda.hpp
+	mkdir -p $(BUILD)
+	$(NVCC) $(QWEN4_PROFILE_FLAGS) -std=c++20 -O3 -arch=sm_120 -c $< -o $@
+
+$(BUILD)/qwen4-dense-cuda.o: backends/qwen4_dense_cuda.cu backends/qwen4_dense_cuda.hpp model_formats/qwen4_weights.hpp profiling/qwen4_cuda_events.cuh
+	mkdir -p $(BUILD)
+	$(NVCC) $(QWEN4_PROFILE_FLAGS) -std=c++20 -O3 -arch=sm_120 -c $< -o $@
+
+$(BUILD)/qwen4-qsa-cuda.o: backends/qwen4_qsa_cuda.cu backends/qwen4_qsa_cuda.hpp
+	mkdir -p $(BUILD)
+	$(NVCC) $(QWEN4_PROFILE_FLAGS) -std=c++20 -O3 -arch=sm_120 -c $< -o $@
+
+$(BUILD)/sm120-qwen4-cuda: $(BUILD)/qwen4-main-cuda.o $(BUILD)/qwen4-head-cuda.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-experts-cuda.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o
 	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -o $@

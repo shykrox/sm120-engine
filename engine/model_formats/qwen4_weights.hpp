@@ -324,7 +324,12 @@ public:
         return result;
     }
 
-    std::vector<float> q8_rows(const std::string& name, Size rows, Size columns) {
+    struct Q8Rows {
+        size_t rows, columns, code_stride, scale_stride;
+        std::vector<unsigned char> codes, scales;
+    };
+
+    Q8Rows packed_q8_rows(const std::string& name, Size rows, Size columns) {
         const auto& operand = binding(name);
         const auto direct = operand.fields.find("object");
         const detail::Json* slice = nullptr;
@@ -360,14 +365,19 @@ public:
         const Size scale_start = aligned(multiply(parent_rows, code_stride), plane_alignment);
         if (descriptor.at("bytes").integer() != add(scale_start, multiply(parent_rows, scale_stride)))
             throw std::runtime_error("invalid Qwen4 Q8 matrix size: " + name);
-        const auto codes = tensor_bytes(descriptor, multiply(first_row, code_stride),
-                                        multiply(rows, code_stride));
-        const auto scales = tensor_bytes(descriptor, add(scale_start, multiply(first_row, scale_stride)),
-                                         multiply(rows, scale_stride));
+        return {static_cast<size_t>(rows), static_cast<size_t>(columns),
+                static_cast<size_t>(code_stride), static_cast<size_t>(scale_stride),
+                tensor_bytes(descriptor, multiply(first_row, code_stride), multiply(rows, code_stride)),
+                tensor_bytes(descriptor, add(scale_start, multiply(first_row, scale_stride)),
+                             multiply(rows, scale_stride))};
+    }
+
+    std::vector<float> q8_rows(const std::string& name, Size rows, Size columns) {
+        const auto weights = packed_q8_rows(name, rows, columns);
         std::vector<float> values(multiply(rows, columns));
         for (Size row = 0; row < rows; ++row)
-            decode_q8_row({codes.data() + row * code_stride, static_cast<size_t>(columns)},
-                          scales.data() + row * scale_stride,
+            decode_q8_row({weights.codes.data() + row * weights.code_stride, static_cast<size_t>(columns)},
+                          weights.scales.data() + row * weights.scale_stride,
                           {values.data() + row * columns, static_cast<size_t>(columns)});
         return values;
     }

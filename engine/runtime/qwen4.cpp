@@ -64,8 +64,13 @@ static void block_trace(const sm120::Qwen4BlockTrace& trace,
 static int run_graph(std::string_view operation, int argc, char** argv) {
     const bool detailed = operation == "graph-trace";
     const bool probe = operation == "graph-probe" || detailed;
-    const bool gpu_experts = operation == "generate-dual-ops";
-    const bool recurrence = operation == "generate-dual-gdn" || operation == "generate-dual-ops" || gpu_experts;
+    const bool shared = operation == "generate-m12-shared";
+    const bool qsa = operation == "generate-m12-qsa" || shared;
+    const bool dense = operation == "generate-m12-dense" || qsa;
+    const bool hc = operation == "generate-m12-hc" || dense;
+    const bool resident = operation == "generate-m12-resident" || hc;
+    const bool gpu_experts = operation == "generate-dual-ops" || resident;
+    const bool recurrence = operation == "generate-dual-gdn" || gpu_experts;
     const bool dual_head = operation == "generate-dual-head" || recurrence;
     const bool hybrid = operation == "generate-gpu-head" || dual_head;
     const bool generate = operation == "generate" || hybrid;
@@ -143,8 +148,10 @@ static int run_graph(std::string_view operation, int argc, char** argv) {
         }
     } else {
         const int device = dual_head ? -2 : hybrid ? static_cast<int>(gpu) : -1;
-        const auto result = sm120::qwen4_generate(pack, ids, parameter, device, recurrence, gpu_experts);
-        std::cout << "{\"backend\":\"" << (gpu_experts ? "cpu+cuda-gdn+w4a16+q6-head-tp2" :
+        const auto result = sm120::qwen4_generate(pack, ids, parameter,
+            {.head_device = device, .recurrence = recurrence, .experts = gpu_experts,
+             .resident = resident, .hc = hc, .dense = dense, .qsa = qsa, .shared = shared});
+        std::cout << "{\"backend\":\"" << (resident ? operation.substr(9) : gpu_experts ? "cpu+cuda-gdn+w4a16+q6-head-tp2" :
                       recurrence ? "cpu+cuda-gdn+cuda-q6-head-tp2" :
                       dual_head ? "cpu+cuda-q6-head-tp2" : hybrid ? "cpu+cuda-q6-head" : "cpu") << "\",\"layers_executed\":"
                   << pack.configuration().at("num_hidden_layers").integer() << ",\"token_ids\":";
@@ -166,6 +173,9 @@ int main(int argc, char** argv) try {
     const std::string_view operation = argc > 1 ? argv[1] : "";
     if (operation == "generate" || operation == "generate-gpu-head" || operation == "generate-dual-head" ||
         operation == "generate-dual-gdn" || operation == "generate-dual-ops" ||
+        operation == "generate-m12-resident" || operation == "generate-m12-hc" ||
+        operation == "generate-m12-dense" || operation == "generate-m12-qsa" ||
+        operation == "generate-m12-shared" ||
         operation == "forward" || operation == "graph-probe" || operation == "graph-trace")
         return run_graph(operation, argc, argv);
     if (operation == "tokenizer-json" && argc == 3) {

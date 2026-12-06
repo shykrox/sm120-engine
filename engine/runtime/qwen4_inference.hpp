@@ -70,9 +70,19 @@ struct Qwen4TokenPolicy {
     }
 };
 
+struct Qwen4GpuMode {
+    int head_device = -1;
+    bool recurrence = false;
+    bool experts = false;
+    bool resident = false;
+    bool hc = false;
+    bool dense = false;
+    bool qsa = false;
+    bool shared = false;
+};
+
 inline Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>& input,
-                                      size_t count, int head_device = -1, bool gpu_recurrence = false,
-                                      bool gpu_experts = false) {
+                                      size_t count, Qwen4GpuMode mode = {}) {
     using Clock = std::chrono::steady_clock;
     const auto elapsed = [](auto a, auto b) {
         return std::chrono::duration<double, std::milli>(b - a).count();
@@ -91,26 +101,36 @@ inline Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint
     const Qwen4TokenPolicy tokens(pack);
 #ifdef SM120_QWEN4_CUDA
     std::unique_ptr<Qwen4CudaExperts> experts0, experts1;
-    if (gpu_experts) {
+    if (mode.resident) {
+        std::array<std::vector<size_t>, 2> placement;
+        for (size_t layer = 0; layer < depth; ++layer)
+            placement[layer % 2].push_back(layer);
+        experts0 = std::make_unique<Qwen4CudaExperts>(pack, 0, placement[0]);
+        experts1 = std::make_unique<Qwen4CudaExperts>(pack, 1, placement[1]);
+    } else if (mode.experts) {
         experts0 = std::make_unique<Qwen4CudaExperts>(pack, 0);
         experts1 = std::make_unique<Qwen4CudaExperts>(pack, 1);
     }
-    Qwen4CpuGraph graph(pack, depth, experts0.get(), experts1.get());
+    Qwen4CpuGraph graph(pack, depth, experts0.get(), experts1.get(), mode.dense, mode.shared);
 #else
     Qwen4CpuGraph graph(pack, depth);
 #endif
     Qwen4Head head(pack);
 #ifdef SM120_QWEN4_CUDA
-    if (gpu_recurrence)
+    if (mode.recurrence)
         graph.use_cuda_recurrence_tp2();
+    if (mode.hc)
+        graph.use_cuda_hc_tp2();
+    if (mode.qsa)
+        graph.use_cuda_qsa_tp2(input.size() + (count ? count - 1 : 0));
     std::unique_ptr<Qwen4CudaHead> cuda_head;
     std::unique_ptr<Qwen4CudaHead> peer_head;
-    if (head_device == -2) {
+    if (mode.head_device == -2) {
         const auto rows = head.projection().rows;
         cuda_head = std::make_unique<Qwen4CudaHead>(head, 0, 0, rows / 2);
         peer_head = std::make_unique<Qwen4CudaHead>(head, 1, rows / 2, rows - rows / 2);
-    } else if (head_device >= 0) {
-        cuda_head = std::make_unique<Qwen4CudaHead>(head, head_device);
+    } else if (mode.head_device >= 0) {
+        cuda_head = std::make_unique<Qwen4CudaHead>(head, mode.head_device);
     }
     const auto project = [&](std::span<const float> residual) {
         if (!cuda_head)
@@ -126,7 +146,7 @@ inline Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint
         return logits;
     };
 #else
-    if (head_device != -1 || gpu_recurrence || gpu_experts)
+    if (mode.head_device != -1 || mode.recurrence || mode.experts || mode.resident || mode.hc || mode.dense || mode.qsa || mode.shared)
         throw std::invalid_argument("this executable has no CUDA vocabulary backend");
     const auto project = [&](std::span<const float> residual) { return head.forward(residual); };
 #endif

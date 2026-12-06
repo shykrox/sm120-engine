@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../model_formats/qwen4_weights.hpp"
+#include "qwen4_dense.hpp"
 
 #include <charconv>
 #include <numeric>
@@ -28,7 +28,7 @@ class Qwen4Qsa {
     size_t block_size_, block_budget_;
     float epsilon_;
     std::vector<float> inverse_frequency_;
-    std::vector<float> query_, key_, gate_, value_, output_, index_query_, index_key_;
+    Qwen4DenseMatrix query_, key_, gate_, value_, output_, index_query_, index_key_;
     std::vector<float> query_norm_, key_norm_, index_query_norm_, index_key_norm_;
     std::vector<KvEntry> cache_;
     std::vector<std::vector<float>> pooled_keys_;
@@ -83,13 +83,6 @@ class Qwen4Qsa {
 
     static float dot(std::span<const float> a, std::span<const float> b) {
         return std::inner_product(a.begin(), a.end(), b.begin(), 0.0f);
-    }
-
-    static std::vector<float> project(std::span<const float> weights, std::span<const float> input) {
-        std::vector<float> output(weights.size() / input.size());
-        for (size_t r = 0; r < output.size(); ++r)
-            output[r] = bf16(dot(weights.subspan(r * input.size(), input.size()), input));
-        return output;
     }
 
     static std::vector<float> rotary_frequencies(const detail::Json& rope, size_t head_dim,
@@ -255,14 +248,14 @@ class Qwen4Qsa {
             throw std::runtime_error("invalid Qwen4 QSA input width or context length");
         if (!std::all_of(mixed_input.begin(), mixed_input.end(), [](float v) { return std::isfinite(v); }))
             throw std::runtime_error("non-finite Qwen4 QSA input");
-        auto query = project(query_, mixed_input);
-        KvEntry current{project(key_, mixed_input), project(value_, mixed_input)};
-        const auto gate = project(gate_, mixed_input);
+        auto query = query_.forward(mixed_input);
+        KvEntry current{key_.forward(mixed_input), value_.forward(mixed_input)};
+        const auto gate = gate_.forward(mixed_input);
         prepare_attention(query, query_norm_, position);
         prepare_attention(current.key, key_norm_, position);
         for (float& v : current.value) v = fp16(v);
 
-        const auto index_key = project(index_key_, mixed_input);
+        const auto index_key = index_key_.forward(mixed_input);
         auto index_sum = pending_index_sum_;
         for (size_t i = 0; i < index_dim_; ++i)
             index_sum[i] += index_key[i];
@@ -279,7 +272,7 @@ class Qwen4Qsa {
 
         std::vector<float> index_query;
         if (trace || visible / block_size_ > block_budget_) {
-            index_query = project(index_query_, mixed_input);
+            index_query = index_query_.forward(mixed_input);
             for (size_t head = 0; head < index_heads_; ++head) {
                 auto row = std::span(index_query).subspan(head * index_dim_, index_dim_);
                 normalize(row, index_query_norm_);
@@ -302,7 +295,7 @@ class Qwen4Qsa {
         auto gated = attended;
         for (size_t i = 0; i < gated.size(); ++i)
             gated[i] = bf16(gated[i] / (1.0f + std::exp(-gate[i])));
-        auto output = project(output_, gated);
+        auto output = output_.forward(gated);
 
         if (trace) {
             trace->position = position;
@@ -334,7 +327,7 @@ class Qwen4Qsa {
     }
 
 public:
-    Qwen4Qsa(Qwen4Weights& pack, size_t layer) : hidden_(pack.hidden_size()) {
+    Qwen4Qsa(Qwen4Weights& pack, size_t layer, int dense_device = -1) : hidden_(pack.hidden_size()) {
         const auto& config = pack.configuration();
         const auto& layers = config.at("layer_types");
         if (layers.type != detail::Json::array || layer >= layers.list.size() ||
@@ -357,13 +350,13 @@ public:
 
         const std::string base = "text/layers/" + std::to_string(layer) + "/attention/";
         const size_t query_width = heads_ * head_dim_, kv_width = kv_heads_ * head_dim_;
-        query_ = pack.q8_rows(base + "query", query_width, hidden_);
-        key_ = pack.q8_rows(base + "key", kv_width, hidden_);
-        gate_ = pack.q8_rows(base + "gate", query_width, hidden_);
-        value_ = pack.q8_rows(base + "value", kv_width, hidden_);
-        output_ = pack.q8_rows(base + "output", hidden_, query_width);
-        index_query_ = pack.q8_rows(base + "indexer_query", index_heads_ * index_dim_, hidden_);
-        index_key_ = pack.q8_rows(base + "indexer_key", index_dim_, hidden_);
+        query_ = Qwen4DenseMatrix(pack, base + "query", query_width, hidden_, dense_device);
+        key_ = Qwen4DenseMatrix(pack, base + "key", kv_width, hidden_, dense_device);
+        gate_ = Qwen4DenseMatrix(pack, base + "gate", query_width, hidden_, dense_device);
+        value_ = Qwen4DenseMatrix(pack, base + "value", kv_width, hidden_, dense_device);
+        output_ = Qwen4DenseMatrix(pack, base + "output", hidden_, query_width, dense_device);
+        index_query_ = Qwen4DenseMatrix(pack, base + "indexer_query", index_heads_ * index_dim_, hidden_, dense_device);
+        index_key_ = Qwen4DenseMatrix(pack, base + "indexer_key", index_dim_, hidden_, dense_device);
         query_norm_ = pack.dense(base + "query_norm", std::array{head_dim_}, "bf16");
         key_norm_ = pack.dense(base + "key_norm", std::array{head_dim_}, "bf16");
         index_query_norm_ = pack.dense(base + "indexer_query_norm", std::array{index_dim_}, "bf16");

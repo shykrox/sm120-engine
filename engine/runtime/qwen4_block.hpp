@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../model_formats/qwen4_weights.hpp"
+#include "qwen4_dense.hpp"
 
 #include <charconv>
 #include <numeric>
@@ -43,7 +43,8 @@ class Qwen4Block {
     float epsilon_;
     bool is_gdn_;
     HcWeights attention_, ffn_;
-    std::vector<float> query_, key_, value_, z_, a_, b_, a_log_, dt_bias_, convolution_, norm_, output_;
+    Qwen4DenseMatrix query_, key_, value_, z_, a_, b_, output_;
+    std::vector<float> a_log_, dt_bias_, convolution_, norm_;
     std::vector<float> conv_history_, state_;
 #ifdef SM120_QWEN4_CUDA
     std::unique_ptr<Qwen4CudaGdn> cuda_gdn_;
@@ -196,20 +197,23 @@ class Qwen4Block {
     }
 
     void gdn(Qwen4BlockTrace& trace) {
-        trace.gdn_decay = project(a_, trace.attention_input);
-        trace.gdn_beta = project(b_, trace.attention_input);
+        trace.gdn_decay = a_.forward(trace.attention_input);
+        trace.gdn_beta = b_.forward(trace.attention_input);
         for (size_t head = 0; head < value_heads_; ++head) {
             const float control = trace.gdn_decay[head] + dt_bias_[head];
-            const float softplus = std::max(control, 0.0f) + std::log1p(std::exp(-std::abs(control)));
+            // Keep the FP32 exp and BF16 boundaries. Double log1p avoids the
+            // libc-dependent float log1pf approximation seen on this checkpoint.
+            const float correction = static_cast<float>(std::log1p(double(std::exp(-std::abs(control)))));
+            const float softplus = std::max(control, 0.0f) + correction;
             trace.gdn_decay[head] = -std::exp(a_log_[head]) * softplus;
             trace.gdn_beta[head] = sigmoid(trace.gdn_beta[head]);
         }
         trace.gdn_qkv.reserve(conv_width_);
         for (const auto* weights : {&query_, &key_, &value_}) {
-            const auto part = project(*weights, trace.attention_input);
+            const auto part = weights->forward(trace.attention_input);
             trace.gdn_qkv.insert(trace.gdn_qkv.end(), part.begin(), part.end());
         }
-        trace.gdn_z = project(z_, trace.attention_input);
+        trace.gdn_z = z_.forward(trace.attention_input);
         convolve(trace.gdn_qkv, trace.gdn_convolution);
         recurrent(trace);
         trace.gdn_gated.resize(value_width_);
@@ -222,11 +226,11 @@ class Qwen4Block {
                 trace.gdn_gated[i] = bf16(values[d] * rms * norm_[d] * sigmoid(trace.gdn_z[i]));
             }
         }
-        trace.gdn_output = project(output_, trace.gdn_gated);
+        trace.gdn_output = output_.forward(trace.gdn_gated);
     }
 
 public:
-    explicit Qwen4Block(Qwen4Weights& pack, size_t layer = 0)
+    explicit Qwen4Block(Qwen4Weights& pack, size_t layer = 0, int dense_device = -1)
         : pack_(pack), hidden_(pack.hidden_size()) {
         const auto& config = pack.configuration();
         const auto& layers = config.at("layer_types");
@@ -258,17 +262,17 @@ public:
         value_width_ = dv_ * value_heads_;
         conv_width_ = 2 * key_width_ + value_width_;
         const std::string gdn = base + "gdn/";
-        query_ = pack.q8_rows(gdn + "query", key_width_, hidden_);
-        key_ = pack.q8_rows(gdn + "key", key_width_, hidden_);
-        value_ = pack.q8_rows(gdn + "value", value_width_, hidden_);
-        z_ = pack.q8_rows(gdn + "z", value_width_, hidden_);
-        a_ = pack.q8_rows(gdn + "a_projection", value_heads_, hidden_);
-        b_ = pack.q8_rows(gdn + "b_projection", value_heads_, hidden_);
+        query_ = Qwen4DenseMatrix(pack, gdn + "query", key_width_, hidden_, dense_device);
+        key_ = Qwen4DenseMatrix(pack, gdn + "key", key_width_, hidden_, dense_device);
+        value_ = Qwen4DenseMatrix(pack, gdn + "value", value_width_, hidden_, dense_device);
+        z_ = Qwen4DenseMatrix(pack, gdn + "z", value_width_, hidden_, dense_device);
+        a_ = Qwen4DenseMatrix(pack, gdn + "a_projection", value_heads_, hidden_, dense_device);
+        b_ = Qwen4DenseMatrix(pack, gdn + "b_projection", value_heads_, hidden_, dense_device);
         a_log_ = pack.dense(gdn + "a_log", std::array{value_heads_}, "fp32");
         dt_bias_ = pack.dense(gdn + "dt_bias", std::array{value_heads_}, "fp32");
         convolution_ = pack.dense(gdn + "convolution", std::array{taps_, conv_width_}, "bf16");
         norm_ = pack.dense(gdn + "norm", std::array{dv_}, "bf16");
-        output_ = pack.q8_rows(gdn + "output", hidden_, value_width_);
+        output_ = Qwen4DenseMatrix(pack, gdn + "output", hidden_, value_width_, dense_device);
         conv_history_.resize((taps_ - 1) * conv_width_);
         state_.resize(value_width_ * dk_);
     }

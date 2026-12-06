@@ -1,0 +1,56 @@
+#pragma once
+
+#include "../model_formats/qwen4_weights.hpp"
+
+#include <memory>
+#include <numeric>
+
+#ifdef SM120_QWEN4_CUDA
+#include "../backends/qwen4_dense_cuda.hpp"
+#endif
+
+namespace sm120 {
+
+class Qwen4DenseMatrix {
+    std::vector<float> cpu_;
+    size_t columns_ = 0;
+#ifdef SM120_QWEN4_CUDA
+    std::unique_ptr<Qwen4CudaDense> cuda_;
+#endif
+
+public:
+    Qwen4DenseMatrix() = default;
+    Qwen4DenseMatrix(Qwen4Weights& pack, const std::string& name, size_t rows, size_t columns, int device)
+        : columns_(columns) {
+#ifdef SM120_QWEN4_CUDA
+        if (device >= 0) {
+            const auto view = pack.packed_q8_rows(name, rows, columns);
+            cuda_ = std::make_unique<Qwen4CudaDense>(device, rows, columns, view.code_stride,
+                                                   view.scale_stride, view.codes, view.scales);
+            return;
+        }
+#else
+        if (device >= 0)
+            throw std::invalid_argument("this executable has no CUDA Q8 backend");
+#endif
+        cpu_ = pack.q8_rows(name, rows, columns);
+    }
+
+    std::vector<float> forward(std::span<const float> activation) const {
+        if (!columns_ || activation.size() != columns_)
+            throw std::invalid_argument("invalid Qwen4 dense activation width");
+#ifdef SM120_QWEN4_CUDA
+        if (cuda_)
+            return cuda_->forward(activation);
+#endif
+        std::vector<float> output(cpu_.size() / columns_);
+        for (size_t row = 0; row < output.size(); ++row) {
+            const auto offset = cpu_.begin() + row * columns_;
+            const float dot = std::inner_product(offset, offset + columns_, activation.begin(), 0.0f);
+            const uint32_t bits = std::bit_cast<uint32_t>(dot);
+            output[row] = std::bit_cast<float>((bits + 0x7fffu + ((bits >> 16) & 1u)) & 0xffff0000u);
+        }
+        return output;
+    }
+};
+} // namespace sm120

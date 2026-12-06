@@ -1,5 +1,6 @@
 #include "qwen4_gdn_cuda.hpp"
 
+#include "../profiling/qwen4_cuda_events.cuh"
 #include <cuda_bf16.h>
 #include <cuda_runtime.h>
 
@@ -62,6 +63,7 @@ struct Qwen4CudaGdn::Storage {
     size_t key_heads, value_heads, key_width, value_width;
     float *state = nullptr, *inputs = nullptr, *output = nullptr;
     cudaStream_t stream = nullptr;
+    qwen4_profile::CudaEvents events;
 
     Storage(int device, size_t kh, size_t vh, size_t kw, size_t vw)
         : device(device), key_heads(kh), value_heads(vh), key_width(kw), value_width(vw) {}
@@ -73,6 +75,7 @@ struct Qwen4CudaGdn::Storage {
         int previous;
         if (cudaGetDevice(&previous) != cudaSuccess || cudaSetDevice(device) != cudaSuccess)
             return;
+        events.release();
         if (stream)
             cudaStreamDestroy(stream);
         cudaFree(output);
@@ -96,6 +99,7 @@ Qwen4CudaGdn::Qwen4CudaGdn(int device, size_t key_heads, size_t value_heads,
           "allocate CUDA GDN inputs");
     check(cudaMalloc(&w.output, w.rows() * sizeof(float)), "allocate CUDA GDN output");
     check(cudaStreamCreateWithFlags(&w.stream, cudaStreamNonBlocking), "create CUDA GDN stream");
+    w.events.initialize();
     check(cudaMemsetAsync(w.state, 0, state_bytes, w.stream), "zero GDN state");
     check(cudaStreamSynchronize(w.stream), "finish CUDA GDN initialization");
 }
@@ -112,6 +116,7 @@ std::vector<float> Qwen4CudaGdn::step(std::span<const float> q, std::span<const 
     DeviceScope device_scope(w.device);
     std::vector<float> output(w.rows());
     try {
+        w.events.start(w.stream);
         float* end = w.inputs;
         for (auto values : {q, k, v, alpha, beta}) {
             check(cudaMemcpyAsync(end, values.data(), values.size_bytes(), cudaMemcpyHostToDevice, w.stream),
@@ -126,7 +131,9 @@ std::vector<float> Qwen4CudaGdn::step(std::span<const float> q, std::span<const 
         check(cudaGetLastError(), "launch CUDA GDN recurrence");
         check(cudaMemcpyAsync(output.data(), w.output, output.size() * sizeof(float),
                               cudaMemcpyDeviceToHost, w.stream), "read CUDA GDN output");
+        w.events.finish(w.stream);
         check(cudaStreamSynchronize(w.stream), "complete CUDA GDN recurrence");
+        w.events.report("gdn", w.device);
     } catch (...) {
         cudaStreamSynchronize(w.stream);
         throw;
