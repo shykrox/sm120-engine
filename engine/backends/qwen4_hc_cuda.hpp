@@ -35,6 +35,7 @@ public:
     Qwen4DeviceActivation mix_device_ffn();
     void mix_resident(bool ffn, std::vector<float>& mixed);
     void combine_resident(std::span<const float> output);
+    Qwen4DeviceActivation combine_device(Qwen4DeviceActivation output);
 
     void mix(bool ffn, std::span<const float> residual, std::vector<float>& mixed,
              std::vector<float>& injection);

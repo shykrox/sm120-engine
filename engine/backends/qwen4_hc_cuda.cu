@@ -382,6 +382,20 @@ void Qwen4CudaHc::mix_resident(bool ffn, std::vector<float>& mixed) {
     }
 }
 
+Qwen4DeviceActivation Qwen4CudaHc::combine_device(Qwen4DeviceActivation output) {
+    const auto& w = *storage_;
+    if (!w.residual_ready || output.device != w.device || output.size != w.hidden || !output.ready)
+        throw std::invalid_argument("invalid Qwen4 device MoE output");
+    const DeviceScope current(w.device);
+    check(cudaStreamWaitEvent(w.stream, static_cast<cudaEvent_t>(output.ready), 0), "wait for Qwen4 MoE output");
+    check(cudaMemcpyAsync(w.mixed, output.data, output.size * sizeof(float), cudaMemcpyDeviceToDevice, w.stream),
+          "copy Qwen4 MoE output");
+    check(cudaEventRecord(w.residual_ready, w.stream), "publish Qwen4 MoE consumption");
+    w.enqueue_combine();
+    check(cudaEventRecord(w.residual_ready, w.stream), "publish Qwen4 residual");
+    return {w.mixed, w.hidden, w.device, w.residual_ready};
+}
+
 void Qwen4CudaHc::combine_resident(std::span<const float> output) {
     const auto& w = *storage_;
     if (!w.residual_ready || output.size() != w.hidden)

@@ -4,11 +4,11 @@
 #include <iostream>
 
 static std::vector<std::vector<float>> run(sm120::Qwen4Weights& pack, sm120::Qwen4CudaExperts& rank0,
-                                            sm120::Qwen4CudaExperts& rank1, size_t depth, bool speculative) {
+                                            sm120::Qwen4CudaExperts& rank1, size_t depth, bool speculative, bool capture) {
     sm120::Qwen4CpuGraph graph(pack, depth, &rank0, &rank1, true, true, true, true);
     graph.use_cuda_recurrence_tp2();
     graph.use_cuda_hc_tp2(true);
-    graph.use_cuda_device_route(true, true);
+    graph.use_cuda_device_route(capture, true);
     graph.use_cuda_residuals();
     graph.use_cuda_qsa_tp2(64);
     for (auto id : {2229, 5631, 1725})
@@ -47,9 +47,12 @@ int main(int argc, char** argv) {
         placement[layer % 2].push_back(layer);
     sm120::Qwen4CudaExperts rank0(pack, 0, placement[0], true);
     sm120::Qwen4CudaExperts rank1(pack, 1, placement[1], true);
-    const auto expected = run(pack, rank0, rank1, depth, false);
-    const auto actual = run(pack, rank0, rank1, depth, true);
-    if (actual != expected)
-        throw std::runtime_error("Qwen4 resident rollback changed accepted-only residuals");
-    std::cout << actual.size() << " clean and speculative residuals exact PASS\n";
+    for (const bool capture : {false, true}) {
+        const auto expected = run(pack, rank0, rank1, depth, false, capture);
+        const auto actual = run(pack, rank0, rank1, depth, true, capture);
+        if (actual != expected)
+            throw std::runtime_error("Qwen4 resident rollback changed accepted-only residuals");
+        std::cout << actual.size() << " clean and speculative residuals exact, capture="
+                  << capture << " PASS\n";
+    }
 }

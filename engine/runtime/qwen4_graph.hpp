@@ -382,16 +382,16 @@ public:
                     residual.combine_resident(attention);
                     ffn = residual.mix_device_ffn();
                 }
-                const auto moe = [&] {
+                auto* expert = expert_projection_[index % expert_projection_.size()];
+                Qwen4DeviceActivation moe{};
+                {
                     qwen4_profile::Scope phase("moe");
-                    Qwen4MoeResult result;
-                    result.output = expert_projection_[index % expert_projection_.size()]->project_device_activation(
-                        index, *layer.router, *layer.shared, ffn, route_graph_);
-                    return result;
-                }();
+                    moe = expert->project_device_output(index, *layer.router, *layer.shared, ffn, route_graph_);
+                }
                 {
                     qwen4_profile::Scope phase("residual");
-                    residual.combine_resident(moe.output);
+                    const auto consumed = residual.combine_device(moe);
+                    expert->wait_device_output(consumed);
                 }
                 previous = &residual;
             }

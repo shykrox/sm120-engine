@@ -76,6 +76,13 @@ public:
         const Qwen4CudaShared&, Qwen4DeviceActivation, bool) {
         throw std::runtime_error("Qwen4 backend has no device activation path");
     }
+    virtual Qwen4DeviceActivation project_device_output(size_t, const Qwen4CudaRouter&,
+        const Qwen4CudaShared&, Qwen4DeviceActivation, bool) {
+        throw std::runtime_error("Qwen4 backend has no device output path");
+    }
+    virtual void wait_device_output(Qwen4DeviceActivation) {
+        throw std::runtime_error("Qwen4 backend has no device output dependency");
+    }
     virtual void release_device_route(size_t, const Qwen4CudaRouter&) noexcept {}
     virtual bool runs_routed_on_device() const noexcept { return false; }
     virtual std::vector<float> project_routed(size_t, std::span<const size_t>,

@@ -37,6 +37,9 @@ public:
         std::span<const float> input, bool capture) override;
     std::vector<float> project_device_activation(size_t layer, const Qwen4CudaRouter& router,
         const Qwen4CudaShared& shared, Qwen4DeviceActivation input, bool capture) override;
+    Qwen4DeviceActivation project_device_output(size_t layer, const Qwen4CudaRouter& router,
+        const Qwen4CudaShared& shared, Qwen4DeviceActivation input, bool capture) override;
+    void wait_device_output(Qwen4DeviceActivation input) override;
     void release_device_route(size_t layer, const Qwen4CudaRouter& router) noexcept override;
     bool runs_routed_on_device() const noexcept override;
     std::vector<float> project_routed(size_t layer, std::span<const size_t> experts,

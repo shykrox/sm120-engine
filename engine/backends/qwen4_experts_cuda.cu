@@ -133,6 +133,11 @@ __global__ void routed_aggregate(const float* projected, const float* weights, f
     output[row] = sum;
 }
 
+__global__ void check_output_finite(const float* values, size_t count, Qwen4DeviceRouteStatus* status) {
+    const size_t i = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
+    if (i < count && !isfinite(values[i]))
+        atomicExch(&status->bad, 1);
+}
 } // namespace
 
 struct Qwen4CudaExperts::Storage {
@@ -160,6 +165,7 @@ struct Qwen4CudaExperts::Storage {
     float* projected = nullptr;
     __nv_bfloat16* gated = nullptr;
     float* route_input = nullptr;
+    cudaEvent_t output_ready = nullptr;
     Qwen4W4A4Activation packed{};
     bool native_w4a4 = false;
     struct CapturedRoute {
@@ -191,6 +197,7 @@ struct Qwen4CudaExperts::Storage {
         cudaFree(packed.factors);
         cudaFree(packed.scales);
         cudaFree(packed.codes);
+        if (output_ready) cudaEventDestroy(output_ready);
         cudaFree(route_input);
         cudaFree(gated);
         cudaFree(projected);
@@ -333,6 +340,7 @@ void Qwen4CudaExperts::Storage::initialize_routed(std::span<const size_t> reside
         check(cudaMalloc(&packed.scales, elements / 16), "allocate Qwen4 W4A4 activation scales");
         check(cudaMalloc(&packed.factors, top_k * sizeof(float)), "allocate Qwen4 W4A4 activation factors");
     }
+    check(cudaEventCreateWithFlags(&output_ready, cudaEventDisableTiming), "allocate Qwen4 MoE output event");
     captured_routes.resize(layers.size());
     check(cudaMalloc(&route_input, hidden * sizeof(float)), "allocate Qwen4 shared route activation");
     check(cudaMalloc(&packet, packet_bytes), "allocate Qwen4 routed request");
@@ -425,6 +433,27 @@ std::vector<float> Qwen4CudaExperts::project_device_route(
 std::vector<float> Qwen4CudaExperts::project_device_activation(
     size_t layer, const Qwen4CudaRouter& router, const Qwen4CudaShared& shared,
     Qwen4DeviceActivation input, bool capture) {
+    auto view = project_device_output(layer, router, shared, input, capture);
+    auto& w = *storage_;
+    const DeviceScope current(w.device);
+    std::vector<float> output(w.hidden);
+    check(cudaMemcpy(output.data(), view.data, output.size() * sizeof(float), cudaMemcpyDeviceToHost),
+          "read Qwen4 routed output");
+    w.traffic.output_d2h_bytes += output.size() * sizeof(float);
+    return output;
+}
+
+void Qwen4CudaExperts::wait_device_output(Qwen4DeviceActivation input) {
+    auto& w = *storage_;
+    if (input.device != w.device || !input.ready)
+        throw std::invalid_argument("invalid Qwen4 output completion event");
+    const DeviceScope current(w.device);
+    check(cudaStreamWaitEvent(w.stream, static_cast<cudaEvent_t>(input.ready), 0), "wait for Qwen4 output consumer");
+}
+
+Qwen4DeviceActivation Qwen4CudaExperts::project_device_output(
+    size_t layer, const Qwen4CudaRouter& router, const Qwen4CudaShared& shared,
+    Qwen4DeviceActivation input, bool capture) {
     auto& w = *storage_;
     if (!runs_routed_on_device() || layer >= w.layers.size() || w.layers[layer].empty() ||
         input.size != w.hidden || !router.matches(w.device, w.layers[layer].size() / 3, w.hidden, w.top_k) ||
@@ -445,6 +474,9 @@ std::vector<float> Qwen4CudaExperts::project_device_activation(
         combine_experts<<<(w.hidden + threads - 1) / threads, threads, 0, w.stream>>>(
             w.output, shared_output, route.status, w.hidden);
         check(cudaGetLastError(), "combine Qwen4 experts");
+        check_output_finite<<<(w.hidden + threads - 1) / threads, threads, 0, w.stream>>>(
+            w.output, w.hidden, const_cast<Qwen4DeviceRouteStatus*>(route.status));
+        check(cudaGetLastError(), "validate Qwen4 expert output");
         return route.status;
     };
 
@@ -470,7 +502,6 @@ std::vector<float> Qwen4CudaExperts::project_device_activation(
     if (capture && (cached.router != &router || cached.shared != &shared))
         throw std::invalid_argument("Qwen4 route graph refers to a different router");
 
-    std::vector<float> output(w.hidden);
     int bad = 0;
     try {
         if (input.device >= 0)
@@ -486,8 +517,7 @@ std::vector<float> Qwen4CudaExperts::project_device_activation(
         } else {
             device_status = enqueue();
         }
-        check(cudaMemcpyAsync(output.data(), w.output, output.size() * sizeof(float), cudaMemcpyDeviceToHost, w.stream),
-              "read Qwen4 routed output");
+        check(cudaEventRecord(w.output_ready, w.stream), "publish Qwen4 MoE output");
         check(cudaMemcpyAsync(&bad, &device_status->bad, sizeof(bad), cudaMemcpyDeviceToHost, w.stream),
               "read Qwen4 route status");
         check(cudaStreamSynchronize(w.stream), "finish Qwen4 device routing");
@@ -495,15 +525,14 @@ std::vector<float> Qwen4CudaExperts::project_device_activation(
         cudaStreamSynchronize(w.stream);
         throw;
     }
-    if (bad ||
-        std::ranges::any_of(output, [](float value) { return !std::isfinite(value); }))
+    if (bad)
         throw std::runtime_error("non-finite Qwen4 device routing result");
     if (input.device < 0)
         w.traffic.activation_h2d_bytes += input.size * sizeof(float);
-    w.traffic.output_d2h_bytes += output.size() * sizeof(float) + sizeof(bad);
+    w.traffic.output_d2h_bytes += sizeof(bad);
     w.traffic.projections += 3 * w.top_k;
     w.traffic.routed_layers++;
-    return output;
+    return {w.output, w.hidden, w.device, w.output_ready};
 }
 
 std::vector<float> Qwen4CudaExperts::project_routed(size_t layer, std::span<const size_t> experts,
