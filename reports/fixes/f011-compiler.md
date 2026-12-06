@@ -46,4 +46,13 @@ La coupure du plan des codes PLE tombe à 11 050 628 864 octets dans le plan. Le
 
 Les tests synthétiques couvrent trois parties, des coupures à l’intérieur des plans, les bits d’origine des projections NVFP4, la parité des couches et la répartition des experts, les index altérés et les erreurs d’identité, d’ordinal et de géométrie. Le compilateur C++ de l’image locale `711046230a9b` a servi à la construction du binaire CPU. Les tests Python ont été exécutés sur l’hôte, où Python est disponible. La génération complète à partir de l’index demeure un jalon distinct. [Tests](../../engine/tests/f011_ninfer_index_test.py)
 
-La seconde lecture intégrale par `verify` et la recompilation finale de la sonde attendent la fin de la campagne GPU 4K/8K. Les tests de la première construction et la vérification synthétique `verify` se sont terminés avant la consignation de ce jalon.
+`verify` a relu les deux parties et comparé les 67 204 enregistrements à l’identique de 20 h 18 min 22,482 s à 20 h 18 min 41,533 s CET. Le contrôle a pris 19,04 s avec un pic RSS de 85 720 Kio. Les six tests de l’index et les onze tests Qwen4 ont réussi après la recompilation CPU finale, achevée à 20 h 18 min 27,876 s CET. Le SHA-256 du binaire `sm120-f011-ninfer-probe` testé était `b8a0c6924a97d666e5ecc7e2cdf71e406ea07bea7822088da08e87bcae447b80`. Les trois témoins ont été rejoués à 20 h 18 min 55 s CET avec les mêmes empreintes. Dans les deux projections, la permutation des échelles depuis les tuiles NInfer vers l’ordre des lignes puis son inverse a restitué exactement les 65 536 octets.
+
+## Vérification du nettoyage
+
+1. Le conteneur CPU `f011-compiler-h30o2mdi` a terminé. `podman ps -a`, `findmnt` et `ss -ltnp` ne montrent plus d’entrée liée à ce conteneur ou à la sonde. Les sessions de compilation et de validation ont toutes rendu leur code de sortie. Aucun GPU n’a été utilisé dans ce chantier.
+2. `fuser` et `lsof` n’ont relevé aucun usage des fichiers de `/dev/shm/f011-compiler.H30O2MDi`. Les deux binaires, le JSONL et les deux journaux ont été retirés. `test ! -e` a confirmé le retrait du dossier. Le worktree et la branche restent disponibles pour intégration.
+3. Le JSONL temporaire occupait 15 700 744 octets en tmpfs. Le volume partagé `/srv/ai` affichait 17 120 735 232 octets libres au prévol et 16 946 278 400 après le retrait. Le chantier a écrit les sources et les preuves Git sur ce volume.
+4. Aucun cache de tâche n’a été conservé. La variation du cache de pages du système n’a pas été mesurée.
+5. Les deux parties originales et leurs sauvegardes sont conservées. Les preuves CPU et les commandes de reproduction sont versionnées avec les sources.
+6. `comfyui`, `opencode-ai`, `ai-lan` et `gpustack` sont actifs. Le binaire F009 conserve le SHA-256 `50c4a52097f446b8cc1db76669182fb7e7f778f942540b48fe69f37039e24403`. Le runtime et la configuration en service n’ont pas changé.
