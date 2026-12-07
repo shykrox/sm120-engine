@@ -444,15 +444,30 @@ public:
             cuda_prepare_->restore(conv_history_);
     }
 
+#ifdef SM120_F020_Q8_TENSOR
+    std::vector<Qwen4DeviceActivation> project_gdn_tensor(Qwen4DeviceActivation input, size_t tokens) {
+        const std::array weights{&a_, &b_, &query_, &key_, &value_, &z_};
+        return Qwen4DenseMatrix::project_tensor_group(weights, input, tokens);
+    }
+#endif
     Qwen4DeviceActivation resident_gdn_device(Qwen4DeviceActivation input
 #ifdef SM120_F007_GDN_ALPHA_TRACE
                                              , size_t position, size_t layer
+#endif
+#ifdef SM120_F020_Q8_TENSOR
+                                             , std::span<const Qwen4DeviceActivation> supplied = {}
 #endif
     ) {
         if (!cuda_prepare_ || !cuda_gdn_)
             throw std::logic_error("Qwen4 GDN device path is not configured");
         const std::array weights{&a_, &b_, &query_, &key_, &value_, &z_};
+#ifdef SM120_F020_Q8_TENSOR
+        const auto projections = supplied.empty() ? Qwen4DenseMatrix::project_device_group(weights, input)
+                                                  : std::vector<Qwen4DeviceActivation>(supplied.begin(), supplied.end());
+        if (projections.size() != weights.size()) throw std::invalid_argument("invalid F020 projection count");
+#else
         const auto projections = Qwen4DenseMatrix::project_device_group(weights, input);
+#endif
 #ifdef SM120_F006_VALIDATE
         download_convolution_state();
         const auto host = Qwen4CudaDense::read_device_group(projections);

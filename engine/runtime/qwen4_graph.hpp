@@ -70,6 +70,9 @@ class Qwen4Graph {
     bool grouped_chunk_ = true;
 #ifdef SM120_F019B_RESIDENT_MOE
     bool resident_batch_layer0_ = true;
+#ifdef SM120_F020_Q8_TENSOR
+    bool tensor_prefill_enabled_ = true;
+#endif
     double layer0_chunk_ms_ = 0;
 #endif
 #endif
@@ -319,6 +322,9 @@ public:
 #ifdef SM120_F016_GROUPED
 #ifdef SM120_F019B_RESIDENT_MOE
     void use_resident_batch_layer0(bool enabled) noexcept { resident_batch_layer0_ = enabled; }
+#ifdef SM120_F020_Q8_TENSOR
+    void use_tensor_prefill(bool enabled) noexcept { tensor_prefill_enabled_ = enabled; }
+#endif
     double layer0_chunk_ms() const noexcept { return layer0_chunk_ms_; }
 #endif
     void use_grouped_chunk(bool enabled) {
@@ -733,7 +739,29 @@ public:
                 auto* expert = expert_projection_[index % 2];
                 try {
                     hc.begin_ffn_batch(tokens.size());
+#ifdef SM120_F020_Q8_TENSOR
+                    std::vector<Qwen4DeviceActivation> tensor_projections;
+                    Qwen4DeviceActivation attention_residuals{};
+                    if (index == 0 && tensor_prefill_enabled_) {
+                        for (size_t i=0; i<tokens.size(); ++i) {
+#ifdef SM120_F019C_DEVICE_CHAIN
+                            if (resident_owner) hc.load_resident_batch_row(resident_chunk, i);
+                            else hc.upload_residual(residuals[i]);
+#else
+                            hc.upload_residual(residuals[i]);
+#endif
+                            hc.save_attention_batch_row(i);
+                        }
+                        attention_residuals = hc.attention_batch_residual();
+                        tensor_projections = layer.block.project_gdn_tensor(hc.ffn_batch_input(), tokens.size());
+                        hc.wait_batch_projection(tensor_projections.back());
+                    }
+#endif
                     for (size_t i=0; i<tokens.size(); ++i) {
+#ifdef SM120_F020_Q8_TENSOR
+                        if (!tensor_projections.empty()) hc.load_resident_batch_row(attention_residuals, i);
+                        else
+#endif
 #ifdef SM120_F019C_DEVICE_CHAIN
                         if (resident_owner) hc.load_resident_batch_row(resident_chunk, i);
                         else hc.upload_residual(residuals[i]);
@@ -746,9 +774,19 @@ public:
                             const auto consumed = hc.combine_device(attention);
                             layer.qsa->finish_device(consumed);
                         } else {
+#ifdef SM120_F020_Q8_TENSOR
+                            std::vector<Qwen4DeviceActivation> rows;
+                            for (const auto& p : tensor_projections) {
+                                const size_t width=p.size/tokens.size();
+                                rows.push_back({p.data+i*width,width,p.device,p.ready});
+                            }
+#endif
                             const auto attention = layer.block.resident_gdn_device(activation
 #ifdef SM120_F007_GDN_ALPHA_TRACE
                                                                                    , position_+i, index
+#endif
+#ifdef SM120_F020_Q8_TENSOR
+                                                                                   , rows
 #endif
                             );
                             const auto consumed = hc.combine_device(attention);

@@ -4,6 +4,9 @@
 #include <cuda_bf16.h>
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
+#ifdef SM120_F020_Q8_TENSOR
+#include <mma.h>
+#endif
 
 #include <cmath>
 #include <cstdint>
@@ -156,6 +159,54 @@ void launch_q8(const signed char* codes, const __half* scales, const float* inpu
     q8_rows<<<grid, warp_size * warps, 0, stream>>>(codes, scales, input, output, rows, columns,
                                                    code_stride, scale_stride / sizeof(__half));
 }
+
+#ifdef SM120_F020_Q8_TENSOR
+// One warp computes a 16-token by 16-output tile. Q8 weights are decoded
+// into BF16 in shared memory; this additional rounding is experimental.
+__global__ void f020_q8_wmma(const signed char* codes, const __half* scales,
+                              const float* input, float* output, unsigned rows,
+                              unsigned columns, unsigned code_stride, unsigned scale_stride,
+                              unsigned tokens) {
+    using namespace nvcuda;
+    __shared__ __align__(32) __nv_bfloat16 a[256], b[256];
+#ifdef SM120_F020_Q8_DUAL
+    __shared__ __align__(32) __nv_bfloat16 b_low[256];
+#endif
+    __shared__ __align__(32) float c[256];
+    const unsigned lane=threadIdx.x, row0=blockIdx.x*16, token0=blockIdx.y*16;
+    wmma::fragment<wmma::matrix_a,16,16,16,__nv_bfloat16,wmma::row_major> fa;
+    wmma::fragment<wmma::matrix_b,16,16,16,__nv_bfloat16,wmma::row_major> fb;
+    wmma::fragment<wmma::accumulator,16,16,16,float> acc;
+    wmma::fill_fragment(acc,0.0f);
+    for (unsigned k0=0;k0<columns;k0+=16) {
+        for(unsigned j=lane;j<256;j+=32) {
+            const unsigned token=token0+j/16, k=k0+j%16;
+            a[j]=__float2bfloat16_rn(token<tokens && k<columns ? input[token*columns+k] : 0.0f);
+            const unsigned column=k0+j/16, row=row0+j%16;
+            const float weight=(row<rows && column<columns) ?
+                float(codes[size_t(row)*code_stride+column]) * __half2float(scales[size_t(row)*scale_stride+column/32]) : 0.0f;
+            b[j]=__float2bfloat16_rn(weight);
+#ifdef SM120_F020_Q8_DUAL
+            b_low[j]=__float2bfloat16_rn(weight-__bfloat162float(b[j]));
+#endif
+        }
+        __syncwarp();
+        wmma::load_matrix_sync(fa,a,16); wmma::load_matrix_sync(fb,b,16);
+        wmma::mma_sync(acc,fa,fb,acc);
+#ifdef SM120_F020_Q8_DUAL
+        wmma::load_matrix_sync(fb,b_low,16);
+        wmma::mma_sync(acc,fa,fb,acc);
+#endif
+        __syncwarp();
+    }
+    wmma::store_matrix_sync(c,acc,16,wmma::mem_row_major);
+    __syncwarp();
+    for(unsigned j=lane;j<256;j+=32) {
+        const unsigned token=token0+j/16,row=row0+j%16;
+        if(token<tokens && row<rows) output[size_t(token)*rows+row]=__bfloat162float(__float2bfloat16_rn(c[j]));
+    }
+}
+#endif
 
 __global__ void shared_swiglu(float* gate, const float* up, size_t width) {
     const size_t i = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
@@ -351,6 +402,43 @@ std::vector<Qwen4DeviceActivation> Qwen4CudaDense::project_device_group(
     }
     return result;
 }
+
+#ifdef SM120_F020_Q8_TENSOR
+std::vector<Qwen4DeviceActivation> Qwen4CudaDense::project_tensor_group(
+    std::span<const Qwen4CudaDense* const> matrices, Qwen4DeviceActivation input, size_t tokens) {
+    if (matrices.empty() || !tokens || tokens>64 || !input.data || !input.ready)
+        throw std::invalid_argument("invalid F020 projection batch");
+    auto& first=*matrices.front()->weights_;
+    if(input.device!=first.device || input.size!=tokens*first.columns)
+        throw std::invalid_argument("invalid F020 input geometry");
+    const DeviceScope current(first.device);
+    for(const auto* matrix:matrices) {
+        auto& w=*matrix->weights_;
+        if(w.device!=first.device || w.columns!=first.columns) throw std::invalid_argument("invalid F020 weights");
+        const size_t count=tokens*w.rows;
+        if(w.output_capacity<count) {
+            float* replacement=nullptr;
+            check(cudaMalloc(&replacement,count*sizeof(float)),"allocate F020 projection output");
+            if(w.batch_output) check(cudaFree(w.batch_output),"release F020 projection output");
+            w.batch_output=replacement;w.output_capacity=count;
+        }
+    }
+    std::vector<Qwen4DeviceActivation> result;
+    result.reserve(matrices.size());
+    try {
+        check(cudaStreamWaitEvent(first.stream,static_cast<cudaEvent_t>(input.ready),0),"wait for F020 activation batch");
+        for(const auto* matrix:matrices) {
+            auto& w=*matrix->weights_;
+            f020_q8_wmma<<<dim3((w.rows+15)/16,(tokens+15)/16),32,0,first.stream>>>(
+                w.codes,w.scales,input.data,w.batch_output,w.rows,w.columns,w.code_stride,w.scale_stride/sizeof(__half),tokens);
+            check(cudaGetLastError(),"launch F020 Q8 Tensor Core GEMM");
+            check(cudaEventRecord(w.output_ready,first.stream),"publish F020 Q8 output");
+            result.push_back({w.batch_output,w.rows*tokens,w.device,w.output_ready});
+        }
+    } catch(...) {cudaStreamSynchronize(first.stream);throw;}
+    return result;
+}
+#endif
 
 std::vector<std::vector<float>> Qwen4CudaDense::read_device_group(
     std::span<const Qwen4DeviceActivation> outputs) {

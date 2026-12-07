@@ -32,6 +32,10 @@ public:
     // The input must not overlap any member output (the fused path rejects it).
     static std::vector<Qwen4DeviceActivation> project_device_group(
         std::span<const Qwen4CudaDense* const> matrices, Qwen4DeviceActivation input);
+#ifdef SM120_F020_Q8_TENSOR
+    static std::vector<Qwen4DeviceActivation> project_tensor_group(
+        std::span<const Qwen4CudaDense* const> matrices, Qwen4DeviceActivation input, size_t tokens);
+#endif
     static std::vector<std::vector<float>> read_device_group(
         std::span<const Qwen4DeviceActivation> outputs);
     static std::vector<std::vector<float>> forward_group(

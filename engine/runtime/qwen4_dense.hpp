@@ -51,6 +51,17 @@ public:
             cuda_->synchronize();
     }
 
+#ifdef SM120_F020_Q8_TENSOR
+    static std::vector<Qwen4DeviceActivation> project_tensor_group(
+        std::span<const Qwen4DenseMatrix* const> matrices, Qwen4DeviceActivation input, size_t tokens) {
+        std::vector<const Qwen4CudaDense*> cuda;
+        for (const auto* matrix : matrices) {
+            if (!matrix || !matrix->cuda_) throw std::logic_error("F020 requires CUDA Q8 weights");
+            cuda.push_back(matrix->cuda_.get());
+        }
+        return Qwen4CudaDense::project_tensor_group(cuda, input, tokens);
+    }
+#endif
     static std::vector<Qwen4DeviceActivation> project_device_group(
         std::span<const Qwen4DenseMatrix* const> matrices, Qwen4DeviceActivation input) {
         std::vector<const Qwen4CudaDense*> cuda;

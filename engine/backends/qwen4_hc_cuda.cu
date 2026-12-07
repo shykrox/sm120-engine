@@ -663,6 +663,28 @@ void Qwen4CudaHc::save_ffn_batch_row(size_t row) {
     check(cudaMemcpyAsync(w.batch_input+row*w.hidden, w.mixed, w.hidden*sizeof(float), cudaMemcpyDeviceToDevice, w.stream), "save FFN activation");
     check(cudaEventRecord(w.residual_ready, w.stream), "publish FFN batch row");
 }
+#ifdef SM120_F020_Q8_TENSOR
+void Qwen4CudaHc::save_attention_batch_row(size_t row) {
+    auto& w=*storage_;
+    if(row>=w.batch_count || !w.batch_input) throw std::invalid_argument("invalid F020 attention row");
+    const DeviceScope current(w.device);
+    w.enqueue_mix(false);
+    check(cudaMemcpyAsync(w.batch_residual+row*w.width(),w.residual,w.width()*sizeof(float),cudaMemcpyDeviceToDevice,w.stream),"save F020 residual");
+    check(cudaMemcpyAsync(w.batch_input+row*w.hidden,w.mixed,w.hidden*sizeof(float),cudaMemcpyDeviceToDevice,w.stream),"save F020 attention input");
+    check(cudaEventRecord(w.residual_ready,w.stream),"publish F020 attention input");
+}
+Qwen4DeviceActivation Qwen4CudaHc::attention_batch_residual() const {
+    const auto& w=*storage_;
+    if(!w.batch_count || !w.batch_residual) throw std::logic_error("F020 residual batch unavailable");
+    return {w.batch_residual,w.batch_count*w.width(),w.device,w.residual_ready};
+}
+void Qwen4CudaHc::wait_batch_projection(Qwen4DeviceActivation projection) {
+    const auto& w=*storage_;
+    if(!projection.ready || projection.device!=w.device) throw std::invalid_argument("invalid F020 projection event");
+    const DeviceScope current(w.device);
+    check(cudaStreamWaitEvent(w.stream,static_cast<cudaEvent_t>(projection.ready),0),"wait for F020 projections");
+}
+#endif
 Qwen4DeviceActivation Qwen4CudaHc::ffn_batch_input() const {
     const auto& w = *storage_;
     if (!w.batch_count || !w.batch_input) throw std::logic_error("FFN batch unavailable");

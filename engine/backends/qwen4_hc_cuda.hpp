@@ -50,6 +50,11 @@ public:
     void begin_ffn_batch(size_t count);
     void save_ffn_batch_row(size_t row);
     Qwen4DeviceActivation ffn_batch_input() const;
+#ifdef SM120_F020_Q8_TENSOR
+    void save_attention_batch_row(size_t row);
+    Qwen4DeviceActivation attention_batch_residual() const;
+    void wait_batch_projection(Qwen4DeviceActivation projection);
+#endif
     std::vector<std::vector<float>> finish_ffn_batch(Qwen4DeviceActivation output);
 #ifdef SM120_F019C_DEVICE_CHAIN
     void load_resident_batch_row(Qwen4DeviceActivation source, size_t row);
