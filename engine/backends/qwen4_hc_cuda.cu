@@ -305,6 +305,10 @@ struct Qwen4CudaHc::Storage {
 #endif
 #endif
     float* pinned_output = nullptr;
+#ifdef SM120_F019B_RESIDENT_MOE
+    float *batch_residual = nullptr, *batch_injection = nullptr, *batch_input = nullptr;
+    size_t batch_count = 0;
+#endif
 
     void enqueue_mix(bool ffn) const;
     void enqueue_combine() const;
@@ -336,6 +340,9 @@ struct Qwen4CudaHc::Storage {
             cublasDestroy(blas);
         if (stream)
             cudaStreamDestroy(stream);
+#ifdef SM120_F019B_RESIDENT_MOE
+        cudaFree(batch_residual); cudaFree(batch_injection); cudaFree(batch_input);
+#endif
         cudaFree(arena);
         if (previous != device)
             cudaSetDevice(previous);
@@ -635,6 +642,54 @@ Qwen4DeviceActivation Qwen4CudaHc::combine_device(Qwen4DeviceActivation output) 
     check(cudaEventRecord(w.residual_ready, w.stream), "publish Qwen4 residual");
     return {w.mixed, w.hidden, w.device, w.residual_ready};
 }
+
+#ifdef SM120_F019B_RESIDENT_MOE
+void Qwen4CudaHc::begin_ffn_batch(size_t count) {
+    auto& w = *storage_;
+    if (!w.residual_ready || !count || count > 64) throw std::invalid_argument("invalid resident FFN batch");
+    const DeviceScope current(w.device);
+    if (!w.batch_residual) check(cudaMalloc(&w.batch_residual, 64*w.width()*sizeof(float)), "allocate FFN residual batch");
+    if (!w.batch_injection) check(cudaMalloc(&w.batch_injection, 64*w.streams*sizeof(float)), "allocate FFN injection batch");
+    if (!w.batch_input) check(cudaMalloc(&w.batch_input, 64*w.hidden*sizeof(float)), "allocate FFN input batch");
+    w.batch_count = count;
+}
+void Qwen4CudaHc::save_ffn_batch_row(size_t row) {
+    auto& w = *storage_;
+    if (row >= w.batch_count || !w.batch_input) throw std::invalid_argument("invalid FFN batch row");
+    const DeviceScope current(w.device);
+    w.enqueue_mix(true);
+    check(cudaMemcpyAsync(w.batch_residual+row*w.width(), w.residual, w.width()*sizeof(float), cudaMemcpyDeviceToDevice, w.stream), "save FFN residual");
+    check(cudaMemcpyAsync(w.batch_injection+row*w.streams, w.injection, w.streams*sizeof(float), cudaMemcpyDeviceToDevice, w.stream), "save FFN injection");
+    check(cudaMemcpyAsync(w.batch_input+row*w.hidden, w.mixed, w.hidden*sizeof(float), cudaMemcpyDeviceToDevice, w.stream), "save FFN activation");
+    check(cudaEventRecord(w.residual_ready, w.stream), "publish FFN batch row");
+}
+Qwen4DeviceActivation Qwen4CudaHc::ffn_batch_input() const {
+    const auto& w = *storage_;
+    if (!w.batch_count || !w.batch_input) throw std::logic_error("FFN batch unavailable");
+    return {w.batch_input, w.batch_count*w.hidden, w.device, w.residual_ready};
+}
+std::vector<std::vector<float>> Qwen4CudaHc::finish_ffn_batch(Qwen4DeviceActivation output) {
+    auto& w = *storage_;
+    if (!output.data || !output.ready || output.device != w.device || output.size != w.batch_count*w.hidden)
+        throw std::invalid_argument("invalid resident FFN batch output");
+    const DeviceScope current(w.device);
+    std::vector<std::vector<float>> result(w.batch_count, std::vector<float>(w.width()));
+    try {
+        check(cudaStreamWaitEvent(w.stream, static_cast<cudaEvent_t>(output.ready), 0), "wait for grouped MoE output");
+        for (size_t i=0; i<w.batch_count; ++i) {
+            check(cudaMemcpyAsync(w.residual, w.batch_residual+i*w.width(), w.width()*sizeof(float), cudaMemcpyDeviceToDevice, w.stream), "restore FFN residual");
+            check(cudaMemcpyAsync(w.injection, w.batch_injection+i*w.streams, w.streams*sizeof(float), cudaMemcpyDeviceToDevice, w.stream), "restore FFN injection");
+            check(cudaMemcpyAsync(w.mixed, output.data+i*w.hidden, w.hidden*sizeof(float), cudaMemcpyDeviceToDevice, w.stream), "consume grouped MoE output");
+            w.enqueue_combine();
+            check(cudaMemcpyAsync(result[i].data(), w.residual, w.width()*sizeof(float), cudaMemcpyDeviceToHost, w.stream), "download layer residual");
+        }
+        check(cudaEventRecord(w.residual_ready, w.stream), "publish grouped FFN consumption");
+        check(cudaStreamSynchronize(w.stream), "finish grouped FFN residuals");
+    } catch (...) { cudaStreamSynchronize(w.stream); throw; }
+    w.batch_count = 0;
+    return result;
+}
+#endif
 
 void Qwen4CudaHc::combine_resident(std::span<const float> output) {
     const auto& w = *storage_;

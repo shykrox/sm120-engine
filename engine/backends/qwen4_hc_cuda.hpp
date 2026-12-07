@@ -46,6 +46,12 @@ public:
     void mix_resident(bool ffn, std::vector<float>& mixed);
     void combine_resident(std::span<const float> output);
     Qwen4DeviceActivation combine_device(Qwen4DeviceActivation output);
+#ifdef SM120_F019B_RESIDENT_MOE
+    void begin_ffn_batch(size_t count);
+    void save_ffn_batch_row(size_t row);
+    Qwen4DeviceActivation ffn_batch_input() const;
+    std::vector<std::vector<float>> finish_ffn_batch(Qwen4DeviceActivation output);
+#endif
 
     void mix(bool ffn, std::span<const float> residual, std::vector<float>& mixed,
              std::vector<float>& injection);

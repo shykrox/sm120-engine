@@ -7,6 +7,7 @@
 #include "../backends/qwen4_experts_cuda.hpp"
 #endif
 
+#include <chrono>
 #include <memory>
 #include <type_traits>
 #include <utility>
@@ -67,6 +68,10 @@ class Qwen4Graph {
     bool device_route_ = false, route_graph_ = false, resident_residual_ = false, gdn_aligned_ = false;
 #ifdef SM120_F016_GROUPED
     bool grouped_chunk_ = true;
+#ifdef SM120_F019B_RESIDENT_MOE
+    bool resident_batch_layer0_ = true;
+    double layer0_chunk_ms_ = 0;
+#endif
 #endif
 #ifdef SM120_F015_LAYER_GRAPH
     bool layer0_graph_ = false;
@@ -312,6 +317,10 @@ public:
     }
 #endif
 #ifdef SM120_F016_GROUPED
+#ifdef SM120_F019B_RESIDENT_MOE
+    void use_resident_batch_layer0(bool enabled) noexcept { resident_batch_layer0_ = enabled; }
+    double layer0_chunk_ms() const noexcept { return layer0_chunk_ms_; }
+#endif
     void use_grouped_chunk(bool enabled) {
         if (failed_ || !device_route_) throw std::logic_error("grouped chunk requires a healthy device-routed graph");
         grouped_chunk_ = enabled;
@@ -685,6 +694,9 @@ public:
             qwen4_profile::at_layer(static_cast<int>(index));
             qwen4_profile::Scope layer_scope("layer");
             auto& layer = *layers_[index];
+#ifdef SM120_F019B_RESIDENT_MOE
+            const auto f019b_start = std::chrono::steady_clock::now();
+#endif
 #if defined(SM120_QWEN4_CUDA) && defined(SM120_F011_RESIDUAL_TRACE)
             const auto capture_chunk_residual = [&] {
                 if (residual_trace_ && residual_trace_->position >= position_ &&
@@ -698,6 +710,42 @@ public:
                     ple_->apply(tokens[i], residuals[i]);
             }
 #ifdef SM120_QWEN4_CUDA
+#if defined(SM120_F019B_RESIDENT_MOE) && defined(SM120_F017_DEVICE_GDN) && defined(SM120_F016_GROUPED) && !defined(SM120_F016_NO_MOE)
+            if (index < 2 && resident_batch_layer0_ && tokens.size() > 1 && grouped_chunk_ && device_route_ &&
+                layer.block.uses_cuda_gdn_device() && expert_projection_[index % 2]->supports_device_batch()) {
+                auto& hc = layer.block.cuda_residual();
+                auto* expert = expert_projection_[index % 2];
+                try {
+                    hc.begin_ffn_batch(tokens.size());
+                    for (size_t i=0; i<tokens.size(); ++i) {
+                        hc.upload_residual(residuals[i]);
+                        const auto activation = hc.mix_device(false);
+                        const auto attention = layer.block.resident_gdn_device(activation
+#ifdef SM120_F007_GDN_ALPHA_TRACE
+                                                                               , position_+i, index
+#endif
+                        );
+                        const auto consumed = hc.combine_device(attention);
+                        layer.block.finish_gdn_device(consumed);
+                        hc.save_ffn_batch_row(i);
+                    }
+                    const auto output = expert->project_device_batch_output(index, *layer.router, *layer.shared,
+                                                                              hc.ffn_batch_input(), tokens.size());
+                    residuals = hc.finish_ffn_batch(output);
+                    expert->wait_device_output(hc.residual_device());
+                } catch (...) {
+                    hc.synchronize();
+                    layer.block.synchronize_gdn_device();
+                    expert->drain_device_token();
+                    throw;
+                }
+#ifdef SM120_F011_RESIDUAL_TRACE
+                capture_chunk_residual();
+#endif
+                if (index == 0) layer0_chunk_ms_ = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now()-f019b_start).count();
+                continue;
+            }
+#endif
             if (layer.qsa && layer.qsa->uses_grouped_q8() && tokens.size() > 1) {
 #ifdef SM120_F017_DEVICE_GDN
                 auto traces = layer.qsa->uses_cuda_device()
@@ -763,6 +811,9 @@ public:
 #endif
 #ifdef SM120_F011_RESIDUAL_TRACE
                 capture_chunk_residual();
+#endif
+#ifdef SM120_F019B_RESIDENT_MOE
+                if (index == 0) layer0_chunk_ms_ = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now()-f019b_start).count();
 #endif
                 continue;
             }

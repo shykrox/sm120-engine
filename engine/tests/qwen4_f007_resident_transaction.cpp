@@ -179,4 +179,9 @@ int main(int argc, char** argv) {
         std::cout << actual.size() << " residuals exact after rollback, chunk and decode, capture="
                   << capture << " PASS\n";
     }
+#ifdef SM120_F019B_RESIDENT_MOE
+    if (!rank0.traffic().resident_batches || !rank1.traffic().resident_batches)
+        throw std::runtime_error("F019B resident layers were not exercised on both GPUs");
+    std::cout << "F019B resident layer zero batches=" << rank0.traffic().resident_batches << " PASS\n";
+#endif
 }

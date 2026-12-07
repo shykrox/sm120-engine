@@ -16,7 +16,17 @@ struct Qwen4CudaExpertTraffic {
     uint64_t output_d2h_bytes = 0;
     uint64_t projections = 0;
     uint64_t routed_layers = 0;
+#ifdef SM120_F019B_RESIDENT_MOE
+    uint64_t resident_batches = 0;
+#endif
 };
+
+#ifdef SM120_F019B_TRACE
+struct Qwen4GroupedTrace {
+    std::vector<unsigned> ids;
+    std::vector<float> weights, output;
+};
+#endif
 
 class Qwen4CudaExperts final : public Qwen4Nvfp4Projection {
     struct Storage;
@@ -36,6 +46,9 @@ public:
     ~Qwen4CudaExperts() override;
 
     const Qwen4CudaExpertTraffic& traffic() const noexcept;
+#ifdef SM120_F019B_TRACE
+    const Qwen4GroupedTrace& grouped_trace() const noexcept;
+#endif
     bool uses_resident_weights() const noexcept override;
     std::vector<float> project_device_route(
         size_t layer, const Qwen4CudaRouter& router, const Qwen4CudaShared& shared,
@@ -49,6 +62,10 @@ public:
 #endif
 #ifdef SM120_F016_GROUPED
     bool supports_device_batch() const noexcept override;
+#ifdef SM120_F019B_RESIDENT_MOE
+    Qwen4DeviceActivation project_device_batch_output(size_t, const Qwen4CudaRouter&,
+        const Qwen4CudaShared&, Qwen4DeviceActivation, size_t) override;
+#endif
     std::vector<std::vector<float>> project_device_batch(size_t, const Qwen4CudaRouter&,
         const Qwen4CudaShared&, std::span<const std::vector<float>>) override;
 #endif

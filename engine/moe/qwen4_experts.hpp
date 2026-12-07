@@ -82,6 +82,12 @@ public:
     }
 #ifdef SM120_F016_GROUPED
     virtual bool supports_device_batch() const noexcept { return false; }
+#ifdef SM120_F019B_RESIDENT_MOE
+    virtual Qwen4DeviceActivation project_device_batch_output(size_t, const Qwen4CudaRouter&,
+        const Qwen4CudaShared&, Qwen4DeviceActivation, size_t) {
+        throw std::runtime_error("Qwen4 backend has no resident grouped output");
+    }
+#endif
     virtual std::vector<std::vector<float>> project_device_batch(
         size_t, const Qwen4CudaRouter&, const Qwen4CudaShared&,
         std::span<const std::vector<float>>) {

@@ -289,6 +289,9 @@ struct Qwen4CudaExperts::Storage {
     std::vector<__nv_bfloat16> input_staging;
     std::vector<std::vector<Matrix>> layers;
     Qwen4CudaExpertTraffic traffic;
+#ifdef SM120_F019B_TRACE
+    Qwen4GroupedTrace grouped_trace;
+#endif
     size_t hidden = 0, intermediate = 0, top_k = 0;
     std::vector<size_t> layer_offsets;
     std::vector<uint32_t> packet_staging;
@@ -872,6 +875,10 @@ Qwen4DeviceActivation Qwen4CudaExperts::project_device_output(
 }
 
 #ifdef SM120_F016_GROUPED
+#ifdef SM120_F019B_TRACE
+const Qwen4GroupedTrace& Qwen4CudaExperts::grouped_trace() const noexcept { return storage_->grouped_trace; }
+#endif
+
 bool Qwen4CudaExperts::supports_device_batch() const noexcept {
     const auto& w = *storage_;
     return runs_routed_on_device() && !w.native_w4a4 && w.vectorized_w4a16 &&
@@ -951,6 +958,16 @@ std::vector<std::vector<float>> Qwen4CudaExperts::project_device_batch(
     } catch (...) { w.drain(); throw; }
     if (bad || std::ranges::any_of(statuses, [](auto v) { return v.bad != 0; }))
         throw std::runtime_error("invalid grouped Qwen4 MoE route or output");
+#ifdef SM120_F019B_TRACE
+    if (layer < 2) {
+        w.grouped_trace.ids.resize(n*w.top_k);
+        w.grouped_trace.weights.resize(n*w.top_k);
+        w.grouped_trace.output.resize(n*w.hidden);
+        check(cudaMemcpy(w.grouped_trace.ids.data(), b.ids, n*w.top_k*sizeof(unsigned), cudaMemcpyDeviceToHost), "trace grouped expert ids");
+        check(cudaMemcpy(w.grouped_trace.weights.data(), b.weights, n*w.top_k*sizeof(float), cudaMemcpyDeviceToHost), "trace grouped expert weights");
+        check(cudaMemcpy(w.grouped_trace.output.data(), b.result, n*w.hidden*sizeof(float), cudaMemcpyDeviceToHost), "trace grouped expert output");
+    }
+#endif
     w.traffic.activation_h2d_bytes += n*w.hidden*sizeof(float);
     w.traffic.output_d2h_bytes += n*w.hidden*sizeof(float);
     w.traffic.projections += n*3*w.top_k;
@@ -960,6 +977,92 @@ std::vector<std::vector<float>> Qwen4CudaExperts::project_device_batch(
         std::copy_n(flat_output.data()+i*w.hidden, w.hidden, output[i].data());
     return output;
 }
+#ifdef SM120_F019B_RESIDENT_MOE
+Qwen4DeviceActivation Qwen4CudaExperts::project_device_batch_output(
+    size_t layer, const Qwen4CudaRouter& router, const Qwen4CudaShared& shared,
+    Qwen4DeviceActivation inputs, size_t n) {
+    namespace g = grouped_w4a16;
+    auto& w = *storage_;
+    if (!n || n > 64 || !runs_routed_on_device() || w.native_w4a4 || !w.vectorized_w4a16 ||
+        w.hidden != g::hidden || w.intermediate != g::intermediate || w.top_k != g::top_k ||
+        layer >= w.layers.size() || w.layers[layer].empty() ||
+        !router.matches(w.device, g::expert_count, g::hidden, g::top_k) || !shared.matches(w.device, g::hidden))
+        throw std::invalid_argument("invalid grouped Qwen4 MoE request");
+    if (!inputs.data || !inputs.ready || inputs.device != w.device || inputs.size != n*w.hidden)
+        throw std::invalid_argument("invalid resident grouped Qwen4 activation");
+    const DeviceScope current(w.device);
+    if (!w.batch) {
+        auto batch = std::make_unique<Storage::Batch>();
+        batch->initialize();
+        w.batch = std::move(batch);
+    }
+    auto& b = *w.batch;
+    std::vector<Qwen4DeviceRouteStatus> statuses(n);
+    int bad = 0;
+    constexpr unsigned threads = g::warp_size * g::warps;
+    const unsigned routes = n * g::top_k;
+    try {
+        check(cudaStreamWaitEvent(w.stream, static_cast<cudaEvent_t>(inputs.ready), 0), "wait for grouped HC inputs");
+        check(cudaMemcpyAsync(b.input, inputs.data, n*w.hidden*sizeof(float), cudaMemcpyDeviceToDevice, w.stream), "copy grouped device activations");
+        round_routed_input<<<(n*w.hidden+127)/128, 128, 0, w.stream>>>(b.input, b.activation, n*w.hidden);
+        check(cudaGetLastError(), "round grouped activations");
+        router.enqueue_batch(b.input, n, b.ids, b.weights, b.statuses, w.stream);
+        for (size_t i = 0; i < n; ++i) {
+#ifdef SM120_F004_INJECT
+            f004_inject_route<<<1, 1, 0, w.stream>>>(b.ids+i*w.top_k, layer, g::expert_count);
+            check(cudaGetLastError(), "inject grouped route failure");
+#endif
+            validate_route<<<1, 128, 0, w.stream>>>(b.ids+i*w.top_k, w.top_k, g::expert_count, b.statuses+i);
+            check(cudaGetLastError(), "validate grouped route");
+            const auto* result = shared.enqueue(b.input+i*w.hidden, w.stream);
+            check(cudaMemcpyAsync(b.shared+i*w.hidden, result, w.hidden*sizeof(float), cudaMemcpyDeviceToDevice, w.stream), "retain shared output");
+        }
+        g::build_tiles<<<1, 1, 0, w.stream>>>(b.ids, routes, b.tiles, b.count, b.bad);
+        check(cudaGetLastError(), "build grouped expert tiles");
+        const auto* matrices = w.device_matrices + w.layer_offsets[layer];
+        g::project<true,true><<<dim3(g::intermediate/g::warps, routes*2), threads, 0, w.stream>>>(w.resident, matrices, b.tiles, b.activation, b.values);
+        check(cudaGetLastError(), "grouped Gate/Up");
+        const unsigned gate_count = routes*g::intermediate;
+        routed_swiglu<<<(gate_count+threads-1)/threads, threads, 0, w.stream>>>(b.values, w.sigmoid, b.gated, g::intermediate, gate_count);
+        check(cudaGetLastError(), "grouped SwiGLU");
+        g::project<false,true><<<dim3(g::hidden/g::warps, routes), threads, 0, w.stream>>>(w.resident, matrices, b.tiles, b.gated, b.values);
+        check(cudaGetLastError(), "grouped Down");
+        g::aggregate<<<dim3(g::hidden/threads,n), threads, 0, w.stream>>>(b.values,b.weights,b.result);
+        check(cudaGetLastError(), "grouped aggregation");
+        for (size_t i = 0; i < n; ++i) {
+            f014_combine_validate<<<(w.hidden+threads-1)/threads,threads,0,w.stream>>>(b.result+i*w.hidden,b.shared+i*w.hidden,b.statuses+i,w.hidden);
+            check(cudaGetLastError(), "combine grouped experts");
+#ifdef SM120_F004_INJECT
+            f004_inject_output<<<1, 1, 0, w.stream>>>(b.result+i*w.hidden, layer);
+            check(cudaGetLastError(), "inject grouped output failure");
+            check_output_finite<<<(w.hidden+threads-1)/threads,threads,0,w.stream>>>(b.result+i*w.hidden,w.hidden,b.statuses+i);
+            check(cudaGetLastError(), "validate grouped output");
+#endif
+        }
+        check(cudaEventRecord(w.output_ready, w.stream), "publish grouped device output");
+        check(cudaMemcpyAsync(statuses.data(),b.statuses,n*sizeof(Qwen4DeviceRouteStatus),cudaMemcpyDeviceToHost,w.stream), "read grouped statuses");
+        check(cudaMemcpyAsync(&bad,b.bad,sizeof(int),cudaMemcpyDeviceToHost,w.stream), "read grouped dispatch status");
+        check(cudaStreamSynchronize(w.stream), "finish grouped MoE");
+    } catch (...) { w.drain(); throw; }
+    if (bad || std::ranges::any_of(statuses, [](auto v) { return v.bad != 0; }))
+        throw std::runtime_error("invalid grouped Qwen4 MoE route or output");
+#ifdef SM120_F019B_TRACE
+    if (layer < 2) {
+        w.grouped_trace.ids.resize(n*w.top_k);
+        w.grouped_trace.weights.resize(n*w.top_k);
+        w.grouped_trace.output.resize(n*w.hidden);
+        check(cudaMemcpy(w.grouped_trace.ids.data(), b.ids, n*w.top_k*sizeof(unsigned), cudaMemcpyDeviceToHost), "trace grouped expert ids");
+        check(cudaMemcpy(w.grouped_trace.weights.data(), b.weights, n*w.top_k*sizeof(float), cudaMemcpyDeviceToHost), "trace grouped expert weights");
+        check(cudaMemcpy(w.grouped_trace.output.data(), b.result, n*w.hidden*sizeof(float), cudaMemcpyDeviceToHost), "trace grouped expert output");
+    }
+#endif
+    w.traffic.projections += n*3*w.top_k;
+    w.traffic.routed_layers += n;
+    ++w.traffic.resident_batches;
+    return {b.result, n*w.hidden, w.device, w.output_ready};
+}
+#endif
+
 #endif
 
 std::vector<float> Qwen4CudaExperts::project_routed(size_t layer, std::span<const size_t> experts,
