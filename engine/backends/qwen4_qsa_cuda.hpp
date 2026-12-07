@@ -40,6 +40,9 @@ public:
     void wait_for_consumer(Qwen4DeviceActivation consumer);
     void synchronize() noexcept;
     void read_pending_sum(size_t position, std::span<float> sum);
+#ifdef SM120_F019_CACHE_TRACE
+    std::vector<unsigned char> read_valid_cache(size_t position) const;
+#endif
     // Diagnostic for the last enqueued position. The caller serializes cache reuse.
     void read_selection(size_t position, std::vector<size_t>& selected, std::vector<float>& scores);
 

@@ -620,6 +620,33 @@ void Qwen4CudaQsaCache::synchronize() noexcept {
         cudaSetDevice(previous);
 }
 
+#ifdef SM120_F019_CACHE_TRACE
+std::vector<unsigned char> Qwen4CudaQsaCache::read_valid_cache(size_t position) const {
+    const auto& w = *storage_;
+    const auto& shape = w.shape;
+    if (!w.raw_index || position > shape.capacity)
+        throw std::invalid_argument("invalid QSA cache snapshot prefix");
+    const size_t kv_bytes = position * w.kv_width() * sizeof(*w.keys);
+    const size_t pool_bytes = (position / shape.block_size) * shape.index_dim * sizeof(*w.pools);
+    const size_t raw_bytes = position * shape.index_dim * sizeof(*w.raw_index);
+    std::vector<unsigned char> result(2 * kv_bytes + pool_bytes + raw_bytes);
+    const DeviceScope current(w.device);
+    check(cudaStreamSynchronize(w.stream), "synchronize QSA cache snapshot");
+    size_t offset = 0;
+    const auto copy = [&](const void* source, size_t count) {
+        if (count) check(cudaMemcpy(result.data() + offset, source, count, cudaMemcpyDeviceToHost), "read QSA cache snapshot");
+        offset += count;
+    };
+    if (position)
+        check(cudaMemcpy2D(result.data(), position * sizeof(*w.keys), w.keys,
+                           shape.capacity * sizeof(*w.keys), position * sizeof(*w.keys),
+                           w.kv_width(), cudaMemcpyDeviceToHost), "read strided QSA cached keys");
+    offset += kv_bytes;
+    copy(w.values, kv_bytes); copy(w.pools, pool_bytes); copy(w.raw_index, raw_bytes);
+    return result;
+}
+#endif
+
 void Qwen4CudaQsaCache::read_pending_sum(size_t position, std::span<float> sum) {
     const auto& w = *storage_;
     const auto& s = w.shape;

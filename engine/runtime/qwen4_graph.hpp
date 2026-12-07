@@ -421,6 +421,15 @@ public:
         failed_ = false;
     }
 
+#if defined(SM120_QWEN4_CUDA) && defined(SM120_F019_CACHE_TRACE)
+    std::vector<std::vector<unsigned char>> read_valid_qsa_caches() const {
+        std::vector<std::vector<unsigned char>> result;
+        for (const auto& layer : layers_)
+            if (layer->qsa) result.push_back(layer->qsa->read_valid_cache());
+        return result;
+    }
+#endif
+
     std::vector<std::span<std::byte>> transaction_state() {
         std::vector<std::span<std::byte>> spans;
         if (ple_)

@@ -549,6 +549,13 @@ public:
         return std::as_writable_bytes(std::span(pending_index_sum_));
     }
 
+#if defined(SM120_QWEN4_CUDA) && defined(SM120_F019_CACHE_TRACE)
+    std::vector<unsigned char> read_valid_cache() const {
+        if (!resident_ || !cuda_cache_) throw std::logic_error("QSA cache snapshot requires device residency");
+        return cuda_cache_->read_valid_cache(size());
+    }
+#endif
+
     bool uses_grouped_q8() const noexcept { return grouped_q8_; }
 
     std::vector<std::vector<float>> forward_chunk(std::span<const std::vector<float>> input) {
