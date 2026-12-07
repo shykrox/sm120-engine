@@ -397,6 +397,17 @@ public:
         restore(saved);
     }
 #endif
+    // Keep an enclosing transaction valid when a nested verifier restores a
+    // descendant. Both checkpoints must describe the same untouched prefix.
+    void restore_preserving_ancestor(const Checkpoint& saved, Checkpoint& ancestor) {
+        if (saved.owner_ != this || ancestor.owner_ != this ||
+            saved.revision_ != transaction_revision_ || ancestor.revision_ != transaction_revision_ ||
+            ancestor.position_ > saved.position_)
+            throw std::invalid_argument("invalid enclosing Qwen4 transaction");
+        restore(saved);
+        ancestor.revision_ = transaction_revision_;
+    }
+
     void restore(const Checkpoint& saved) {
         if (saved.owner_ != this || saved.revision_ != transaction_revision_ || saved.position_ > position_)
             throw std::invalid_argument("stale or foreign Qwen4 checkpoint");

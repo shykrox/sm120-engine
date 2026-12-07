@@ -92,7 +92,7 @@ Qwen4MtpGeneration qwen4_generate_mtp_one(Graph& target, Draft& draft,
         out.transaction_ms += ms(transaction_start, Clock::now());
         Qwen4GreedyVerification result;
         try {
-            result = qwen4_verify_greedy(target, logits, proposals, project_capture, greedy, stop);
+            result = qwen4_verify_greedy(target, logits, proposals, project_capture, greedy, stop, &target_before_verify);
         } catch (...) {
             draft.restore(draft_saved);
             throw;
@@ -121,9 +121,6 @@ Qwen4MtpGeneration qwen4_generate_mtp_one(Graph& target, Draft& draft,
         } else {
             if (!result.correction) throw std::logic_error("missing MTP correction");
             chosen = *result.correction;
-            const auto correction_checkpoint_start = Clock::now();
-            auto correction_checkpoint = target.checkpoint();
-            out.transaction_ms += ms(correction_checkpoint_start, Clock::now());
             try {
                 chosen_wide = target.step(chosen);
                 logits = project_wide(chosen_wide);
@@ -131,7 +128,8 @@ Qwen4MtpGeneration qwen4_generate_mtp_one(Graph& target, Draft& draft,
                 draft.append(anchor_wide, chosen);
                 out.maintenance_ms += ms(maintenance_start, Clock::now());
             } catch (...) {
-                target.restore(correction_checkpoint);
+                target.restore(target_before_verify);
+                draft.restore(draft_saved);
                 throw;
             }
         }

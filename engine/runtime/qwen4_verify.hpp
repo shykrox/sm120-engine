@@ -29,7 +29,8 @@ struct Qwen4GreedyVerification {
 template<class Graph, class Project, class Greedy, class Stop>
 Qwen4GreedyVerification qwen4_verify_greedy(Graph& graph, const std::vector<float>& prefix_logits,
                                              std::span<const uint64_t> proposals,
-                                             Project project, Greedy greedy, Stop stop) {
+                                             Project project, Greedy greedy, Stop stop,
+                                             typename Graph::Checkpoint* ancestor = nullptr) {
     using Clock = std::chrono::steady_clock;
     const auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b-a).count(); };
     if (proposals.empty() || prefix_logits.empty()) throw std::invalid_argument("empty Qwen4 verification block");
@@ -39,6 +40,12 @@ Qwen4GreedyVerification qwen4_verify_greedy(Graph& graph, const std::vector<floa
     const auto saved_at = Clock::now();
     result.checkpoint_ms = ms(start, saved_at);
     bool restored = false;
+    const auto restore = [&](const auto& checkpoint) {
+        if constexpr (requires { graph.restore_preserving_ancestor(checkpoint, *ancestor); }) {
+            if (ancestor) { graph.restore_preserving_ancestor(checkpoint, *ancestor); return; }
+        }
+        graph.restore(checkpoint);
+    };
     try {
         std::vector<typename Graph::Checkpoint> prefixes;
         bool capture_attempted = false;
@@ -72,14 +79,14 @@ Qwen4GreedyVerification qwen4_verify_greedy(Graph& graph, const std::vector<floa
         result.verification_ms = ms(saved_at, verified_at);
         if (result.accepted < proposals.size()) {
             if (result.accepted && prefixes.size() == proposals.size() - 1) {
-                graph.restore(prefixes[result.accepted - 1]);
+                restore(prefixes[result.accepted - 1]);
                 restored = true;
                 result.used_prefix_snapshot = true;
             } else if (!result.accepted) {
-                graph.restore(saved);
+                restore(saved);
                 restored = true;
             } else {
-                graph.restore(saved);
+                restore(saved);
                 restored = true;
                 auto replay_saved = graph.checkpoint();
                 const auto replay_start = Clock::now();
@@ -99,7 +106,7 @@ Qwen4GreedyVerification qwen4_verify_greedy(Graph& graph, const std::vector<floa
         }
         return result;
     } catch (...) {
-        if (!restored) graph.restore(saved);
+        if (!restored) restore(saved);
         throw;
     }
 }

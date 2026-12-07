@@ -65,6 +65,33 @@ int main(int argc, char** argv) {
                 std::cout << "MTP injected failure capture=" << capture << " gpu=" << device
                           << " kind=" << kind << " rollback PASS\n";
                 graph.restore_benchmark_prefix(root);
+                Qwen4MtpDraft correction_draft(pack,0,64,&staged);
+                std::optional<Qwen4CpuGraph::Checkpoint> before_cycle;
+                size_t projections = 0;
+                bool armed = false, correction_rejected = false;
+                const auto force_mismatch = [&](const std::vector<float>& activation) {
+                    auto logits = project_activation(activation);
+                    std::fill(logits.begin(), logits.end(), -100000.0f);
+                    logits[0] = 100000.0f;
+                    before_cycle.emplace(graph.checkpoint());
+                    return logits;
+                };
+                const auto inject_after_verify = [&](const std::vector<float>& residual) {
+                    auto logits = project_wide(residual);
+                    if (++projections == 3) { rank.inject_test_error(device,kind); armed = true; }
+                    return logits;
+                };
+                try {
+                    qwen4_generate_mtp_one(graph,correction_draft,prompt,4,inject_after_verify,force_mismatch,greedy,no_stop);
+                } catch (const std::exception&) { correction_rejected = true; }
+                rank.inject_test_error(-1,0);
+                if (!armed || !correction_rejected || !before_cycle || graph.position()!=prompt.size() ||
+                    correction_draft.position()+1!=graph.position() ||
+                    !graph.checkpoint().bitwise_equivalent(*before_cycle))
+                    throw std::runtime_error("MTP correction fault did not restore the cycle");
+                std::cout << "MTP correction failure capture=" << capture << " gpu=" << device
+                          << " kind=" << kind << " rollback PASS\n";
+                graph.restore_benchmark_prefix(root);
             }
         }
         return 0;

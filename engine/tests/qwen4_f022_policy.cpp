@@ -4,13 +4,13 @@
 
 struct Target {
     size_t cursor = 0;
-    bool fail_verify = false;
+    bool fail_verify = false, fail_correction = false;
     struct Checkpoint { size_t cursor; };
     size_t position() const { return cursor; }
     size_t max_positions() const { return 64; }
     Checkpoint checkpoint() const { return {cursor}; }
     void restore(const Checkpoint& cp) { cursor = cp.cursor; }
-    std::vector<float> step(uint64_t id) { ++cursor; return {float(id)}; }
+    std::vector<float> step(uint64_t id) { if (fail_correction && id == 2) throw std::runtime_error("injected correction failure"); ++cursor; return {float(id)}; }
     std::vector<std::vector<float>> step_chunk(std::span<const uint64_t> ids) {
         if (fail_verify) throw std::runtime_error("injected target failure");
         std::vector<std::vector<float>> result;
@@ -52,6 +52,15 @@ int main() {
         const auto broken = [](const std::vector<float>&) -> std::vector<float> { throw std::runtime_error("injected MTP head failure"); };
         try {
             sm120::qwen4_generate_mtp_one(target,draft,std::vector<uint64_t>{0},2,project_wide,broken,greedy,[](auto){return false;});
+            assert(false);
+        } catch (const std::runtime_error&) {
+            assert(target.position() == 1 && draft.position() == 0);
+        }
+    }
+    {
+        Target target; target.fail_correction = true; Draft draft; draft.mismatch = true;
+        try {
+            sm120::qwen4_generate_mtp_one(target,draft,std::vector<uint64_t>{0},2,project_wide,project_draft,greedy,[](auto){return false;});
             assert(false);
         } catch (const std::runtime_error&) {
             assert(target.position() == 1 && draft.position() == 0);
