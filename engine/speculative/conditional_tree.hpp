@@ -47,11 +47,11 @@ std::vector<ConditionalTreeNode> conditional_tree(uint64_t anchor, size_t budget
             queue.push({candidate.token,parent,nodes[parent].depth+1,order++,value});
         }
     };
-    expand(0);
+    if (budget>1) expand(0);
     while (nodes.size()<budget && !queue.empty()) {
         const auto candidate=queue.top(); queue.pop();
         nodes.push_back({candidate.token,candidate.parent,candidate.depth,candidate.score});
-        expand(nodes.size()-1);
+        if (nodes.size()<budget) expand(nodes.size()-1);
     }
     return nodes;
 }

@@ -5,6 +5,10 @@
 #include <vector>
 using namespace sm120::speculative;
 int main() {
+    size_t calls=0;
+    const auto count_scorer=[&](const auto&) { ++calls; return std::vector<TreeCandidate>{{7,-.1}}; };
+    assert(conditional_tree(1,1,7,count_scorer).size()==1 && calls==0);
+    assert(conditional_tree(1,2,7,count_scorer).size()==2 && calls==1);
     auto scorer = [](const std::vector<uint64_t>& path) {
         if (path.size()==1) return std::vector<TreeCandidate>{{10,-0.1},{20,-0.2}};
         if (path.size()==2 && path.back()==10) return std::vector<TreeCandidate>{{30,-0.9},{40,-1.0}};

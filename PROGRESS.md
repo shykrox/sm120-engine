@@ -2,6 +2,8 @@
 
 Démarrage local du 5 décembre 2026 sur Godzilla. Le dépôt Git est à `/srv/ai/research/sm120-engine`.
 
+F023D : oracle séquentiel réel huit nœuds validé jusqu'à 8K, primitives GDN et sources QSA testées isolément et panne P2P du draft couverte. Le vérificateur DDTree layer-major et le commit direct des états ne sont pas intégrés ; aucun débit arborescent n'est qualifié. [Rapport](reports/fixes/f023d.md).
+
 F023C3 : tête Q6 et top-16 du draft DFlash2 résidents sur les deux GPU, parité différentielle jusqu'à 8K et mesures préchauffées disponibles. Le draft reste expérimental ; la divergence Basalt F023C1B n'est pas résolue. [Rapport](reports/fixes/f023c3.md).
 
 F023C2 : tête Q6 groupée résidente expérimentale intégrée au vérificateur, parité des états sur préfixes courts, 4K et 8K et mesures appariées disponibles. Le draft DFlash2 conserve sa divergence Basalt F023C1B et reste non qualifié ; la décomposition complète du chemin critique et les warmups de génération restent à approfondir. [Rapport](reports/fixes/f023c2.md).

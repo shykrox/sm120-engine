@@ -522,6 +522,32 @@ $(BUILD)/qwen4-f023c-errors.o: tests/qwen4_f023c_errors.cpp $(wildcard runtime/q
 $(BUILD)/test-qwen4-f023c-errors: $(BUILD)/qwen4-f023c-errors.o $(BUILD)/qwen4-dflash2-cuda.o $(BUILD)/qwen4-head-cuda.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-gdn-prepare-cuda.o $(BUILD)/qwen4-experts-f004.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o
 	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@
 
+$(BUILD)/test-qwen4-f023d-layout: tests/qwen4_f023d_layout.cpp speculative/tree_verification.hpp speculative/conditional_tree.hpp runtime/qwen4_ddtree.hpp
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) $< -o $@
+
+$(BUILD)/test-qwen4-f023d-gdn-tree: tests/qwen4_f023d_gdn_tree.cu backends/qwen4_gdn_tree.cuh backends/qwen4_gdn_cuda.cu
+	mkdir -p $(BUILD)
+	$(NVCC) -std=c++20 -O3 -arch=sm_120 -Xcompiler=-fopenmp tests/qwen4_f023d_gdn_tree.cu backends/qwen4_gdn_cuda.cu -o $@
+
+$(BUILD)/test-qwen4-f023d-qsa-tree: tests/qwen4_f023d_qsa_tree.cu backends/qwen4_qsa_tree.cuh
+	mkdir -p $(BUILD)
+	$(NVCC) -std=c++20 -O3 -arch=sm_120 tests/qwen4_f023d_qsa_tree.cu -o $@
+
+$(BUILD)/qwen4-f023d-draft-p2p.o: tests/qwen4_f023d_draft_p2p.cu backends/qwen4_dflash2_cuda.hpp backends/qwen4_head_cuda.hpp backends/qwen4_hc_cuda.hpp runtime/qwen4_head.hpp speculative/dflash2_config.hpp model_formats/qwen4_weights.hpp model_formats/model.hpp
+	mkdir -p $(BUILD)
+	$(NVCC) -std=c++20 -O3 -arch=sm_120 -Xcompiler=-fopenmp -c $< -o $@
+
+$(BUILD)/test-qwen4-f023d-draft-p2p: $(BUILD)/qwen4-f023d-draft-p2p.o $(BUILD)/qwen4-dflash2-cuda.o $(BUILD)/qwen4-head-cuda.o
+	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -Xlinker=--wrap=cudaMemcpyPeerAsync -o $@
+
+$(BUILD)/qwen4-f023d-oracle.o: tests/qwen4_f023d_oracle.cpp $(wildcard runtime/qwen4_*.hpp) speculative/tree_verification.hpp speculative/conditional_tree.hpp backends/qwen4_dflash2_cuda.hpp speculative/dflash2_config.hpp
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) $(QWEN4_PROFILE_FLAGS) -DSM120_QWEN4_CUDA -DSM120_F007_TEST -c $< -o $@
+
+$(BUILD)/test-qwen4-f023d-oracle: $(BUILD)/qwen4-f023d-oracle.o $(BUILD)/qwen4-dflash2-cuda.o $(BUILD)/qwen4-head-cuda.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-gdn-prepare-cuda.o $(BUILD)/qwen4-experts-cuda.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o
+	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@
+
 $(BUILD)/qwen4-f023c-acceptance.o: tests/qwen4_f023c_acceptance.cpp $(wildcard runtime/qwen4_*.hpp) backends/qwen4_dflash2_cuda.hpp speculative/dflash2_config.hpp
 	mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) $(QWEN4_PROFILE_FLAGS) -DSM120_QWEN4_CUDA -DSM120_F007_TEST -c $< -o $@

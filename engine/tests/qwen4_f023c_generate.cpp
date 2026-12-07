@@ -1,5 +1,6 @@
 #include "../runtime/qwen4_inference.hpp"
 #include "../runtime/qwen4_dflash2_generation.hpp"
+#include "../runtime/qwen4_ddtree.hpp"
 #include "../backends/qwen4_dflash2_cuda.hpp"
 #include "../speculative/dflash2_config.hpp"
 #include "../speculative/conditional_tree.hpp"
@@ -122,9 +123,10 @@ int main(int argc,char** argv) {
         if(resident_batches != out.cycles) throw std::runtime_error("DFlash did not project every verification block on the resident head");
 #endif
         const int next_anchor=int(greedy(logits));
-        const auto next_proposals=draft.propose(next_anchor,graph.position());
+        const auto built_tree=qwen4_build_dflash2_tree(draft,uint64_t(next_anchor),graph.position(),stop);
+        const auto& next_proposals=built_tree.linear;
         int previous=next_anchor;
-        for(size_t slot=0;slot<7;++slot) {
+        for(size_t slot=0;slot<next_proposals.size();++slot) {
             auto candidates=draft.conditional_candidates(slot,previous);
             double sum=0; for(auto candidate:candidates) sum+=std::exp(candidate.log_probability);
             if(std::abs(sum-1)>1e-10) throw std::runtime_error("conditional probabilities are not normalized");
@@ -132,13 +134,11 @@ int main(int argc,char** argv) {
             if(best==candidates.end() || best->token!=next_proposals[slot]) throw std::runtime_error("conditional score disagrees with draft path");
             previous=best->token;
         }
-        auto tree=speculative::conditional_tree(uint64_t(next_anchor),16,7,[&](const std::vector<uint64_t>& path) {
-            auto source=draft.conditional_candidates(path.size()-1,int(path.back()));
-            std::vector<speculative::TreeCandidate> result;
-            for(auto candidate:source) result.push_back({uint64_t(candidate.token),candidate.log_probability});
-            return result;
-        });
-        if(tree.size()!=16 || tree[1].token!=uint64_t(next_proposals[0])) throw std::runtime_error("actual DFlash scores did not build DDTree");
+        const auto& tree=built_tree.nodes;
+        if (stop(uint64_t(next_anchor))) {
+            if(tree.size()!=1 || !next_proposals.empty()) throw std::runtime_error("EOS tree must contain only its anchor");
+        } else if(tree.size()!=8 || tree[1].token!=uint64_t(next_proposals[0]))
+            throw std::runtime_error("actual DFlash scores did not build DDTree");
         std::cout << "DFlash generation order=" << (reverse?"mtp-first":"greedy-first") << " prefix=" << prefix << " ids=";for(auto id:out.ids) std::cout << id << ',';
         std::cout << " cycles=" << out.cycles << " proposed=" << out.proposed << " accepted=" << out.accepted
                   << " direct=" << out.direct_restores << " replay=" << out.replay_rollbacks << " draft_ms=" << out.draft_ms

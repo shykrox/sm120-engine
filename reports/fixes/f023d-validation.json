@@ -1,0 +1,90 @@
+{
+  "p2p.log": {
+    "sha256": "743f4d1a2a2875cd62ccb73e203299558d62fda940121fe12d5c5c8f82e6d7bf",
+    "lines": [
+      "draft.propose GPU0->GPU1 copy draft activation P2P: stale candidates rejected, retry and prefix KV bitwise equal PASS",
+      "draft.propose GPU1->GPU0 copy peer draft top: stale candidates rejected, retry and prefix KV bitwise equal PASS",
+      "draft.propose GPU1->GPU0 copy peer draft status: stale candidates rejected, retry and prefix KV bitwise equal PASS"
+    ]
+  },
+  "p2p-memcheck.log": {
+    "sha256": "cde5fe4be494666aac30a5ba792bd5376fabc2c929b3264f49a2bfe02cfa0c7e",
+    "lines": [
+      "========= COMPUTE-SANITIZER",
+      "draft.propose GPU0->GPU1 copy draft activation P2P: stale candidates rejected, retry and prefix KV bitwise equal PASS",
+      "draft.propose GPU1->GPU0 copy peer draft top: stale candidates rejected, retry and prefix KV bitwise equal PASS",
+      "draft.propose GPU1->GPU0 copy peer draft status: stale candidates rejected, retry and prefix KV bitwise equal PASS",
+      "========= ERROR SUMMARY: 0 errors"
+    ]
+  },
+  "gdn.log": {
+    "sha256": "31db1c16619f55f761774e5fb7b2f742967fc37fbef5ac7cfc9b685ae0340286",
+    "lines": [
+      "device=0 dk=11 dv=19 nodes=1 GDN tree recurrence and state exact PASS",
+      "device=0 dk=11 dv=19 nodes=8 GDN tree recurrence and state exact PASS",
+      "device=0 dk=11 dv=19 nodes=8 GDN tree recurrence and state exact PASS",
+      "device=0 dk=128 dv=128 nodes=8 GDN tree recurrence and state exact PASS",
+      "device=1 dk=11 dv=19 nodes=1 GDN tree recurrence and state exact PASS",
+      "device=1 dk=11 dv=19 nodes=8 GDN tree recurrence and state exact PASS",
+      "device=1 dk=11 dv=19 nodes=8 GDN tree recurrence and state exact PASS",
+      "device=1 dk=128 dv=128 nodes=8 GDN tree recurrence and state exact PASS"
+    ]
+  },
+  "gdn-memcheck.log": {
+    "sha256": "9615d90c5e172ead990cd317e38e1f825081dde20c13f736bb93fd489c76d552",
+    "lines": [
+      "========= COMPUTE-SANITIZER",
+      "device=0 dk=11 dv=19 nodes=1 GDN tree recurrence and state exact PASS",
+      "device=0 dk=11 dv=19 nodes=8 GDN tree recurrence and state exact PASS",
+      "device=0 dk=11 dv=19 nodes=8 GDN tree recurrence and state exact PASS",
+      "device=0 dk=128 dv=128 nodes=8 GDN tree recurrence and state exact PASS",
+      "device=1 dk=11 dv=19 nodes=1 GDN tree recurrence and state exact PASS",
+      "device=1 dk=11 dv=19 nodes=8 GDN tree recurrence and state exact PASS",
+      "device=1 dk=11 dv=19 nodes=8 GDN tree recurrence and state exact PASS",
+      "device=1 dk=128 dv=128 nodes=8 GDN tree recurrence and state exact PASS",
+      "========= ERROR SUMMARY: 0 errors"
+    ]
+  },
+  "qsa.log": {
+    "sha256": "7fd5d6278d9bf84346566372c4920e05a02e96361a6fee622ffee65e36de9894",
+    "lines": [
+      "QSA tree source boundaries and sibling isolation CPU/CUDA PASS"
+    ]
+  },
+  "qsa-memcheck.log": {
+    "sha256": "45f9efadd73ac5520ecc3109d58dde528e7c82315c133c1eba722cf970f22c02",
+    "lines": [
+      "========= COMPUTE-SANITIZER",
+      "QSA tree source boundaries and sibling isolation CPU/CUDA PASS",
+      "========= ERROR SUMMARY: 0 errors"
+    ]
+  },
+  "real-tree-final.log": {
+    "sha256": "0ade1c1a19aba55a004734c552f78a79545f66700192b39e3257b7ffde9754cc",
+    "lines": [
+      "DFlash generation order=greedy-first prefix=1 ids=11,4606,34454,644,35986,293,21372,185586,401,56406,401,43879,1724,2450,13,604, cycles=4 proposed=28 accepted=1 direct=4 replay=0 draft_ms=12.444 verify_ms=308.044 transaction_ms=3.22299 maintenance_ms=0.002024 decode_ms=465.955 greedy_ms=207.667 logits=16 conditional_tree_nodes=8 resident_batches=4 continuation_residual_bitwise=1 PASS"
+    ]
+  },
+  "oracle-final.log": {
+    "sha256": "869cee09cbdf83a98808c3797231147190ce14d6fe26fc994fe650429dae92bd",
+    "lines": [
+      "F023D_SEQUENTIAL_ORACLE prefix=14 nodes=8 orders=forward,reverse layers=40 qsa_layers=10 accepted=2 emitted=3 correction=1 bitwise=1 PASS"
+    ]
+  },
+  "oracle-4096-final.log": {
+    "sha256": "1dfdbe81b85c3845677714fcec60ba508226771e0cf368b49e16131bf58ab6ec",
+    "lines": [
+      "F023D_SEQUENTIAL_ORACLE prefix=4096 nodes=8 orders=forward,reverse layers=40 qsa_layers=10 accepted=6 emitted=7 correction=1 bitwise=1 PASS"
+    ]
+  },
+  "oracle-8192-final.log": {
+    "sha256": "0722eb35e8a033959fd127121ce316f6b89b16c0d33a3a7f65ee919e678557a2",
+    "lines": [
+      "F023D_SEQUENTIAL_ORACLE prefix=8192 nodes=8 orders=forward,reverse layers=40 qsa_layers=10 accepted=8 emitted=8 correction=0 bitwise=1 PASS"
+    ]
+  },
+  "performance": {
+    "parallel_ddtree_tokens_per_second": null,
+    "reason": "No integrated tree verifier or end-to-end generation was implemented; isolated primitives and serial oracle are not throughput evidence."
+  }
+}
