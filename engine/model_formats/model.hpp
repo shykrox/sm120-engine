@@ -10,6 +10,7 @@
 #include <map>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace sm120 {
@@ -53,9 +54,13 @@ private:
     struct Entry { std::filesystem::path path; std::vector<size_t> shape; size_t offset, bytes; };
     std::filesystem::path root;
     std::map<std::string,Entry> tensors;
-    void load_shard(const std::string& filename,const std::map<std::string,std::string>* mapping){
-        auto path=detail::shard_path(root,filename); auto total=std::filesystem::file_size(path);std::ifstream f(path,std::ios::binary); if(!f) throw std::runtime_error("cannot open shard"); unsigned char b[8]; if(!f.read(reinterpret_cast<char*>(b),8)) throw std::runtime_error("truncated shard"); uint64_t n=0;for(int i=0;i<8;i++) n|=uint64_t(b[i])<<(8*i); if(n>100000000 || total<8 || n>total-8) throw std::runtime_error("invalid header length");std::string text(static_cast<size_t>(n),'\0'); if(n && !f.read(&text[0],static_cast<std::streamsize>(n))) throw std::runtime_error("truncated header"); auto header=detail::parse(text); if(header.type!=detail::Json::object) throw std::runtime_error("invalid shard header");std::vector<std::pair<size_t,size_t>> ranges;
-        for(const auto& item:header.fields){const auto& name=item.first;if(name=="__metadata__") continue;if(mapping && (mapping->find(name)==mapping->end()||mapping->at(name)!=filename)) throw std::runtime_error("index mismatch");const auto& v=item.second;if(v.at("dtype").str()!="BF16") throw std::runtime_error("expected BF16");const auto& dims=v.at("shape");const auto& offs=v.at("data_offsets");if(dims.type!=detail::Json::array||offs.type!=detail::Json::array||offs.list.size()!=2) throw std::runtime_error("invalid tensor descriptor");Entry e; e.path=path;size_t count=1;for(const auto& dim:dims.list){size_t d=dim.integer();if(d && count>std::numeric_limits<size_t>::max()/d) throw std::runtime_error("shape overflow");count*=d;e.shape.push_back(d);}size_t a=offs.list[0].integer(), z=offs.list[1].integer();if(count>std::numeric_limits<size_t>::max()/2 || z<a || z-a!=count*2 || z>total-8-n || a>std::numeric_limits<size_t>::max()-8-n) throw std::runtime_error("invalid tensor range");e.offset=static_cast<size_t>(8+n+a);e.bytes=z-a;ranges.emplace_back(a,z);if(!tensors.emplace(name,std::move(e)).second) throw std::runtime_error("duplicate tensor");}
+    void load_shard(const std::string& filename,const std::map<std::string,std::string>* mapping,
+                    size_t base=0,size_t length=0){
+        auto path=detail::shard_path(root,filename); auto file_size=std::filesystem::file_size(path);
+        if(base>file_size || (length && length>file_size-base)) throw std::runtime_error("invalid shard section");
+        size_t total=length ? length : file_size-base;
+        std::ifstream f(path,std::ios::binary); if(!f || base>static_cast<size_t>(std::numeric_limits<std::streamoff>::max()) || !f.seekg(static_cast<std::streamoff>(base))) throw std::runtime_error("cannot open shard"); unsigned char b[8]; if(!f.read(reinterpret_cast<char*>(b),8)) throw std::runtime_error("truncated shard"); uint64_t n=0;for(int i=0;i<8;i++) n|=uint64_t(b[i])<<(8*i); if(n>100000000 || total<8 || n>total-8) throw std::runtime_error("invalid header length");std::string text(static_cast<size_t>(n),'\0'); if(n && !f.read(&text[0],static_cast<std::streamsize>(n))) throw std::runtime_error("truncated header"); auto header=detail::parse(text); if(header.type!=detail::Json::object) throw std::runtime_error("invalid shard header");std::vector<std::pair<size_t,size_t>> ranges;
+        for(const auto& item:header.fields){const auto& name=item.first;if(name=="__metadata__") continue;if(mapping && (mapping->find(name)==mapping->end()||mapping->at(name)!=filename)) throw std::runtime_error("index mismatch");const auto& v=item.second;if(v.at("dtype").str()!="BF16") throw std::runtime_error("expected BF16");const auto& dims=v.at("shape");const auto& offs=v.at("data_offsets");if(dims.type!=detail::Json::array||offs.type!=detail::Json::array||offs.list.size()!=2) throw std::runtime_error("invalid tensor descriptor");Entry e; e.path=path;size_t count=1;for(const auto& dim:dims.list){size_t d=dim.integer();if(d && count>std::numeric_limits<size_t>::max()/d) throw std::runtime_error("shape overflow");count*=d;e.shape.push_back(d);}size_t a=offs.list[0].integer(), z=offs.list[1].integer();if(count>std::numeric_limits<size_t>::max()/2 || z<a || z-a!=count*2 || z>total-8-n || a>std::numeric_limits<size_t>::max()-8-n) throw std::runtime_error("invalid tensor range");if(base>std::numeric_limits<size_t>::max()-(8+n+a)) throw std::runtime_error("shard offset overflow");e.offset=base+static_cast<size_t>(8+n+a);e.bytes=z-a;ranges.emplace_back(a,z);if(!tensors.emplace(name,std::move(e)).second) throw std::runtime_error("duplicate tensor");}
         std::sort(ranges.begin(),ranges.end()); size_t cursor=0;for(auto r:ranges){if(r.first!=cursor) throw std::runtime_error("overlap or gap");cursor=r.second;}if(cursor!=total-8-n) throw std::runtime_error("unclaimed payload");
     }
     void validate_config() const {
@@ -84,6 +89,12 @@ public:
             throw std::runtime_error("unsupported draft model type");
         }
         auto index=root/"model.safetensors.index.json";if(std::filesystem::exists(index)){auto doc=detail::parse(detail::read_text(index));const auto& wm=doc.at("weight_map");if(wm.type!=detail::Json::object||wm.fields.empty()) throw std::runtime_error("invalid index");std::map<std::string,std::string> mapping;std::map<std::string,bool> files;for(const auto& item:wm.fields){auto name=item.second.str();mapping.emplace(item.first,name);files[name]=true;}for(const auto& file:files) load_shard(file.first,&mapping);if(tensors.size()!=mapping.size()) throw std::runtime_error("index coverage mismatch");}else{std::vector<std::string> files;for(const auto& e:std::filesystem::directory_iterator(root)) if(e.path().extension()==".safetensors") files.push_back(e.path().filename().string());if(files.size()!=1) throw std::runtime_error("expected one shard or index");load_shard(files[0],nullptr);} }
+    // A read-only view over a Safetensors section in an existing container.
+    Model(std::filesystem::path file, size_t offset, size_t bytes, detail::Json draft_config)
+        : config(std::move(draft_config)), root(std::filesystem::canonical(file).parent_path()) {
+        if (!bytes) throw std::invalid_argument("empty Safetensors section");
+        load_shard(std::filesystem::canonical(file).filename().string(), nullptr, offset, bytes);
+    }
     double number(const std::string& key,double fallback) const {if(config.type!=detail::Json::object) throw std::runtime_error("invalid config");auto i=config.fields.find(key);if(i==config.fields.end()) return fallback;if(i->second.type==detail::Json::boolean && key=="tie_word_embeddings") return i->second.text=="true";if(i->second.type!=detail::Json::number) throw std::runtime_error("config value is not a number: "+key);double n=std::stod(i->second.text);if(!std::isfinite(n)) throw std::runtime_error("config number not finite");return n;}
     template<class Consumer>
     void read_tensor_bf16(const std::string& name, const std::vector<size_t>& expected_shape,

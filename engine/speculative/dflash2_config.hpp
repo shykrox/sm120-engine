@@ -67,6 +67,31 @@ struct DFlash2Config {
         return conf;
     }
 
+    // RadixArk Qwen4's public SGLang configuration uses a distinct schema.
+    static DFlash2Config read_qwen4(const detail::Json& json, std::size_t target_hidden,
+                                    std::size_t target_vocab, std::size_t target_layers) {
+        auto adapted = json;
+        const auto& d = json.at("dflash_config");
+        adapted.fields["transformer_layer_config"] = json;
+        adapted.fields["speculators_model_type"] = detail::parse("\"dflash2\"");
+        // The source schema does not explicitly encode this runtime flag.
+        // The existing draft uses a non-causal intra-block attention window;
+        // retain that contract experimentally until compared with Qwen4's oracle.
+        adapted.fields["sliding_window_non_causal"] = detail::parse("true");
+        adapted.fields["sample_from_anchor"] = detail::parse("false");
+        for (const char* key : {"block_size", "mask_token_id", "conv_group_size", "conv_kernel_size", "selector_rank", "selector_top_k"})
+            adapted.fields[key] = d.at(key);
+        auto boundaries = d.at("target_layer_ids");
+        if (boundaries.type != detail::Json::array) throw std::runtime_error("invalid Qwen4 DFlash2 taps");
+        for (auto& boundary : boundaries.list) {
+            const auto index = boundary.integer();
+            if (index >= target_layers) throw std::runtime_error("Qwen4 DFlash2 tap out of range");
+            boundary.text = std::to_string(index + 1);
+        }
+        adapted.fields["aux_hidden_state_layer_ids"] = std::move(boundaries);
+        return read(adapted, target_hidden, target_vocab, target_layers);
+    }
+
     // Positions before the first block query that can participate in sliding attention.
     std::size_t prefix_start(std::size_t position) const { return window_start(position, 0); }
 
