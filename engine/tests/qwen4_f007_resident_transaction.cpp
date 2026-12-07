@@ -130,10 +130,15 @@ static std::vector<std::vector<float>> run(sm120::Qwen4Weights& pack, sm120::Qwe
             auto after = graph.checkpoint();
             graph.restore(before);
             for (size_t i = 0; i < count; ++i)
-                if (graph.step(ids[i]) != batched[i])
-                    throw std::runtime_error("F016 chunk residual differs from sequential replay");
+                {
+                    const auto sequential = graph.step(ids[i]);
+                    if (sequential.size() != batched[i].size()) throw std::runtime_error("F016 residual size differs");
+                    for (size_t j = 0; j < sequential.size(); ++j)
+                        if (std::bit_cast<uint32_t>(sequential[j]) != std::bit_cast<uint32_t>(batched[i][j]))
+                            throw std::runtime_error("F016 chunk residual differs bitwise from sequential replay");
+                }
             auto actual_state = graph.checkpoint();
-            if (!actual_state.equivalent(after)) {
+            if (!actual_state.bitwise_equivalent(after)) {
                 std::cerr << "F016 state mismatch at chunk=" << count << " capture=" << capture
                           << " " << actual_state.first_difference(after) << '\n';
                 throw std::runtime_error("F016 chunk states differ from sequential replay");

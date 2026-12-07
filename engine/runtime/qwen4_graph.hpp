@@ -692,9 +692,20 @@ public:
                 continue;
             }
             if (layer.block.cuda_recurrence() && tokens.size() > 1) {
+#ifdef SM120_F017_DEVICE_GDN
+                auto traces = [&] {
+                    if (layer.block.uses_cuda_gdn_device())
+                        return layer.block.step_gdn_resident_chunk(residuals, position_, index);
+                    layer.block.download_convolution_state();
+                    auto result = layer.block.step_gdn_chunk(residuals);
+                    layer.block.upload_convolution_state();
+                    return result;
+                }();
+#else
                 layer.block.download_convolution_state();
                 auto traces = layer.block.step_gdn_chunk(residuals);
                 layer.block.upload_convolution_state();
+#endif
 #if defined(SM120_F016_GROUPED) && !defined(SM120_F016_NO_MOE)
                 if (grouped_chunk_) finish_layer_chunk(index, traces, residuals);
                 else for (size_t i = 0; i < tokens.size(); ++i) finish_layer(index, traces[i], residuals[i]);

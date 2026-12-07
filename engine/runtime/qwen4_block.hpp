@@ -621,6 +621,34 @@ public:
         return traces;
     }
 
+#ifdef SM120_F017_DEVICE_GDN
+    std::vector<Qwen4BlockTrace> step_gdn_resident_chunk(std::span<std::vector<float>> residuals,
+                                                          [[maybe_unused]] size_t position,
+                                                          [[maybe_unused]] size_t layer) {
+        if (!cuda_prepare_ || !cuda_gdn_ || !cuda_hc_ || residuals.size() < 2)
+            throw std::invalid_argument("F017 requires resident GDN and HC");
+        std::vector<Qwen4BlockTrace> traces;
+        traces.reserve(residuals.size());
+        size_t token_offset = 0;
+        for (auto& input : residuals) {
+            auto& hc = cuda_residual();
+            hc.upload_residual(input);
+            const auto activation = hc.mix_device(false);
+            const auto attention = resident_gdn_device(activation
+#ifdef SM120_F007_GDN_ALPHA_TRACE
+                                                        , position + token_offset, layer
+#endif
+            );
+            ++token_offset;
+            hc.combine_device(attention);
+            auto& trace = traces.emplace_back();
+            trace.attention_residual = hc.download_residual();
+            mix(true, trace.attention_residual, trace.ffn_input, trace.ffn_inject);
+        }
+        return traces;
+    }
+#endif
+
     std::vector<Qwen4BlockTrace> step_gdn_chunk(std::span<std::vector<float>> residuals) {
         if (!cuda_gdn_ || residuals.size() < 2)
             throw std::invalid_argument("expected multiple residuals and CUDA GDN placement");
