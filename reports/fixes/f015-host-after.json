@@ -1,0 +1,68 @@
+{
+  "token_position": 16,
+  "token_wall_ns": 11372408,
+  "layer0_host_ns": 12153,
+  "token": {
+    "calls": {
+      "cudaGraphLaunch_v10000": 40,
+      "cudaStreamSynchronize_v3020": 7,
+      "cudaLaunchKernel_v7000": 749,
+      "cudaLaunchKernelExC_v11060": 78
+    },
+    "graph_launch_us": [
+      3.977,
+      3.988,
+      3.577,
+      3.957,
+      3.667,
+      3.807,
+      5.089,
+      3.717,
+      3.476,
+      3.677,
+      3.697,
+      3.567,
+      3.547,
+      3.627,
+      3.848,
+      3.497,
+      3.657,
+      3.637,
+      3.556,
+      3.466,
+      3.727,
+      3.677,
+      3.407,
+      3.347,
+      3.607,
+      3.447,
+      3.457,
+      3.477,
+      3.507,
+      3.707,
+      3.928,
+      3.597,
+      3.427,
+      3.446,
+      3.467,
+      3.597,
+      3.727,
+      3.516,
+      3.807,
+      3.537
+    ]
+  },
+  "layer0": {
+    "calls": {
+      "cudaGraphLaunch_v10000": 1
+    },
+    "graph_launch_us": [
+      3.977
+    ]
+  },
+  "layer0_graph_kernels": {
+    "count": 34,
+    "visible_kernel_span_ns": 227139,
+    "kernel_sum_ns": 234019
+  }
+}

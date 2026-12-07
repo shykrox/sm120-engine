@@ -1,0 +1,191 @@
+{
+  "capture_samples": [
+    {
+      "context": "short",
+      "run": 1,
+      "nodes": 41,
+      "capture_host_us": 1885.843,
+      "instantiate_host_us": 115.83,
+      "first_enqueue_host_us": 64.422
+    },
+    {
+      "context": "short",
+      "run": 2,
+      "nodes": 41,
+      "capture_host_us": 1847.27,
+      "instantiate_host_us": 123.204,
+      "first_enqueue_host_us": 51.398
+    },
+    {
+      "context": "short",
+      "run": 3,
+      "nodes": 41,
+      "capture_host_us": 2198.235,
+      "instantiate_host_us": 126.68,
+      "first_enqueue_host_us": 57.64
+    },
+    {
+      "context": "4096",
+      "run": 1,
+      "nodes": 41,
+      "capture_host_us": 2166.003,
+      "instantiate_host_us": 162.648,
+      "first_enqueue_host_us": 60.174
+    },
+    {
+      "context": "4096",
+      "run": 2,
+      "nodes": 41,
+      "capture_host_us": 3420.681,
+      "instantiate_host_us": 237.309,
+      "first_enqueue_host_us": 92.536
+    },
+    {
+      "context": "4096",
+      "run": 3,
+      "nodes": 41,
+      "capture_host_us": 2157.678,
+      "instantiate_host_us": 176.394,
+      "first_enqueue_host_us": 62.167
+    },
+    {
+      "context": "8192",
+      "run": 1,
+      "nodes": 41,
+      "capture_host_us": 2151.667,
+      "instantiate_host_us": 156.476,
+      "first_enqueue_host_us": 56.617
+    },
+    {
+      "context": "8192",
+      "run": 2,
+      "nodes": 41,
+      "capture_host_us": 2202.944,
+      "instantiate_host_us": 157.919,
+      "first_enqueue_host_us": 59.914
+    },
+    {
+      "context": "8192",
+      "run": 3,
+      "nodes": 41,
+      "capture_host_us": 2125.127,
+      "instantiate_host_us": 164.722,
+      "first_enqueue_host_us": 63.08
+    }
+  ],
+  "gpu_peaks_mib": {
+    "baseline-short": [
+      [
+        12305,
+        12267
+      ],
+      [
+        12305,
+        12267
+      ],
+      [
+        12305,
+        12267
+      ]
+    ],
+    "device-short": [
+      [
+        12339,
+        12267
+      ],
+      [
+        12339,
+        12267
+      ],
+      [
+        12339,
+        12267
+      ]
+    ],
+    "baseline-4096": [
+      [
+        12391,
+        12497
+      ],
+      [
+        12391,
+        12497
+      ],
+      [
+        12391,
+        12497
+      ]
+    ],
+    "device-4096": [
+      [
+        12425,
+        12497
+      ],
+      [
+        12425,
+        12497
+      ],
+      [
+        12425,
+        12497
+      ]
+    ],
+    "baseline-8192": [
+      [
+        12391,
+        12599
+      ],
+      [
+        12391,
+        12599
+      ],
+      [
+        12391,
+        12599
+      ]
+    ],
+    "device-8192": [
+      [
+        12425,
+        12599
+      ],
+      [
+        12425,
+        12599
+      ],
+      [
+        12425,
+        12599
+      ]
+    ]
+  },
+  "validation": {
+    "rollback-last": {
+      "sha256": "faa70a907effcbb0e9d10accd222c585be0585607030a3c83297c9b31c11998a",
+      "returncode": 0,
+      "container_removed": true
+    },
+    "error-last": {
+      "sha256": "fad7aa5fc949c3594e83bf36976dc81948a09bd8298917999fbadd0308521f92",
+      "returncode": 0,
+      "container_removed": true
+    },
+    "capture-recovery-last": {
+      "sha256": "e220cfdd40cdddce708766d2914ef4f561538ab943a187057a4f6af78daae4e4",
+      "returncode": 0,
+      "container_removed": true
+    },
+    "error-memcheck-retry": {
+      "sha256": "b1ed350c9d51c789bcf108a07780a640e06564d966d83dd4091dd842c0941f67",
+      "returncode": 0,
+      "container_removed": true
+    }
+  },
+  "gpu_memory_capture": {
+    "free_before": 3704553472,
+    "free_after": 3704553472,
+    "scope": "GPU0 cudaMemGetInfo in an instrumented replay; allocator granularity and other allocations limit interpretation"
+  },
+  "measured_candidate_sha256": "c9a0f241219a6f324b1840c3b5ed469224afd510026f97651e5218a51e3eef17",
+  "final_candidate_sha256": "e6bd030f8e69c71c4d047ef11645377f815e6aacd5fbd3d4654c1c303db709e9"
+}

@@ -111,3 +111,7 @@ Les six projections Q8 GDN du bloc 0 ont été vérifiées par rang sur activati
 ## Correctif F014
 
 Une fusion expérimentale de la combinaison MoE et du contrôle de finitude réduit les kernels physiques de 1 447 à 1 407 sur le token profilé ; les trois paires appariées donnent un gain de decode modeste et des sorties exactes aux trois contextes. Gate/Up/SwiGLU fusionné est rejeté pour régression ; HC et GDN ne sont pas modifiés. [Rapport](reports/fixes/f014.md)
+
+## Correctif F015
+
+Une couche GDN réelle est capturée dans le forward résident sous une option expérimentale. Les neuf paires appariées conservent les IDs et logits finaux bit à bit, mais ne montrent pas de gain de decode ; les lancements hôte instrumentés passent de 887 à 867. Le chemin F014 reste le repli. [Résultats et limites](reports/fixes/f015.md)

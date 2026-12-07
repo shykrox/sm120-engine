@@ -1,0 +1,266 @@
+{
+  "token_index": 16,
+  "token_wall_ns": 11372408,
+  "kernel_count": 1407,
+  "device_kernel_union_ns": {
+    "1": 5063578,
+    "0": 4704347
+  },
+  "both_gpu_kernel_overlap_ns": 283156,
+  "groups": {
+    "kernel": {
+      "count": 160,
+      "sum_ns": 1775786,
+      "gpu_ns": {
+        "1": 888451,
+        "0": 887335
+      }
+    },
+    "q8_rows_aligned": {
+      "count": 162,
+      "sum_ns": 1347434,
+      "gpu_ns": {
+        "1": 675621,
+        "0": 671813
+      }
+    },
+    "q8_rows_grouped": {
+      "count": 40,
+      "sum_ns": 1315443,
+      "gpu_ns": {
+        "0": 702217,
+        "1": 613226
+      }
+    },
+    "routed_projection_vectorized": {
+      "count": 80,
+      "sum_ns": 1074930,
+      "gpu_ns": {
+        "0": 535465,
+        "1": 539465
+      }
+    },
+    "inject_and_prepare_feyd": {
+      "count": 80,
+      "sum_ns": 991848,
+      "gpu_ns": {
+        "1": 496163,
+        "0": 495685
+      }
+    },
+    "recurrence": {
+      "count": 30,
+      "sum_ns": 785578,
+      "gpu_ns": {
+        "1": 263875,
+        "0": 521703
+      }
+    },
+    "q6_vocabulary": {
+      "count": 2,
+      "sum_ns": 572711,
+      "gpu_ns": {
+        "1": 287267,
+        "0": 285444
+      }
+    },
+    "normalize_feyd_vectorized": {
+      "count": 80,
+      "sum_ns": 501387,
+      "gpu_ns": {
+        "1": 251719,
+        "0": 249668
+      }
+    },
+    "score_router": {
+      "count": 40,
+      "sum_ns": 412803,
+      "gpu_ns": {
+        "0": 204673,
+        "1": 208130
+      }
+    },
+    "head_down": {
+      "count": 1,
+      "sum_ns": 392485,
+      "gpu_ns": {
+        "1": 392485
+      }
+    },
+    "select_router_parallel": {
+      "count": 40,
+      "sum_ns": 161826,
+      "gpu_ns": {
+        "0": 79105,
+        "1": 82721
+      }
+    },
+    "attention_logits": {
+      "count": 10,
+      "sum_ns": 130819,
+      "gpu_ns": {
+        "1": 130819
+      }
+    },
+    "collapse_gates": {
+      "count": 80,
+      "sum_ns": 124835,
+      "gpu_ns": {
+        "1": 62913,
+        "0": 61922
+      }
+    },
+    "prepare_rows": {
+      "count": 20,
+      "sum_ns": 87713,
+      "gpu_ns": {
+        "1": 87713
+      }
+    },
+    "normalize_and_control": {
+      "count": 30,
+      "sum_ns": 87202,
+      "gpu_ns": {
+        "0": 56962,
+        "1": 30240
+      }
+    },
+    "rms_gate": {
+      "count": 30,
+      "sum_ns": 86085,
+      "gpu_ns": {
+        "1": 29026,
+        "0": 57059
+      }
+    },
+    "splitKreduce_kernel": {
+      "count": 80,
+      "sum_ns": 85376,
+      "gpu_ns": {
+        "1": 42464,
+        "0": 42912
+      }
+    },
+    "convolve": {
+      "count": 30,
+      "sum_ns": 81152,
+      "gpu_ns": {
+        "0": 54176,
+        "1": 26976
+      }
+    },
+    "combine_residual": {
+      "count": 80,
+      "sum_ns": 62304,
+      "gpu_ns": {
+        "1": 31008,
+        "0": 31296
+      }
+    },
+    "shared_swiglu": {
+      "count": 40,
+      "sum_ns": 53984,
+      "gpu_ns": {
+        "1": 28192,
+        "0": 25792
+      }
+    },
+    "head_up": {
+      "count": 1,
+      "sum_ns": 53249,
+      "gpu_ns": {
+        "1": 53249
+      }
+    },
+    "routed_swiglu": {
+      "count": 40,
+      "sum_ns": 45184,
+      "gpu_ns": {
+        "0": 23072,
+        "1": 22112
+      }
+    },
+    "f014_combine_validate": {
+      "count": 40,
+      "sum_ns": 43232,
+      "gpu_ns": {
+        "0": 21696,
+        "1": 21536
+      }
+    },
+    "routed_aggregate": {
+      "count": 40,
+      "sum_ns": 34208,
+      "gpu_ns": {
+        "0": 17088,
+        "1": 17120
+      }
+    },
+    "validate_route": {
+      "count": 40,
+      "sum_ns": 31200,
+      "gpu_ns": {
+        "0": 16288,
+        "1": 14912
+      }
+    },
+    "attend_splits": {
+      "count": 10,
+      "sum_ns": 25984,
+      "gpu_ns": {
+        "1": 25984
+      }
+    },
+    "round_routed_input": {
+      "count": 40,
+      "sum_ns": 24289,
+      "gpu_ns": {
+        "0": 12097,
+        "1": 12192
+      }
+    },
+    "accumulate_status": {
+      "count": 40,
+      "sum_ns": 23073,
+      "gpu_ns": {
+        "0": 11745,
+        "1": 11328
+      }
+    },
+    "gate_output": {
+      "count": 10,
+      "sum_ns": 17152,
+      "gpu_ns": {
+        "1": 17152
+      }
+    },
+    "head_normalize": {
+      "count": 1,
+      "sum_ns": 15105,
+      "gpu_ns": {
+        "1": 15105
+      }
+    },
+    "merge_splits": {
+      "count": 10,
+      "sum_ns": 14464,
+      "gpu_ns": {
+        "1": 14464
+      }
+    },
+    "store_token": {
+      "count": 10,
+      "sum_ns": 10081,
+      "gpu_ns": {
+        "1": 10081
+      }
+    },
+    "append_index_key": {
+      "count": 10,
+      "sum_ns": 7296,
+      "gpu_ns": {
+        "1": 7296
+      }
+    }
+  }
+}
