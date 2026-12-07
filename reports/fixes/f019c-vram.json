@@ -1,0 +1,293 @@
+{
+  "samples": [
+    {
+      "comparison": "f019c-vs-f019",
+      "run": "baseline-512-1",
+      "gpu_used_peak_mib": [
+        12313,
+        12026
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f019",
+      "run": "device-512-1",
+      "gpu_used_peak_mib": [
+        12363,
+        12076
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f019",
+      "run": "device-512-2",
+      "gpu_used_peak_mib": [
+        12363,
+        12076
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f019",
+      "run": "baseline-512-2",
+      "gpu_used_peak_mib": [
+        12313,
+        12026
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f019",
+      "run": "baseline-512-3",
+      "gpu_used_peak_mib": [
+        12313,
+        12026
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f019",
+      "run": "device-512-3",
+      "gpu_used_peak_mib": [
+        12359,
+        12072
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f019",
+      "run": "baseline-4096-1",
+      "gpu_used_peak_mib": [
+        12313,
+        12186
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f019",
+      "run": "device-4096-1",
+      "gpu_used_peak_mib": [
+        12363,
+        12236
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f019",
+      "run": "device-4096-2",
+      "gpu_used_peak_mib": [
+        12363,
+        12236
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f019",
+      "run": "baseline-4096-2",
+      "gpu_used_peak_mib": [
+        12313,
+        12186
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f019",
+      "run": "baseline-4096-3",
+      "gpu_used_peak_mib": [
+        12313,
+        12186
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f019",
+      "run": "device-4096-3",
+      "gpu_used_peak_mib": [
+        12363,
+        12236
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f019",
+      "run": "baseline-8192-1",
+      "gpu_used_peak_mib": [
+        12313,
+        12288
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f019",
+      "run": "device-8192-1",
+      "gpu_used_peak_mib": [
+        12363,
+        12338
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f019",
+      "run": "device-8192-2",
+      "gpu_used_peak_mib": [
+        12363,
+        12338
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f019",
+      "run": "baseline-8192-2",
+      "gpu_used_peak_mib": [
+        12313,
+        12288
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f019",
+      "run": "baseline-8192-3",
+      "gpu_used_peak_mib": [
+        12309,
+        12284
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f019",
+      "run": "device-8192-3",
+      "gpu_used_peak_mib": [
+        12363,
+        12336
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f014",
+      "run": "baseline-512-1",
+      "gpu_used_peak_mib": [
+        12305,
+        12018
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f014",
+      "run": "device-512-1",
+      "gpu_used_peak_mib": [
+        12363,
+        12072
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f014",
+      "run": "device-512-2",
+      "gpu_used_peak_mib": [
+        12359,
+        12072
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f014",
+      "run": "baseline-512-2",
+      "gpu_used_peak_mib": [
+        12305,
+        12018
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f014",
+      "run": "baseline-512-3",
+      "gpu_used_peak_mib": [
+        12305,
+        12018
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f014",
+      "run": "device-512-3",
+      "gpu_used_peak_mib": [
+        12359,
+        12072
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f014",
+      "run": "baseline-4096-1",
+      "gpu_used_peak_mib": [
+        12305,
+        12180
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f014",
+      "run": "device-4096-1",
+      "gpu_used_peak_mib": [
+        12363,
+        12236
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f014",
+      "run": "device-4096-2",
+      "gpu_used_peak_mib": [
+        12363,
+        12236
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f014",
+      "run": "baseline-4096-2",
+      "gpu_used_peak_mib": [
+        12305,
+        12180
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f014",
+      "run": "baseline-4096-3",
+      "gpu_used_peak_mib": [
+        12305,
+        12180
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f014",
+      "run": "device-4096-3",
+      "gpu_used_peak_mib": [
+        12363,
+        12236
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f014",
+      "run": "baseline-8192-1",
+      "gpu_used_peak_mib": [
+        12305,
+        12280
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f014",
+      "run": "device-8192-1",
+      "gpu_used_peak_mib": [
+        12363,
+        12338
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f014",
+      "run": "device-8192-2",
+      "gpu_used_peak_mib": [
+        12363,
+        12338
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f014",
+      "run": "baseline-8192-2",
+      "gpu_used_peak_mib": [
+        12305,
+        12280
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f014",
+      "run": "baseline-8192-3",
+      "gpu_used_peak_mib": [
+        12305,
+        12280
+      ]
+    },
+    {
+      "comparison": "f019c-vs-f014",
+      "run": "device-8192-3",
+      "gpu_used_peak_mib": [
+        12363,
+        12338
+      ]
+    }
+  ],
+  "note": "includes pre-existing service GPU use; NVML sampling"
+}

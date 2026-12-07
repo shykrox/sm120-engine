@@ -131,3 +131,7 @@ Sur un historique forcé à préfixes initiaux 4K et 8K, les 18 scénarios de v�
 ## Correctif F019B
 
 Les couches 0 et 1 du prefill multi-token utilisent une frontière HC–MoE–HC device-to-device sous option expérimentale. Les routes, sorties et résidus des témoins réels sont exacts ; rollback, erreurs et memcheck ciblé passent. Les autres couches conservent F019. [Rapport](reports/fixes/f019b.md)
+
+## Correctif F019C
+
+Le MoE groupé résident couvre 40 couches et les résidus traversent les couches par P2P, avec frontières hôte PLE et sortie. Sur l'historique testé, les états, caches QSA valides et logits sont identiques ; les trois paires à chaud montrent un prefill F019C plus rapide que F019. Le chemin reste expérimental. [Rapport](reports/fixes/f019c.md)

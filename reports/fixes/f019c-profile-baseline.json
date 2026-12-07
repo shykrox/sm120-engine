@@ -1,0 +1,34 @@
+{
+  "scope": "one instrumented chunk; copy durations may overlap",
+  "chunk_wall_ns": 362213494,
+  "copies": [
+    {
+      "kind": "CUDA_MEMCPY_KIND_HTOD",
+      "src": null,
+      "dst": null,
+      "count": 6504,
+      "bytes": 147345408,
+      "sum_duration_ns": 6614152
+    },
+    {
+      "kind": "CUDA_MEMCPY_KIND_DTOH",
+      "src": null,
+      "dst": null,
+      "count": 5304,
+      "bytes": 106199200,
+      "sum_duration_ns": 4356012
+    },
+    {
+      "kind": "CUDA_MEMCPY_KIND_DTOD",
+      "src": null,
+      "dst": null,
+      "count": 2560,
+      "bytes": 20971520,
+      "sum_duration_ns": 1450259
+    }
+  ],
+  "synchronizations": {
+    "cudaStreamSynchronize_v3020": 3944,
+    "cudaStreamWaitEvent_v3020": 16960
+  }
+}

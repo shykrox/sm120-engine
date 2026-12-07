@@ -135,3 +135,4 @@ F016-VERIFY	speculative_decoding_specialist	Review	reports/fixes/f016-verifier.m
 F017-GDN	cuda_kernel_specialist	Review	reports/fixes/f017.md	GDN résident chunk passe le strict court ; divergences de logits longues et régression de temps restent ouvertes
 F019-VERIFY	cuda_kernel_specialist	Review	reports/fixes/f019.md	Vérificateur et caches QSA valides comparés sur un historique à 4K et 8K ; pipeline résident non intégré
 F019B-MOE	cuda_kernel_specialist	Review	reports/fixes/f019b.md	Chemin HC-MoE device-to-device testé sur les couches 0 et 1 ; autres couches et trafic CUDA global restent à qualifier
+F019C-PIPELINE	cuda_kernel_specialist	Review	reports/fixes/f019c.md	Pipeline multi-token résident expérimental sur 40 couches ; poursuivre qualification de prompts et états en contexte étendu
