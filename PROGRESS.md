@@ -127,3 +127,7 @@ Le chemin expérimental réutilise le GDN CUDA résident dans les chunks et pass
 ## Correctif F019 — qualification préalable
 
 Sur un historique forcé à préfixes initiaux 4K et 8K, les 18 scénarios de vérification M=2,4,8 passent pour les états journalisés, les caches QSA valides, les logits acceptés et une continuation. La frontière multi-token HC/MoE par l'hôte reste présente : F019 est incomplet. [Rapport](reports/fixes/f019.md)
+
+## Correctif F019B
+
+Les couches 0 et 1 du prefill multi-token utilisent une frontière HC–MoE–HC device-to-device sous option expérimentale. Les routes, sorties et résidus des témoins réels sont exacts ; rollback, erreurs et memcheck ciblé passent. Les autres couches conservent F019. [Rapport](reports/fixes/f019b.md)
