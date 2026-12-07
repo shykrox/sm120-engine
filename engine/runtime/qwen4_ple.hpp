@@ -25,6 +25,7 @@ private:
     const detail::Json* table_;
     size_t hidden_, streams_, wide_, ngram_, heads_per_order_, embed_, row_width_, taps_;
     size_t history_, oldest_ = 0;
+    uint64_t revision_ = 0;
     uint64_t scale_plane_;
     uint32_t eos_;
     float epsilon_;
@@ -99,13 +100,13 @@ private:
         return (value >= 0 ? 1.0f : exponential) / (1.0f + exponential);
     }
 
-    std::vector<uint64_t> row_ids(uint64_t token) const {
+    std::vector<uint64_t> row_ids(uint64_t token, std::span<const uint32_t> tokens) const {
         std::vector<uint64_t> rows;
         rows.reserve(heads_.size());
         uint64_t mixed = token * multipliers_.front();
         bool closed = false;
         for (size_t back = 1; back < ngram_; ++back) {
-            const uint64_t previous = tokens_[back - 1];
+            const uint64_t previous = tokens[back - 1];
             closed = closed || previous == eos_;
             mixed ^= (closed ? eos_ : previous) * multipliers_[back];
             const size_t first = (back - 1) * heads_per_order_;
@@ -233,13 +234,16 @@ public:
         std::ranges::fill(tokens_, eos_);
         std::ranges::fill(convolution_state_, 0);
         oldest_ = 0;
+        ++revision_;
     }
 
+private:
     // residual is stream-major at the PLE block entrance. State advances after a successful apply.
-    void apply(uint64_t token, std::span<float> residual, Trace* trace = nullptr) {
+    void apply_state(uint64_t token, std::span<float> residual, std::vector<uint32_t>& tokens,
+                     std::vector<uint16_t>& convolution_state, size_t& oldest, Trace* trace = nullptr) {
         if (token >= pack_.configuration().at("vocab_size").integer() || residual.size() != wide_)
             throw std::runtime_error("invalid Qwen4 PLE input");
-        auto rows = row_ids(token);
+        auto rows = row_ids(token, tokens);
         auto embedding = gather(rows);
         const auto key = key_.forward(embedding);
         const auto value = value_.forward(embedding);
@@ -263,10 +267,10 @@ public:
 
         std::vector<float> convolution(wide_);
         for (size_t tap = 0; tap + 1 < taps_; ++tap) {
-            const size_t row = (oldest_ + tap * ngram_) % history_;
+            const size_t row = (oldest + tap * ngram_) % history_;
             for (size_t channel = 0; channel < wide_; ++channel)
                 convolution[channel] += convolution_[tap * wide_ + channel] *
-                                        from_bf16(convolution_state_[row * wide_ + channel]);
+                                        from_bf16(convolution_state[row * wide_ + channel]);
         }
         for (size_t channel = 0; channel < wide_; ++channel) {
             float& sum = convolution[channel];
@@ -278,17 +282,76 @@ public:
         }
 
         if (history_) {
-            std::ranges::transform(normalized, convolution_state_.begin() + oldest_ * wide_, bf16_bits);
-            oldest_ = (oldest_ + 1) % history_;
+            std::ranges::transform(normalized, convolution_state.begin() + oldest * wide_, bf16_bits);
+            oldest = (oldest + 1) % history_;
         }
-        std::copy_backward(tokens_.begin(), tokens_.end() - 1, tokens_.end());
-        tokens_.front() = static_cast<uint32_t>(token);
+        std::copy_backward(tokens.begin(), tokens.end() - 1, tokens.end());
+        tokens.front() = static_cast<uint32_t>(token);
         std::ranges::copy(input, residual.begin());
         if (trace) {
             *trace = {std::move(rows), std::move(embedding), concatenated(key, value), std::move(gates),
                       std::move(gated), std::move(normalized), std::move(convolution)};
         }
     }
+public:
+    void apply(uint64_t token, std::span<float> residual, Trace* trace = nullptr) {
+        apply_state(token, residual, tokens_, convolution_state_, oldest_, trace);
+        ++revision_;
+    }
+
+    struct TreeState {
+        std::vector<uint32_t> tokens;
+        std::vector<uint16_t> convolution;
+        size_t oldest = 0;
+        bool operator==(const TreeState&) const = default;
+    };
+    struct TreeResult {
+        const Qwen4Ple* owner = nullptr;
+        uint64_t revision = 0;
+        TreeState prefix;
+        std::vector<TreeState> states;
+        std::vector<float> output;
+        std::vector<Trace> traces;
+    };
+
+    TreeResult forward_tree(std::span<const int> parents, std::span<const uint64_t> ids,
+                            std::span<const float> residuals) {
+        if (parents.empty() || parents.size() > 8 || ids.size() != parents.size() ||
+            parents.front() != -1 || residuals.size() != parents.size() * wide_)
+            throw std::invalid_argument("invalid Qwen4 PLE tree");
+        for (size_t i = 1; i < parents.size(); ++i)
+            if (parents[i] < 0 || static_cast<size_t>(parents[i]) >= i)
+                throw std::invalid_argument("invalid Qwen4 PLE parent");
+        TreeResult result;
+        result.owner = this;
+        result.revision = revision_;
+        result.prefix = {tokens_, convolution_state_, oldest_};
+        result.output.assign(residuals.begin(), residuals.end());
+        result.states.reserve(parents.size());
+        result.traces.resize(parents.size());
+        for (size_t i = 0; i < parents.size(); ++i) {
+            TreeState state = parents[i] < 0 ? result.prefix : result.states[parents[i]];
+            apply_state(ids[i], std::span(result.output).subspan(i * wide_, wide_),
+                        state.tokens, state.convolution, state.oldest, &result.traces[i]);
+            result.states.push_back(std::move(state));
+        }
+        return result;
+    }
+
+    void commit_tree(const TreeResult& result, size_t node) {
+        if (result.owner != this || result.revision != revision_ || node >= result.states.size() ||
+            result.prefix != TreeState{tokens_, convolution_state_, oldest_})
+            throw std::invalid_argument("stale or foreign Qwen4 PLE tree");
+        const auto& state = result.states[node];
+        if (state.tokens.size() != tokens_.size() || state.convolution.size() != convolution_state_.size() ||
+            (history_ && state.oldest >= history_))
+            throw std::invalid_argument("invalid Qwen4 PLE tree state");
+        std::ranges::copy(state.tokens, tokens_.begin());
+        std::ranges::copy(state.convolution, convolution_state_.begin());
+        oldest_ = state.oldest;
+        ++revision_;
+    }
+
 };
 
 } // namespace sm120
