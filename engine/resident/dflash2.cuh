@@ -751,20 +751,32 @@ public:
             if(trace) check(cudaMemcpyAsync(trace_layers.data()+i*count*c.hidden,norm.get(),count*c.hidden*sizeof(BF16),cudaMemcpyDeviceToHost,stream), "trace DFlash layer norms");
         }
         const auto* hidden = norm.get() + c.hidden;
-        if constexpr (requires { rank.project_draft_logits(hidden, logits.get(), slots, c.vocab, c.hidden); }) {
-            rank.project_draft_logits(hidden, logits.get(), slots, c.vocab, c.hidden);
-        } else {
-            project(hidden, rank.head ? rank.head.get() : rank.embedding.get(), logits.get(), slots, c.vocab, c.hidden);
+        bool resident_top16 = false;
+        if constexpr (requires {
+            rank.project_draft_top16(hidden, slots, c.vocab, c.hidden,
+                                     candidate_ids.get(), unary.get(), logits.get());
+        }) {
+            if (c.qwen4 && c.top_k == 16)
+                resident_top16 = rank.project_draft_top16(hidden, slots, c.vocab, c.hidden,
+                                                          candidate_ids.get(), unary.get(),
+                                                          trace ? logits.get() : nullptr);
+        }
+        if (!resident_top16) {
+            if constexpr (requires { rank.project_draft_logits(hidden, logits.get(), slots, c.vocab, c.hidden); }) {
+                rank.project_draft_logits(hidden, logits.get(), slots, c.vocab, c.hidden);
+            } else {
+                project(hidden, rank.head ? rank.head.get() : rank.embedding.get(), logits.get(), slots, c.vocab, c.hidden);
+            }
         }
         if(c.qwen4) project_float(hidden, projection.get(), selector_hidden_float.get(), slots, c.rank, c.hidden);
         else project(hidden, projection.get(), selector_hidden.get(), slots, c.rank, c.hidden);
-        if (candidate_tiles) {
+        if (!resident_top16 && candidate_tiles) {
             top_candidate_tiles<<<dim3(candidate_tiles, slots), block, 0, stream>>>(
                 logits.get(), tile_ids.get(), int(c.vocab), int(c.top_k));
             const int tile_entries = int(candidate_tiles * c.top_k);
             top_candidates<true><<<slots, block, 0, stream>>>(
                 logits.get(), candidate_ids.get(), unary.get(), int(c.vocab), int(c.top_k), tile_ids.get(), tile_entries);
-        } else {
+        } else if (!resident_top16) {
             top_candidates<false><<<slots, block, 0, stream>>>(
                 logits.get(), candidate_ids.get(), unary.get(), int(c.vocab), int(c.top_k));
         }

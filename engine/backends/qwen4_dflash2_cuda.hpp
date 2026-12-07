@@ -6,6 +6,7 @@
 namespace sm120 {
 struct Qwen4Dflash2Traffic {
     uint64_t weights_h2d=0, embedding_h2d=0, head_hidden_d2h=0, head_logits_h2d=0, captures=0;
+    uint64_t draft_head_batches=0;
 };
 struct Qwen4Dflash2Candidate { int token; double log_probability; };
 struct Qwen4Dflash2Trace {

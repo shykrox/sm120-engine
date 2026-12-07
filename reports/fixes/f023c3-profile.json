@@ -1,0 +1,188 @@
+{
+  "scope": "whole instrumented process including loading, warmup, prompt, draft and 16 emitted tokens; GPU durations may overlap",
+  "reference": {
+    "copies": [
+      {
+        "kind": "Host-to-Device",
+        "count": 4374,
+        "bytes": 22283380480
+      },
+      {
+        "kind": "Device-to-Host",
+        "count": 1165,
+        "bytes": 60277280
+      },
+      {
+        "kind": "Device-to-Device",
+        "count": 21020,
+        "bytes": 4655400960
+      },
+      {
+        "kind": "Peer-to-Peer",
+        "count": 2285,
+        "bytes": 75038720
+      }
+    ],
+    "transfers_by_size": [
+      {
+        "kind": "Host-to-Device",
+        "bytes_each": 3476480,
+        "count": 5,
+        "sum_gpu_ns": 622666
+      },
+      {
+        "kind": "Device-to-Host",
+        "bytes_each": 4,
+        "count": 245,
+        "sum_gpu_ns": 124483
+      },
+      {
+        "kind": "Device-to-Host",
+        "bytes_each": 28672,
+        "count": 5,
+        "sum_gpu_ns": 8608
+      },
+      {
+        "kind": "Device-to-Host",
+        "bytes_each": 496640,
+        "count": 110,
+        "sum_gpu_ns": 2384738
+      }
+    ],
+    "host_synchronizations": {
+      "cudaDeviceSynchronize_v3020": 164,
+      "cudaEventSynchronize_v3020": 600,
+      "cudaStreamSynchronize_v3020": 4796
+    },
+    "head_kernels": [
+      {
+        "name": "sm120::resident::dflash2::select_path_float(const float *, const __nv_bfloat16 *, const __nv_bfloat16 *, const int *, const float *, int *, int, unsigned long, int, unsigned long)",
+        "count": 5,
+        "sum_gpu_ns": 78625
+      },
+      {
+        "name": "sm120::resident::dflash2::top_candidate_tiles(const __nv_bfloat16 *, int *, int, int)",
+        "count": 5,
+        "sum_gpu_ns": 192644
+      },
+      {
+        "name": "void sm120::<unnamed>::q6_vocabulary<(unsigned long)1>(const float *, const unsigned int *, const unsigned short *, const __half *, float *, unsigned long, unsigned long)",
+        "count": 110,
+        "sum_gpu_ns": 31631141
+      },
+      {
+        "name": "void sm120::<unnamed>::q6_vocabulary<(unsigned long)8>(const float *, const unsigned int *, const unsigned short *, const __half *, float *, unsigned long, unsigned long)",
+        "count": 10,
+        "sum_gpu_ns": 21696296
+      },
+      {
+        "name": "void sm120::resident::dflash2::top_candidates<(bool)1>(const __nv_bfloat16 *, int *, float *, int, int, const int *, int)",
+        "count": 5,
+        "sum_gpu_ns": 193092
+      }
+    ]
+  },
+  "resident": {
+    "copies": [
+      {
+        "kind": "Host-to-Device",
+        "count": 4299,
+        "bytes": 22265424640
+      },
+      {
+        "kind": "Device-to-Host",
+        "count": 1100,
+        "bytes": 25369160
+      },
+      {
+        "kind": "Device-to-Device",
+        "count": 21020,
+        "bytes": 4655400960
+      },
+      {
+        "kind": "Peer-to-Peer",
+        "count": 2300,
+        "bytes": 75329940
+      }
+    ],
+    "transfers_by_size": [
+      {
+        "kind": "Device-to-Host",
+        "bytes_each": 4,
+        "count": 255,
+        "sum_gpu_ns": 137058
+      },
+      {
+        "kind": "Device-to-Host",
+        "bytes_each": 496640,
+        "count": 40,
+        "sum_gpu_ns": 836747
+      },
+      {
+        "kind": "Peer-to-Peer",
+        "bytes_each": 4,
+        "count": 5,
+        "sum_gpu_ns": 4224
+      },
+      {
+        "kind": "Peer-to-Peer",
+        "bytes_each": 896,
+        "count": 5,
+        "sum_gpu_ns": 3776
+      },
+      {
+        "kind": "Peer-to-Peer",
+        "bytes_each": 57344,
+        "count": 5,
+        "sum_gpu_ns": 11200
+      }
+    ],
+    "host_synchronizations": {
+      "cudaDeviceSynchronize_v3020": 164,
+      "cudaEventSynchronize_v3020": 600,
+      "cudaStreamSynchronize_v3020": 4726
+    },
+    "head_kernels": [
+      {
+        "name": "sm120::<unnamed>::draft_merge_top(const sm120::<unnamed>::DraftCandidate *, const sm120::<unnamed>::DraftCandidate *, int *, float *)",
+        "count": 5,
+        "sum_gpu_ns": 8832
+      },
+      {
+        "name": "sm120::<unnamed>::draft_shard_top(const sm120::<unnamed>::DraftCandidate *, sm120::<unnamed>::DraftCandidate *, unsigned long)",
+        "count": 10,
+        "sum_gpu_ns": 117440
+      },
+      {
+        "name": "sm120::<unnamed>::draft_tile_top(const float *, sm120::<unnamed>::DraftCandidate *, int *, unsigned long, unsigned long, unsigned long)",
+        "count": 10,
+        "sum_gpu_ns": 314440
+      },
+      {
+        "name": "sm120::<unnamed>::draft_unpack(const __nv_bfloat16 *, float *, unsigned long)",
+        "count": 5,
+        "sum_gpu_ns": 3648
+      },
+      {
+        "name": "sm120::resident::dflash2::select_path_float(const float *, const __nv_bfloat16 *, const __nv_bfloat16 *, const int *, const float *, int *, int, unsigned long, int, unsigned long)",
+        "count": 5,
+        "sum_gpu_ns": 78658
+      },
+      {
+        "name": "void sm120::<unnamed>::q6_vocabulary<(unsigned long)1>(const float *, const unsigned int *, const unsigned short *, const __half *, float *, unsigned long, unsigned long)",
+        "count": 40,
+        "sum_gpu_ns": 11562250
+      },
+      {
+        "name": "void sm120::<unnamed>::q6_vocabulary<(unsigned long)7>(const float *, const unsigned int *, const unsigned short *, const __half *, float *, unsigned long, unsigned long)",
+        "count": 10,
+        "sum_gpu_ns": 18985243
+      },
+      {
+        "name": "void sm120::<unnamed>::q6_vocabulary<(unsigned long)8>(const float *, const unsigned int *, const unsigned short *, const __half *, float *, unsigned long, unsigned long)",
+        "count": 10,
+        "sum_gpu_ns": 21686181
+      }
+    ]
+  }
+}

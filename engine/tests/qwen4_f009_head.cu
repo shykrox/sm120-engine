@@ -50,6 +50,71 @@ public:
     }
 };
 
+// The draft uses the entire vocabulary, independent of the public-ID mask.
+// Zero activations force ties across both Q6 shards and exercise the merge's
+// global ID ordering without altering any checkpoint weights.
+void check_draft_top16(sm120::Qwen4CudaHead& lower, sm120::Qwen4CudaHead& upper,
+                       size_t hidden, size_t vocab) {
+    int previous = 0;
+    check(cudaGetDevice(&previous));
+    check(cudaSetDevice(0));
+    struct Resources {
+        uint16_t *input = nullptr, *diagnostic = nullptr;
+        int* ids = nullptr;
+        float* scores = nullptr;
+        cudaStream_t stream = nullptr;
+        int previous;
+        ~Resources() {
+            cudaSetDevice(0);
+            if (stream) cudaStreamSynchronize(stream);
+            cudaFree(scores); cudaFree(ids); cudaFree(diagnostic); cudaFree(input);
+            if (stream) cudaStreamDestroy(stream);
+            cudaSetDevice(previous);
+        }
+    } r{.previous=previous};
+    constexpr size_t count=7, top=16;
+    check(cudaStreamCreateWithFlags(&r.stream,cudaStreamNonBlocking));
+    check(cudaMalloc(&r.input,count*hidden*sizeof(uint16_t)));
+    check(cudaMalloc(&r.diagnostic,count*vocab*sizeof(uint16_t)));
+    check(cudaMalloc(&r.ids,count*top*sizeof(int)));
+    check(cudaMalloc(&r.scores,count*top*sizeof(float)));
+    std::vector<uint16_t> activations(count*hidden), full(count*vocab);
+    std::vector<int> ids(count*top);
+    std::vector<float> scores(count*top);
+    auto upload = [&] {
+        check(cudaMemcpyAsync(r.input,activations.data(),activations.size()*sizeof(uint16_t),
+                              cudaMemcpyHostToDevice,r.stream));
+    };
+    auto call = [&] {
+        lower.project_draft_top16(r.input,count,vocab,hidden,static_cast<void*>(r.stream),
+                                  upper,r.ids,r.scores,r.diagnostic);
+    };
+    auto verify_zero = [&] {
+        upload(); call();
+        check(cudaMemcpyAsync(ids.data(),r.ids,ids.size()*sizeof(int),cudaMemcpyDeviceToHost,r.stream));
+        check(cudaMemcpyAsync(scores.data(),r.scores,scores.size()*sizeof(float),cudaMemcpyDeviceToHost,r.stream));
+        check(cudaMemcpyAsync(full.data(),r.diagnostic,full.size()*sizeof(uint16_t),cudaMemcpyDeviceToHost,r.stream));
+        check(cudaStreamSynchronize(r.stream));
+        for(size_t slot=0;slot<count;++slot)
+            for(size_t k=0;k<top;++k)
+                require(ids[slot*top+k]==int(k) && scores[slot*top+k]==0.0f,
+                        "draft top-16 global tie or score differs");
+        for(uint16_t bits:full)
+            require((bits & 0x7fffU)==0,"draft zero diagnostic logits differ");
+    };
+    verify_zero();
+    for(uint16_t invalid : {uint16_t(0x7fc0),uint16_t(0x7f80)}) {
+        activations[hidden]=invalid;
+        upload();
+        bool rejected=false;
+        try { call(); } catch(const std::runtime_error&) { rejected=true; }
+        require(rejected,"draft head accepted nonfinite logits");
+        activations[hidden]=0;
+        verify_zero();
+    }
+    std::cout << "draft Q6 top-16 global ties, full logits and nonfinite recovery PASS\n";
+}
+
 } // namespace
 
 int main(int argc, char** argv) try {
@@ -65,6 +130,7 @@ int main(int argc, char** argv) try {
     upper.set_public_ids(policy.public_ids);
     upper.enable_resident(lower);
     const size_t hidden = pack.hidden_size();
+    check_draft_top16(lower,upper,hidden,vocab);
     if (argc == 3) {
         const DeviceResidual buffer(8 * 4 * hidden);
         std::vector<float> input(8 * 4 * hidden);

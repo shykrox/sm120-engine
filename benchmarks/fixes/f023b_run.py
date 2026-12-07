@@ -10,6 +10,7 @@ p.add_argument('binary',type=Path); p.add_argument('target',type=Path); p.add_ar
 p.add_argument('config',type=Path); p.add_argument('manifest',type=Path)
 p.add_argument('--prefix',type=int); p.add_argument('--oracle-dump',action='store_true'); p.add_argument('--reverse',action='store_true'); p.add_argument('--memcheck',action='store_true'); p.add_argument('--timeout',type=int,default=1200)
 p.add_argument('--ids',type=int,nargs='+',help='append explicit input token IDs for compatible capture binaries')
+p.add_argument('--resident-draft-head',action='store_true')
 a=p.parse_args()
 if a.timeout<=0 or a.manifest.exists(): p.error('invalid timeout or manifest exists')
 binary,target,draft,config=(x.resolve(strict=True) for x in (a.binary,a.target,a.draft_pack,a.config))
@@ -18,6 +19,7 @@ cmd=['podman','run','--rm','--name',name,'--network=none','--pull=never','--read
      '--device','nvidia.com/gpu=all','-v',f'{binary.parent}:/binary:ro,z',
      '-v',f'{target.parent}:/target:ro,z','-v',f'{draft.parent}:/draft:ro,z',
      '-v',f'{config.parent}:/config:ro,z']
+if a.resident_draft_head: cmd += ['--env','SM120_F023C3_DRAFT_HEAD=1']
 if a.memcheck:
     cmd+=['--entrypoint','/usr/local/cuda/bin/compute-sanitizer',guard.IMAGE,'--tool','memcheck',
           '--report-api-errors','no','--error-exitcode','42',f'/binary/{binary.name}']

@@ -6,10 +6,12 @@
 #include <cuda_bf16.h>
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
+#include <math_constants.h>
 #include <thrust/iterator/counting_iterator.h>
 #include <thrust/iterator/transform_iterator.h>
 
 #include <cfloat>
+#include <climits>
 
 namespace sm120 {
 namespace {
@@ -166,6 +168,102 @@ __global__ void q6_vocabulary(const float* __restrict__ activation,
 
 constexpr unsigned missing_row = 0xffffffffu;
 
+constexpr size_t draft_k = 16;
+constexpr size_t draft_tile = 2048;
+constexpr unsigned draft_threads = 256;
+struct DraftCandidate { float score; int id; };
+
+__device__ bool draft_better(DraftCandidate a, DraftCandidate b) {
+    return a.score > b.score || (a.score == b.score && a.id < b.id);
+}
+__device__ bool draft_after(DraftCandidate previous, DraftCandidate value) {
+    return previous.score > value.score || (previous.score == value.score && previous.id < value.id);
+}
+
+__global__ void draft_unpack(const __nv_bfloat16* input, float* output, size_t count) {
+    const size_t i = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
+    if (i < count) output[i] = __bfloat162float(input[i]);
+}
+
+// Every finite Q6 value is scanned, including vocabulary IDs outside the
+// target model's public-token mask. This matches the historical draft head.
+__global__ void draft_tile_top(const float* logits, DraftCandidate* output, int* invalid,
+                               size_t rows, size_t first_row, size_t tiles) {
+    __shared__ DraftCandidate reduction[draft_threads];
+    __shared__ DraftCandidate previous;
+    const size_t token = blockIdx.y, tile = blockIdx.x;
+    const size_t begin = tile * draft_tile;
+    if (!threadIdx.x) previous = {CUDART_INF_F, -1};
+    __syncthreads();
+    for (size_t rank = 0; rank < draft_k; ++rank) {
+        DraftCandidate best{-CUDART_INF_F, INT_MAX};
+        for (size_t offset = threadIdx.x; offset < draft_tile && begin + offset < rows; offset += blockDim.x) {
+            const float score = logits[token * rows + begin + offset];
+            if (!isfinite(score)) { if (!rank) atomicExch(invalid, 1); continue; }
+            const DraftCandidate item{score, int(first_row + begin + offset)};
+            if (draft_after(previous, item) && draft_better(item, best)) best = item;
+        }
+        reduction[threadIdx.x] = best;
+        __syncthreads();
+        for (unsigned stride = blockDim.x / 2; stride; stride /= 2) {
+            if (threadIdx.x < stride && draft_better(reduction[threadIdx.x + stride], reduction[threadIdx.x]))
+                reduction[threadIdx.x] = reduction[threadIdx.x + stride];
+            __syncthreads();
+        }
+        if (!threadIdx.x) {
+            previous = reduction[0];
+            output[(token * tiles + tile) * draft_k + rank] = previous;
+        }
+        __syncthreads();
+    }
+}
+
+__global__ void draft_shard_top(const DraftCandidate* tiles, DraftCandidate* output, size_t entries) {
+    __shared__ DraftCandidate reduction[draft_threads];
+    __shared__ DraftCandidate previous;
+    const size_t token = blockIdx.x;
+    if (!threadIdx.x) previous = {CUDART_INF_F, -1};
+    __syncthreads();
+    for (size_t rank = 0; rank < draft_k; ++rank) {
+        DraftCandidate best{-CUDART_INF_F, INT_MAX};
+        for (size_t i = threadIdx.x; i < entries; i += blockDim.x) {
+            const auto item = tiles[token * entries + i];
+            if (item.id != INT_MAX && draft_after(previous, item) && draft_better(item, best)) best = item;
+        }
+        reduction[threadIdx.x] = best;
+        __syncthreads();
+        for (unsigned stride = blockDim.x / 2; stride; stride /= 2) {
+            if (threadIdx.x < stride && draft_better(reduction[threadIdx.x + stride], reduction[threadIdx.x]))
+                reduction[threadIdx.x] = reduction[threadIdx.x + stride];
+            __syncthreads();
+        }
+        if (!threadIdx.x) { previous = reduction[0]; output[token * draft_k + rank] = previous; }
+        __syncthreads();
+    }
+}
+
+__global__ void draft_merge_top(const DraftCandidate* local, const DraftCandidate* remote,
+                                int* ids, float* unary) {
+    if (threadIdx.x) return;
+    const size_t token = blockIdx.x;
+    size_t i = 0, j = 0;
+    for (size_t k = 0; k < draft_k; ++k) {
+        const auto a = i < draft_k ? local[token * draft_k + i] : DraftCandidate{-CUDART_INF_F, INT_MAX};
+        const auto b = j < draft_k ? remote[token * draft_k + j] : DraftCandidate{-CUDART_INF_F, INT_MAX};
+        const bool take_local = draft_better(a, b);
+        const auto item = take_local ? a : b;
+        if (take_local) ++i; else ++j;
+        ids[token * draft_k + k] = item.id == INT_MAX ? -1 : item.id;
+        unary[token * draft_k + k] = item.score;
+    }
+}
+
+__global__ void draft_pack_logits(const float* input, __nv_bfloat16* output,
+                                  size_t rows, size_t vocab, size_t first_row) {
+    const size_t i = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
+    if (i < rows) output[size_t(blockIdx.y) * vocab + first_row + i] = __float2bfloat16_rn(input[size_t(blockIdx.y) * rows + i]);
+}
+
 struct Candidate {
     float logit = -FLT_MAX;
     unsigned row = missing_row;
@@ -228,6 +326,19 @@ struct Qwen4CudaHead::Storage {
     float* batch_logits_read = nullptr;
     Candidate* batch_best = nullptr;
     Candidate* batch_best_read = nullptr;
+    float* draft_input = nullptr;
+    float* draft_logits = nullptr;
+    float* draft_remote_logits = nullptr;
+    DraftCandidate* draft_tiles = nullptr;
+    DraftCandidate* draft_top = nullptr;
+    DraftCandidate* draft_remote_top = nullptr;
+    int* draft_invalid = nullptr;
+    int* draft_remote_invalid = nullptr;
+    int* draft_invalid_host = nullptr;
+    cudaEvent_t draft_input_ready = nullptr;
+    cudaEvent_t draft_remote_ready = nullptr;
+    cudaEvent_t draft_producer_ready = nullptr;
+    bool draft_peer_ready = false;
 
     explicit Storage(int gpu) : device(gpu) {}
 
@@ -330,6 +441,40 @@ struct Qwen4CudaHead::Storage {
         }
     }
 
+    void prepare_draft() {
+        const DeviceScope current(device);
+        const size_t tiles = (rows + draft_tile - 1) / draft_tile;
+        if (!draft_input) check(cudaMalloc(&draft_input, head_batch_capacity * columns * sizeof(float)), "allocate draft Q6 input");
+        if (!draft_logits) check(cudaMalloc(&draft_logits, head_batch_capacity * rows * sizeof(float)), "allocate draft Q6 logits");
+        if (!draft_tiles) check(cudaMalloc(&draft_tiles, head_batch_capacity * tiles * draft_k * sizeof(DraftCandidate)), "allocate draft Q6 tile top");
+        if (!draft_top) check(cudaMalloc(&draft_top, head_batch_capacity * draft_k * sizeof(DraftCandidate)), "allocate draft Q6 shard top");
+        if (!draft_invalid) check(cudaMalloc(&draft_invalid, sizeof(int)), "allocate draft Q6 status");
+        if (!draft_input_ready) check(cudaEventCreateWithFlags(&draft_input_ready, cudaEventDisableTiming), "create draft input event");
+        if (!draft_remote_ready) check(cudaEventCreateWithFlags(&draft_remote_ready, cudaEventDisableTiming), "create draft result event");
+        if (!draft_producer_ready) check(cudaEventCreateWithFlags(&draft_producer_ready, cudaEventDisableTiming), "create draft producer event");
+    }
+
+    void launch_draft(size_t count) const {
+        switch (count) {
+        case 1: launch_projection<1>(draft_input, draft_logits); break;
+        case 2: launch_projection<2>(draft_input, draft_logits); break;
+        case 3: launch_projection<3>(draft_input, draft_logits); break;
+        case 4: launch_projection<4>(draft_input, draft_logits); break;
+        case 5: launch_projection<5>(draft_input, draft_logits); break;
+        case 6: launch_projection<6>(draft_input, draft_logits); break;
+        case 7: launch_projection<7>(draft_input, draft_logits); break;
+        case 8: launch_projection<8>(draft_input, draft_logits); break;
+        default: throw std::invalid_argument("invalid draft Q6 batch size");
+        }
+        const size_t tiles = (rows + draft_tile - 1) / draft_tile;
+        check(cudaMemsetAsync(draft_invalid, 0, sizeof(int), stream), "reset draft Q6 status");
+        draft_tile_top<<<dim3(tiles, count), draft_threads, 0, stream>>>(
+            draft_logits, draft_tiles, draft_invalid, rows, first_row, tiles);
+        check(cudaGetLastError(), "launch draft Q6 tile top-16");
+        draft_shard_top<<<count, draft_threads, 0, stream>>>(draft_tiles, draft_top, tiles * draft_k);
+        check(cudaGetLastError(), "launch draft Q6 shard top-16");
+    }
+
     void read_batch_output(size_t count, bool greedy) const {
         const DeviceScope current(device);
         if (greedy) {
@@ -392,6 +537,18 @@ struct Qwen4CudaHead::Storage {
             cudaFreeHost(invalid_read);
         if (batch_best_read)
             cudaFreeHost(batch_best_read);
+        if (draft_invalid_host) cudaFreeHost(draft_invalid_host);
+        if (draft_input_ready) cudaEventDestroy(draft_input_ready);
+        if (draft_remote_ready) cudaEventDestroy(draft_remote_ready);
+        if (draft_producer_ready) cudaEventDestroy(draft_producer_ready);
+        cudaFree(draft_input);
+        cudaFree(draft_logits);
+        cudaFree(draft_remote_logits);
+        cudaFree(draft_tiles);
+        cudaFree(draft_top);
+        cudaFree(draft_remote_top);
+        cudaFree(draft_invalid);
+        cudaFree(draft_remote_invalid);
         if (batch_logits_read)
             cudaFreeHost(batch_logits_read);
         if (batch_best)
@@ -701,6 +858,97 @@ std::vector<Qwen4CudaHeadResult> Qwen4CudaHead::evaluate_resident_batch(Qwen4Dev
         throw;
     }
     return result;
+}
+
+void Qwen4CudaHead::project_draft_top16(const void* input, size_t count, size_t vocab, size_t width,
+                                        void* producer_stream, Qwen4CudaHead& peer, int* ids, float* unary,
+                                        void* diagnostic_logits) {
+    auto& local = *weights_;
+    auto& remote = *peer.weights_;
+    if (&head_ != &peer.head_ || local.device != 0 || remote.device != 1 ||
+        local.first_row != 0 || remote.first_row != local.rows || local.rows + remote.rows != vocab ||
+        local.columns != width || remote.columns != width || !count || count > head_batch_capacity ||
+        !input || !ids || !unary || !producer_stream)
+        throw std::invalid_argument("invalid Qwen4 draft Q6 head geometry");
+    const DeviceScope current(local.device);
+    const auto validate_gpu0 = [](const void* ptr) {
+        cudaPointerAttributes attributes{};
+        check(cudaPointerGetAttributes(&attributes, ptr), "query draft head pointer");
+        if (attributes.type != cudaMemoryTypeDevice || attributes.device != 0)
+            throw std::invalid_argument("Qwen4 draft Q6 buffers must belong to GPU0");
+    };
+    validate_gpu0(input); validate_gpu0(ids); validate_gpu0(unary);
+    if (diagnostic_logits) validate_gpu0(diagnostic_logits);
+    if (!local.draft_peer_ready) {
+        for (int device : {0, 1}) {
+            const DeviceScope scope(device);
+            int accessible = 0;
+            check(cudaDeviceCanAccessPeer(&accessible, device, 1-device), "query draft Q6 P2P");
+            if (!accessible) throw std::runtime_error("Qwen4 draft Q6 requires bidirectional P2P");
+            const auto enabled = cudaDeviceEnablePeerAccess(1-device, 0);
+            if (enabled == cudaErrorPeerAccessAlreadyEnabled) cudaGetLastError();
+            else check(enabled, "enable draft Q6 P2P");
+        }
+        local.draft_peer_ready = true;
+    }
+    local.prepare_draft();
+    remote.prepare_draft();
+    if (!local.draft_remote_top)
+        check(cudaMalloc(&local.draft_remote_top, head_batch_capacity * draft_k * sizeof(DraftCandidate)), "allocate peer draft top");
+    if (!local.draft_remote_invalid)
+        check(cudaMalloc(&local.draft_remote_invalid, sizeof(int)), "allocate peer draft status");
+    if (!local.draft_invalid_host)
+        check(cudaMallocHost(&local.draft_invalid_host, 2 * sizeof(int)), "allocate pinned draft status");
+    if (diagnostic_logits && !local.draft_remote_logits)
+        check(cudaMalloc(&local.draft_remote_logits, head_batch_capacity * remote.rows * sizeof(float)), "allocate peer diagnostic logits");
+    try {
+        check(cudaEventRecord(local.draft_producer_ready, static_cast<cudaStream_t>(producer_stream)), "publish draft input");
+        check(cudaStreamWaitEvent(local.stream, local.draft_producer_ready, 0), "wait for draft input");
+        const size_t elements = count * width;
+        draft_unpack<<<(elements + 255) / 256, 256, 0, local.stream>>>(
+            static_cast<const __nv_bfloat16*>(input), local.draft_input, elements);
+        check(cudaGetLastError(), "unpack BF16 draft activation");
+        check(cudaEventRecord(local.draft_input_ready, local.stream), "publish unpacked draft input");
+        local.launch_draft(count);
+        {
+            const DeviceScope peer_scope(remote.device);
+            check(cudaStreamWaitEvent(remote.stream, local.draft_input_ready, 0), "wait for draft activation P2P");
+            check(cudaMemcpyPeerAsync(remote.draft_input, remote.device, local.draft_input, local.device,
+                                      elements * sizeof(float), remote.stream), "copy draft activation P2P");
+            remote.launch_draft(count);
+            check(cudaEventRecord(remote.draft_remote_ready, remote.stream), "publish peer draft top");
+        }
+        check(cudaStreamWaitEvent(local.stream, remote.draft_remote_ready, 0), "wait for peer draft top");
+        check(cudaMemcpyPeerAsync(local.draft_remote_top, local.device, remote.draft_top, remote.device,
+                                  count * draft_k * sizeof(DraftCandidate), local.stream), "copy peer draft top");
+        check(cudaMemcpyPeerAsync(local.draft_remote_invalid, local.device, remote.draft_invalid, remote.device,
+                                  sizeof(int), local.stream), "copy peer draft status");
+        draft_merge_top<<<count, 1, 0, local.stream>>>(local.draft_top, local.draft_remote_top, ids, unary);
+        check(cudaGetLastError(), "merge draft shard top-16");
+        if (diagnostic_logits) {
+            check(cudaMemcpyPeerAsync(local.draft_remote_logits, local.device, remote.draft_logits, remote.device,
+                                      count * remote.rows * sizeof(float), local.stream), "copy peer diagnostic logits");
+            auto* output = static_cast<__nv_bfloat16*>(diagnostic_logits);
+            draft_pack_logits<<<dim3((local.rows + 255) / 256, count), 256, 0, local.stream>>>(
+                local.draft_logits, output, local.rows, vocab, local.first_row);
+            check(cudaGetLastError(), "pack local draft diagnostic logits");
+            draft_pack_logits<<<dim3((remote.rows + 255) / 256, count), 256, 0, local.stream>>>(
+                local.draft_remote_logits, output, remote.rows, vocab, remote.first_row);
+            check(cudaGetLastError(), "pack peer draft diagnostic logits");
+        }
+        check(cudaMemcpyAsync(local.draft_invalid_host, local.draft_invalid, sizeof(int), cudaMemcpyDeviceToHost, local.stream), "read local draft Q6 status");
+        check(cudaMemcpyAsync(local.draft_invalid_host + 1, local.draft_remote_invalid, sizeof(int), cudaMemcpyDeviceToHost, local.stream), "read peer draft Q6 status");
+        const auto local_status = local.synchronize();
+        const auto remote_status = remote.synchronize();
+        check(local_status, "finish local draft Q6");
+        check(remote_status, "finish peer draft Q6");
+        if (local.draft_invalid_host[0] || local.draft_invalid_host[1])
+            throw std::runtime_error("non-finite Qwen4 DFlash input");
+    } catch (...) {
+        cudaStreamSynchronize(local.stream);
+        try { remote.synchronize(); } catch (...) {}
+        throw;
+    }
 }
 
 } // namespace sm120

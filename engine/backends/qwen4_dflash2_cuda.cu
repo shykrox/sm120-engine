@@ -3,6 +3,7 @@
 #include "../model_formats/qwen4_weights.hpp"
 #include "../resident/dflash2.cuh"
 #include <bit>
+#include <cstdlib>
 #include <limits>
 #include <memory>
 #include <span>
@@ -88,6 +89,18 @@ struct Rank {
         check_cuda(cudaStreamSynchronize(stream),"complete DFlash Q6 logits");
         traffic.head_logits_h2d += logits.size()*2;
     }
+    // The rank's stream produces the BF16 rows and consumes the resulting
+    // candidates. The head operation joins its two shard streams before it
+    // returns; in diagnostic mode it also fills the original full logits.
+    bool project_draft_top16(const BF16* input,size_t count,size_t vocab,size_t width,
+                             int* candidates,float* unary,BF16* diagnostic_logits) {
+        if (!std::getenv("SM120_F023C3_DRAFT_HEAD")) return false;
+        if (id != 0) throw std::logic_error("F023C3 draft head requires the draft on GPU0");
+        left.project_draft_top16(input,count,vocab,width,static_cast<void*>(stream),right,
+                                 candidates,unary,diagnostic_logits);
+        ++traffic.draft_head_batches;
+        return true;
+    }
 };
 }
 struct Qwen4CudaDflash2::Storage {
@@ -141,6 +154,9 @@ std::vector<int> Qwen4CudaDflash2::propose(int anchor,size_t position) {
     state.validate_prefix(position);
     if(position<state.last_position) throw std::logic_error("DFlash proposal requires rewind");
     if (anchor<0 || size_t(anchor)>=state.config.vocab) throw std::invalid_argument("invalid DFlash anchor");
+    // The attempted forward overwrites selector scratch even when it fails.
+    // Never expose those buffers as the result of an earlier successful proposal.
+    state.proposal_valid=false;
     auto result=state.draft.propose(anchor,position,false).tokens;
     state.last_position=position; state.proposal_valid=true;
     return result;
@@ -149,6 +165,7 @@ Qwen4Dflash2Trace Qwen4CudaDflash2::propose_trace(int anchor,size_t position) {
     auto& state=*storage_; state.validate_prefix(position);
     if(position<state.last_position) throw std::logic_error("DFlash proposal requires rewind");
     if(anchor<0 || size_t(anchor)>=state.config.vocab) throw std::invalid_argument("invalid DFlash anchor");
+    state.proposal_valid=false;
     auto result=state.draft.propose(anchor,position,true); state.last_position=position; state.proposal_valid=true;
     return {std::move(result.tokens),std::move(result.candidates),std::move(result.unary),std::move(result.selector_hidden),std::move(result.conditioning_input),std::move(result.conditioned),std::move(result.full_logits),std::move(result.head_input),std::move(result.layer_norms),std::move(result.first_layer_stages),std::move(result.selector_hidden_f32),std::move(result.all_layer_stages),std::move(result.conditioning_history),std::move(result.diagnostic_kv)};
 }

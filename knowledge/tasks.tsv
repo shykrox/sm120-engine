@@ -143,3 +143,4 @@ F023C-DFLASH2	speculative_decoding_specialist	Review	reports/fixes/f023c.md	Gén
 F023C1-DFLASH2	speculative_decoding_specialist	Review	reports/fixes/f023c1.md	Frontières Basalt partiellement alignées et 128 IDs/prompt vérifiés ; oracle >2% sur trois couches, qualification ouverte
 F023C1B-BASALT	independent_validator	Review	reports/fixes/f023c1b.md	Comparaison Basalt réelle et quatre prompts naturels ; témoin court au-delà de 2%, qualification générale ouverte
 F023C2-Q6	cuda_kernel_specialist	Review	reports/fixes/f023c2.md	Tête Q6 résidente groupée intégrée au vérificateur expérimental ; parité transactionnelle et mesures appariées, profil détaillé et warmup complet encore ouverts
+F023C3-Q6	cuda_kernel_specialist	Review	reports/fixes/f023c3.md	Tête Q6 et top-16 résidents du draft DFlash2, parité jusqu'à 8K et essais préchauffés ; divergence Basalt F023C1B demeure ouverte

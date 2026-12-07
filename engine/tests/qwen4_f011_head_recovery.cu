@@ -1,12 +1,14 @@
 #include "../backends/qwen4_head_cuda.hpp"
 #include "../runtime/qwen4_inference.hpp"
 #include <cuda_runtime.h>
+#include <cuda_bf16.h>
 #include <cstring>
 #include <iostream>
 #include <stdexcept>
 
 namespace {
 bool inject = false;
+int inject_destination = -1;
 void check(cudaError_t s) { if (s != cudaSuccess) throw std::runtime_error(cudaGetErrorString(s)); }
 void require(bool v, const char* m) { if (!v) throw std::runtime_error(m); }
 bool same(std::span<const float> a, std::span<const float> b) {
@@ -17,7 +19,9 @@ bool same(std::span<const float> a, std::span<const float> b) {
 extern "C" cudaError_t CUDARTAPI __real_cudaMemcpyPeerAsync(void*, int, const void*, int, size_t, cudaStream_t);
 extern "C" cudaError_t CUDARTAPI __wrap_cudaMemcpyPeerAsync(void* dst, int dst_device, const void* src,
                                                             int src_device, size_t bytes, cudaStream_t stream) {
-    if (inject) { inject = false; return cudaErrorInvalidValue; }
+    if (inject && (inject_destination < 0 || inject_destination == dst_device)) {
+        inject = false; return cudaErrorInvalidValue;
+    }
     return __real_cudaMemcpyPeerAsync(dst, dst_device, src, src_device, bytes, stream);
 }
 
@@ -74,5 +78,27 @@ int main(int argc, char** argv) try {
         }
         check(cudaEventDestroy(ready)); check(cudaFree(input));
     }
+    check(cudaSetDevice(0));
+    __nv_bfloat16* activations = nullptr; int* ids = nullptr; float* scores = nullptr;
+    cudaStream_t stream = nullptr;
+    check(cudaMalloc(&activations, 7 * pack.hidden_size() * sizeof(__nv_bfloat16)));
+    check(cudaMalloc(&ids, 7 * 16 * sizeof(int)));
+    check(cudaMalloc(&scores, 7 * 16 * sizeof(float)));
+    check(cudaMemset(activations, 0, 7 * pack.hidden_size() * sizeof(__nv_bfloat16)));
+    check(cudaStreamCreateWithFlags(&stream, cudaStreamNonBlocking));
+    for (int destination : {0, 1}) {
+        inject_destination = destination; inject = true; bool rejected = false;
+        try { low.project_draft_top16(activations, 7, vocab, pack.hidden_size(), stream, high, ids, scores); }
+        catch (const std::runtime_error&) { rejected = true; }
+        require(rejected && !inject, "draft peer transfer failure was not rejected");
+        inject_destination = -1;
+        low.project_draft_top16(activations, 7, vocab, pack.hidden_size(), stream, high, ids, scores);
+        std::vector<int> got(7 * 16);
+        check(cudaMemcpy(got.data(), ids, got.size() * sizeof(int), cudaMemcpyDeviceToHost));
+        for (size_t t = 0; t < 7; ++t) for (int k = 0; k < 16; ++k)
+            require(got[t * 16 + k] == k, "draft peer retry changed top-16");
+        std::cout << "draft P2P destination=" << destination << " recovery PASS\n";
+    }
+    check(cudaStreamDestroy(stream)); check(cudaFree(scores)); check(cudaFree(ids)); check(cudaFree(activations));
     return 0;
 } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }

@@ -424,6 +424,8 @@ public:
     void synchronize_transaction_streams() {
         for (auto& layer : layers_) layer->block.synchronize_gdn_device();
     }
+#endif
+#if defined(SM120_F007_TEST) || defined(SM120_F023C3_BENCH)
     // Benchmark only: the caller guarantees that the prefix predating this
     // checkpoint has never been overwritten. Production stale checks stay strict.
     void restore_benchmark_prefix(Checkpoint& saved) {

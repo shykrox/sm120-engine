@@ -5,10 +5,15 @@
 #include <chrono>
 #include <bit>
 #include <cmath>
+#include <cstdlib>
+#include <cstring>
 #include <limits>
 #include <numeric>
 #include <iostream>
 using namespace sm120;
+template<class T> static bool identical_bits(const std::vector<T>& a, const std::vector<T>& b) {
+    return a.size()==b.size() && (!a.size() || std::memcmp(a.data(),b.data(),a.size()*sizeof(T))==0);
+}
 struct DraftTap final : Qwen4AttentionTap {
     Qwen4CudaDflash2& draft; size_t count=0;
     explicit DraftTap(Qwen4CudaDflash2& d):draft(d) {}
@@ -125,7 +130,7 @@ int main(int argc,char** argv) {
     try {
         const size_t prefix=argc>=5 ? std::stoull(argv[4]) : 1;
         const bool dump=argc==6 && std::string_view(argv[5])=="--oracle-dump";
-        if(!prefix || prefix>2050) throw std::invalid_argument("invalid test prefix");
+        if(!prefix || prefix>8192) throw std::invalid_argument("invalid test prefix");
         Qwen4Weights pack(argv[1],Qwen4Weights::Tensor::embedding);
         auto config=detail::parse(detail::read_text(argv[3]));
         auto draft_config=speculative::DFlash2Config::read_qwen4(config,2048,248320,40);
@@ -152,11 +157,54 @@ int main(int argc,char** argv) {
         logits.insert(logits.end(),tail.begin(),tail.end());
         const int anchor=policy.greedy(logits);
         auto before_proposal=graph.checkpoint();
+        // Alternate both implementations against the very same real target
+        // taps and committed draft prefix. Rewind forces reconstruction of
+        // the sliding-window conditioning/KV before the resident proposal.
+        unsetenv("SM120_F023C3_DRAFT_HEAD");
+        const auto legacy_traffic_before=draft.traffic();
         const auto start=std::chrono::steady_clock::now();
         const auto trace=draft.propose_trace(anchor,graph.position());
         const auto& first=trace.tokens;
         const auto end=std::chrono::steady_clock::now();
         const auto cache_before=draft.prefix_cache(graph.position());
+        const auto legacy_traffic_after=draft.traffic();
+        if(legacy_traffic_after.head_hidden_d2h<=legacy_traffic_before.head_hidden_d2h ||
+           legacy_traffic_after.head_logits_h2d<=legacy_traffic_before.head_logits_h2d)
+            throw std::runtime_error("historical draft head was not exercised");
+        std::array<std::vector<Qwen4Dflash2Candidate>,7> conditional_reference;
+        int predecessor=anchor;
+        for(size_t slot=0;slot<7;++slot) {
+            conditional_reference[slot]=draft.conditional_candidates(slot,predecessor);
+            predecessor=trace.tokens.at(slot);
+        }
+        draft.rewind(graph.position());
+        setenv("SM120_F023C3_DRAFT_HEAD","1",1);
+        const auto resident_traffic_before=draft.traffic();
+        const auto resident=draft.propose_trace(anchor,graph.position());
+        const auto resident_traffic_after=draft.traffic();
+        if(resident_traffic_after.head_hidden_d2h!=resident_traffic_before.head_hidden_d2h ||
+           resident_traffic_after.head_logits_h2d!=resident_traffic_before.head_logits_h2d)
+            throw std::runtime_error("resident draft head still used the historical host transfers");
+        if(trace.tokens!=resident.tokens || trace.candidates!=resident.candidates ||
+           !identical_bits(trace.unary,resident.unary) || trace.full_logits!=resident.full_logits ||
+           trace.head_input!=resident.head_input || trace.selector_hidden!=resident.selector_hidden ||
+           !identical_bits(trace.selector_hidden_f32,resident.selector_hidden_f32))
+            throw std::runtime_error("resident draft head differs from historical logits, candidates, scores or proposals");
+        if(cache_before!=draft.prefix_cache(graph.position()))
+            throw std::runtime_error("resident draft prefix cache differs from historical head");
+        predecessor=anchor;
+        for(size_t slot=0;slot<7;++slot) {
+            const auto actual=draft.conditional_candidates(slot,predecessor);
+            const auto& expected=conditional_reference[slot];
+            if(actual.size()!=expected.size()) throw std::runtime_error("resident conditional candidate count differs");
+            for(size_t k=0;k<actual.size();++k)
+                if(actual[k].token!=expected[k].token ||
+                   std::bit_cast<uint64_t>(actual[k].log_probability)!=std::bit_cast<uint64_t>(expected[k].log_probability))
+                    throw std::runtime_error("resident DDTree conditional scores differ");
+            predecessor=resident.tokens.at(slot);
+        }
+        std::cout << "resident draft differential full_logits=" << trace.full_logits.size()
+                  << " top16_slots=7 conditional_scores=112 prefix_kv=bitwise PASS\n";
         graph.step(size_t(first.front()));
         draft.commit_prefix(graph.position());
         (void)draft.propose(first.front(),graph.position());

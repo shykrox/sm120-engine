@@ -51,6 +51,13 @@ public:
     std::vector<Qwen4CudaHeadResult> evaluate_resident_batch(Qwen4DeviceActivation residuals,
                                                             size_t count, Qwen4CudaHead& peer,
                                                             bool greedy);
+    // BF16 input and optional BF16 diagnostic logits are token-major on GPU0;
+    // ids and unary are GPU0 arrays of count * 16. The stream is a GPU0 CUDA
+    // stream. This call waits for that stream and drains both head streams
+    // before returning, so all buffers may be reused after return.
+    void project_draft_top16(const void* input, size_t count, size_t vocab, size_t width,
+                             void* stream, Qwen4CudaHead& peer, int* ids, float* unary,
+                             void* diagnostic_logits = nullptr);
 };
 
 } // namespace sm120

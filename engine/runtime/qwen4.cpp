@@ -518,7 +518,22 @@ static int run_f023c_dflash2(int argc,char** argv) {
     F023c2TargetProjector project{head,left,right,head_owner,head_peer,resident_batches,resident_head};
     auto greedy=[&](const F023c2Logits& logits){return logits.best ? *logits.best : uint64_t(policy.greedy(logits.full));};
     auto stop=[&](uint64_t id){return std::ranges::find(policy.stop_ids,id)!=policy.stop_ids.end();};
+    size_t warmup_cycles=0;
+    if (std::getenv("SM120_F023C3_WARMUP")) {
+#ifdef SM120_F023C3_BENCH
+        auto root=graph.checkpoint();
+        const auto warm=sm120::qwen4_generate_dflash2(graph,draft,input,std::min<size_t>(count,8),project,greedy,stop);
+        warmup_cycles=warm.cycles;
+        graph.restore_benchmark_prefix(root);
+        draft.rewind(0);
+        resident_batches=0;
+#else
+        throw std::logic_error("F023C3 warmup requires the benchmark build");
+#endif
+    }
+    const auto draft_before=draft.traffic();
     auto out=sm120::qwen4_generate_dflash2(graph,draft,input,count,project,greedy,stop);
+    const auto draft_after=draft.traffic();
     if (resident_head && resident_batches != out.cycles)
         throw std::runtime_error("F023C2 resident verification head fell back to the host");
     std::cout << "{\"backend\":\"f023c-experimental-dflash2\",\"token_ids\":";array(input);
@@ -528,7 +543,10 @@ static int run_f023c_dflash2(int argc,char** argv) {
               << ",\"prefill_ms\":" << out.prefill_ms << ",\"draft_ms\":" << out.draft_ms
               << ",\"verify_ms\":" << out.verification_ms << ",\"transaction_ms\":" << out.transaction_ms
               << ",\"maintenance_ms\":" << out.maintenance_ms << ",\"decode_ms\":" << out.decode_ms
-              << ",\"resident_head_batches\":" << resident_batches << "}\n";
+              << ",\"resident_head_batches\":" << resident_batches << ",\"warmup_cycles\":" << warmup_cycles
+              << ",\"draft_head_batches\":" << draft_after.draft_head_batches-draft_before.draft_head_batches
+              << ",\"draft_head_hidden_d2h\":" << draft_after.head_hidden_d2h-draft_before.head_hidden_d2h
+              << ",\"draft_head_logits_h2d\":" << draft_after.head_logits_h2d-draft_before.head_logits_h2d << "}\n";
     return 0;
 }
 #endif

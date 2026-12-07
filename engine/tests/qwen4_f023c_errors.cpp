@@ -3,6 +3,7 @@
 #include "../backends/qwen4_dflash2_cuda.hpp"
 #include "../speculative/dflash2_config.hpp"
 #include <array>
+#include <cstdlib>
 #include <iostream>
 #include <optional>
 
@@ -153,8 +154,12 @@ int main(int argc, char** argv) {
             Qwen4CudaDflash2 draft(pack, model, dc, left, right, 32, 0);
             Tap tap(draft);
             graph.set_attention_tap(&tap);
-            for (bool resident : resident_modes) for (int device : {0, 1}) for (int kind : {1, 2, 3}) {
+            for (bool resident : resident_modes) for (bool resident_draft : {false, true})
+            for (int device : {0, 1}) for (int kind : {1, 2, 3}) {
                 for (auto stage : {FaultStage::verification, FaultStage::correction}) {
+                    if (resident_draft) setenv("SM120_F023C3_DRAFT_HEAD", "1", 1);
+                    else unsetenv("SM120_F023C3_DRAFT_HEAD");
+                    const auto draft_traffic_before = draft.traffic();
                     auto& rank = device ? rank1 : rank0;
                     InjectingDraft proxy(draft, rank, graph, device, kind, stage);
                     ProjectionTrace trace;
@@ -169,6 +174,11 @@ int main(int argc, char** argv) {
                     const bool correction = stage == FaultStage::correction;
                     if (!proxy.armed || !matches_injected_error(stage, kind, error))
                         throw std::runtime_error("DFlash did not report the injected expert fault: " + error);
+                    const auto draft_traffic_after = draft.traffic();
+                    const bool hidden_downloaded = draft_traffic_after.head_hidden_d2h > draft_traffic_before.head_hidden_d2h;
+                    const bool logits_uploaded = draft_traffic_after.head_logits_h2d > draft_traffic_before.head_logits_h2d;
+                    if (resident_draft ? (hidden_downloaded || logits_uploaded) : (!hidden_downloaded || !logits_uploaded))
+                        throw std::runtime_error("DFlash draft head did not use the requested transfer path");
                     if (trace.projected_rows != (correction ? 1 + block_size : 1) ||
                         trace.resident_batches != size_t(resident && correction) ||
                         (correction ? proxy.committed_position <= prompt.size() : proxy.committed_position != 0))
@@ -180,17 +190,24 @@ int main(int argc, char** argv) {
                     if (graph.read_valid_qsa_caches() != proxy.target_qsa)
                         throw std::runtime_error("DFlash error changed valid target QSA caches");
 #endif
+                    bool stale_rejected = false;
+                    try { (void)draft.conditional_candidates(0, proxy.anchor); }
+                    catch (const std::logic_error&) { stale_rejected = true; }
+                    if (!stale_rejected)
+                        throw std::runtime_error("DFlash exposed stale candidates after the failed cycle");
                     const auto replay = draft.propose(proxy.anchor, proxy.position);
                     if (replay != proxy.original || draft.prefix_cache(proxy.position) != proxy.cache)
                         throw std::runtime_error("DFlash error changed draft proposals or rebuilt cache");
                     std::cout << "DFlash error stage=" << int(stage) << " capture=" << capture
                               << " gpu=" << device << " kind=" << kind << " resident=" << resident
+                              << " resident_draft=" << resident_draft
                               << " resident_batches=" << trace.resident_batches << " detected=" << error << " PASS\n";
                     draft.rewind(0);
                     graph.restore_benchmark_prefix(root);
                 }
             }
         }
+        unsetenv("SM120_F023C3_DRAFT_HEAD");
         return 0;
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }
