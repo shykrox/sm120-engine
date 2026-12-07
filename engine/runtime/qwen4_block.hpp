@@ -316,14 +316,14 @@ class Qwen4Block {
 public:
     void use_grouped_q8() noexcept { grouped_q8_ = true; }
 
-    explicit Qwen4Block(Qwen4Weights& pack, size_t layer = 0, int dense_device = -1)
+    explicit Qwen4Block(Qwen4Weights& pack, size_t layer = 0, int dense_device = -1, bool mtp = false)
         : pack_(pack), hidden_(pack.hidden_size()) {
         const auto& config = pack.configuration();
         const auto& layers = config.at("layer_types");
         if (layers.type != detail::Json::array || layer >= layers.list.size() ||
             config.at("output_gate_type").str() != "sigmoid")
             throw std::runtime_error("unsupported Qwen4 block configuration");
-        const auto type = layers.list[layer].str();
+        const auto type = mtp ? std::string("full_attention") : layers.list[layer].str();
         if (type != "linear_attention" && type != "full_attention")
             throw std::runtime_error("unsupported Qwen4 mixer");
         is_gdn_ = type == "linear_attention";
@@ -332,7 +332,7 @@ public:
         epsilon_ = epsilon(config);
         if (streams_ != 4)
             throw std::runtime_error("unsupported Qwen4 residual geometry");
-        const std::string base = "text/layers/" + std::to_string(layer) + "/";
+        const std::string base = mtp ? "mtp/layers/0/" : "text/layers/" + std::to_string(layer) + "/";
         attention_ = load_hc(base + "attn_hc/");
         ffn_ = load_hc(base + "ffn_hc/");
         if (!is_gdn_)

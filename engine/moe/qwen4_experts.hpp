@@ -329,8 +329,8 @@ class Qwen4Experts {
     }
 
 public:
-    explicit Qwen4Experts(Qwen4Weights& weights, size_t layer = 0)
-        : weights_(weights), layer_(layer), prefix_("text/layers/" + std::to_string(layer) + "/moe/"),
+    explicit Qwen4Experts(Qwen4Weights& weights, size_t layer = 0, bool mtp = false)
+        : weights_(weights), layer_(layer), prefix_(mtp ? "mtp/layers/0/moe/" : "text/layers/" + std::to_string(layer) + "/moe/"),
           hidden_(weights.hidden_size()), experts_(weights.configuration().at("num_experts").integer()),
           top_k_(weights.configuration().at("num_experts_per_tok").integer()),
           intermediate_(weights.configuration().at("moe_intermediate_size").integer()),

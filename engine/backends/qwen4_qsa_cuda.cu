@@ -624,11 +624,11 @@ void Qwen4CudaQsaCache::synchronize() noexcept {
 std::vector<unsigned char> Qwen4CudaQsaCache::read_valid_cache(size_t position) const {
     const auto& w = *storage_;
     const auto& shape = w.shape;
-    if (!w.raw_index || position > shape.capacity)
+    if (position > shape.capacity)
         throw std::invalid_argument("invalid QSA cache snapshot prefix");
     const size_t kv_bytes = position * w.kv_width() * sizeof(*w.keys);
     const size_t pool_bytes = (position / shape.block_size) * shape.index_dim * sizeof(*w.pools);
-    const size_t raw_bytes = position * shape.index_dim * sizeof(*w.raw_index);
+    const size_t raw_bytes = w.raw_index ? position * shape.index_dim * sizeof(*w.raw_index) : 0;
     std::vector<unsigned char> result(2 * kv_bytes + pool_bytes + raw_bytes);
     const DeviceScope current(w.device);
     check(cudaStreamSynchronize(w.stream), "synchronize QSA cache snapshot");

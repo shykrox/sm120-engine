@@ -368,7 +368,7 @@ class Qwen4Qsa {
     }
 
 public:
-    Qwen4Qsa(Qwen4Weights& pack, size_t layer, int dense_device = -1, bool projections_tp2 = false)
+    Qwen4Qsa(Qwen4Weights& pack, size_t layer, int dense_device = -1, bool projections_tp2 = false, bool mtp = false)
         : hidden_(pack.hidden_size()) {
         if (projections_tp2 && dense_device < 0)
             throw std::invalid_argument("QSA TP2 requires CUDA dense weights");
@@ -379,7 +379,7 @@ public:
         const auto& config = pack.configuration();
         const auto& layers = config.at("layer_types");
         if (layers.type != detail::Json::array || layer >= layers.list.size() ||
-            layers.list[layer].str() != "full_attention" || config.at("output_gate_type").str() != "sigmoid")
+            (!mtp && layers.list[layer].str() != "full_attention") || config.at("output_gate_type").str() != "sigmoid")
             throw std::runtime_error("unsupported Qwen4 QSA layer");
         max_positions_ = dimension(config, "max_position_embeddings", 1U << 24);
         heads_ = dimension(config, "num_attention_heads", 64);
@@ -396,7 +396,8 @@ public:
         epsilon_ = positive_number(config, "rms_norm_eps");
         inverse_frequency_ = rotary_frequencies(config.at("rope_parameters"), head_dim_, index_dim_);
 
-        const std::string base = "text/layers/" + std::to_string(layer) + "/attention/";
+        if (mtp && projections_tp2) throw std::invalid_argument("MTP QSA TP2 is not implemented");
+        const std::string base = mtp ? "mtp/layers/0/attention/" : "text/layers/" + std::to_string(layer) + "/attention/";
         const size_t query_width = heads_ * head_dim_, kv_width = kv_heads_ * head_dim_;
 #ifdef SM120_QWEN4_CUDA
         if (projections_tp2) {
@@ -551,7 +552,7 @@ public:
 
 #if defined(SM120_QWEN4_CUDA) && defined(SM120_F019_CACHE_TRACE)
     std::vector<unsigned char> read_valid_cache() const {
-        if (!resident_ || !cuda_cache_) throw std::logic_error("QSA cache snapshot requires device residency");
+        if (!cuda_cache_) throw std::logic_error("QSA cache snapshot requires a device cache");
         return cuda_cache_->read_valid_cache(size());
     }
 #endif

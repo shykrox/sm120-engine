@@ -1,4 +1,7 @@
 #include "qwen4_inference.hpp"
+#ifdef SM120_QWEN4_CUDA
+#include "qwen4_mtp_generation.hpp"
+#endif
 
 #include <bit>
 #include <charconv>
@@ -386,9 +389,59 @@ static int run_graph(std::string_view operation, int argc, char** argv) {
     return 0;
 }
 
+#ifdef SM120_QWEN4_CUDA
+static int run_f022_mtp(int argc, char** argv) {
+    if (argc < 5) throw std::invalid_argument("generate-f022-mtp requires PACK COUNT TOKEN_ID...");
+    const size_t count = natural(argv[3]);
+    if (!count) throw std::invalid_argument("MTP generation count must be positive");
+    std::vector<uint64_t> input;
+    for (int i = 4; i < argc; ++i) input.push_back(natural(argv[i]));
+    sm120::Qwen4Weights pack(argv[2], sm120::Qwen4Weights::Tensor::embedding);
+    const size_t depth = pack.configuration().at("num_hidden_layers").integer();
+    const size_t maximum = pack.configuration().at("max_position_embeddings").integer();
+    if (input.size() > maximum || count > maximum - input.size())
+        throw std::out_of_range("MTP request exceeds model context");
+    const size_t capacity = input.size() + count;
+    std::array<std::vector<size_t>,2> placement;
+    for (size_t i = 0; i < depth; ++i) placement[i % 2].push_back(i);
+    sm120::Qwen4CudaExperts rank0(pack,0,placement[0],true), rank1(pack,1,placement[1],true);
+    sm120::Qwen4CpuGraph graph(pack,depth,&rank0,&rank1,true,true,true,true);
+    graph.use_cuda_recurrence_tp2(true); graph.use_cuda_hc_tp2(true);
+    graph.use_cuda_device_route(true,true); graph.use_cuda_residuals();
+    graph.use_cuda_gdn_device(); graph.use_cuda_qsa_tp2(capacity,true);
+    sm120::Qwen4Head head(pack); sm120::Qwen4TokenPolicy policy(pack);
+    const size_t rows = head.projection().rows;
+    sm120::Qwen4CudaHead left(head,0,0,rows/2), right(head,1,rows/2,rows-rows/2);
+    sm120::Qwen4CudaExperts mtp_experts(pack,0);
+    sm120::Qwen4MtpDraft draft(pack,0,capacity,&mtp_experts);
+    const auto project_activation = [&](std::span<const float> activation) {
+        auto a = left.project(activation), b = right.project(activation);
+        a.insert(a.end(),b.begin(),b.end()); return a;
+    };
+    const auto project_wide = [&](const std::vector<float>& residual) {
+        return project_activation(head.collapse(residual));
+    };
+    const auto greedy = [&](const std::vector<float>& x) { return uint64_t(policy.greedy(x)); };
+    const auto stop = [&](uint64_t id) { return std::ranges::find(policy.stop_ids,id) != policy.stop_ids.end(); };
+    const auto result = sm120::qwen4_generate_mtp_one(graph,draft,input,count,project_wide,project_activation,greedy,stop);
+    std::cout << "{\"backend\":\"f022-experimental-mtp-w4a16\",\"token_ids\":";
+    array(input);
+    std::cout << ",\"generated_ids\":"; array(result.ids);
+    std::cout << ",\"draft_proposed\":" << result.proposed << ",\"draft_accepted\":" << result.accepted
+              << ",\"direct_restores\":" << result.direct_restores << ",\"replay_rollbacks\":" << result.replay_rollbacks
+              << ",\"draft_ms\":" << result.draft_ms << ",\"verification_ms\":" << result.verification_ms
+              << ",\"transaction_ms\":" << result.transaction_ms << ",\"maintenance_ms\":" << result.maintenance_ms
+              << ",\"prefill_ms\":" << result.prefill_ms << ",\"decode_ms\":" << result.decode_ms << "}\n";
+    return 0;
+}
+#endif
+
 int main(int argc, char** argv) try {
     using Weights = sm120::Qwen4Weights;
     const std::string_view operation = argc > 1 ? argv[1] : "";
+#ifdef SM120_QWEN4_CUDA
+    if (operation == "generate-f022-mtp") return run_f022_mtp(argc, argv);
+#endif
     if (operation == "trace-m13")
         return trace_m13(argc, argv);
 #if defined(SM120_QWEN4_CUDA) && defined(SM120_F011_RESIDUAL_TRACE)

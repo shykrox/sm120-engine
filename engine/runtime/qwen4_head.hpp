@@ -96,7 +96,7 @@ public:
         std::span<const float> norm, down, up;
     };
 
-    explicit Qwen4Head(Qwen4Weights& pack)
+    explicit Qwen4Head(Qwen4Weights& pack, const std::string& mixer_prefix = "text/hc_head/", bool load_vocabulary = true)
         : hidden_(pack.hidden_size()), vocab_(pack.vocab_size()),
           rank_(pack.configuration().at("hc_lowrank").integer()), groups_(hidden_ / group_width) {
         const auto& config = pack.configuration();
@@ -110,13 +110,14 @@ public:
             !std::isfinite(epsilon_) || epsilon_ <= 0)
             throw std::runtime_error("invalid Qwen4 head RMS epsilon");
         const size_t wide = streams * hidden_;
-        norm_ = pack.dense("text/hc_head/norm", std::array{wide}, "bf16");
-        down_ = pack.q8_rows("text/hc_head/down", rank_, wide);
-        up_ = pack.q8_rows("text/hc_head/up", wide, rank_);
-        load_projection(pack);
+        norm_ = pack.dense(mixer_prefix + "norm", std::array{wide}, "bf16");
+        down_ = pack.q8_rows(mixer_prefix + "down", rank_, wide);
+        up_ = pack.q8_rows(mixer_prefix + "up", wide, rank_);
+        if (load_vocabulary) load_projection(pack);
     }
 
     ProjectionView projection() const {
+        if (low_codes_.empty()) throw std::logic_error("Qwen4 vocabulary projection was not loaded");
         return {vocab_, hidden_, low_codes_, high_codes_, scales_};
     }
 
@@ -158,6 +159,7 @@ public:
     }
 
     std::vector<float> forward(std::span<const float> residual) const {
+        if (low_codes_.empty()) throw std::logic_error("Qwen4 vocabulary projection was not loaded");
         const auto activation = collapse(residual);
         std::vector<float> logits(vocab_);
 #ifdef _OPENMP
