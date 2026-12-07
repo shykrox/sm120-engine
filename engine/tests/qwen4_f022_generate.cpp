@@ -33,11 +33,13 @@ int main(int argc, char** argv) {
     try {
         const size_t count = std::stoull(argv[2]);
         if (!count || count > 64) return 2;
-        bool reverse = false, bench = false;
+        bool reverse = false, bench = false, resident_mtp = false;
         size_t prefix = 0;
         std::vector<uint64_t> prompt;
         for (int i=3; i<argc; ++i) {
-            if (std::string_view(argv[i]) == "--reverse") reverse = true;
+            if (std::string_view(argv[i]) == "--resident-mtp") resident_mtp = true;
+            else if (std::string_view(argv[i]) == "--profile") setenv("SM120_F022B_PROFILE", "1", 1);
+            else if (std::string_view(argv[i]) == "--reverse") reverse = true;
             else if (std::string_view(argv[i]) == "--bench") bench = true;
             else if (std::string_view(argv[i]) == "--prefix" && i+1 < argc) prefix = std::stoull(argv[++i]);
             else prompt.push_back(std::stoull(argv[i]));
@@ -74,8 +76,12 @@ int main(int argc, char** argv) {
         const auto greedy = [&](const std::vector<float>& x) { return uint64_t(policy.greedy(x)); };
         const auto stop = [&](uint64_t id) { return std::ranges::find(policy.stop_ids,id) != policy.stop_ids.end(); };
         const auto free_before_draft = free_vram();
-        Qwen4CudaExperts draft_experts(pack,0);
-        Qwen4MtpDraft draft(pack,0,prompt.size()+count+8,&draft_experts);
+        std::unique_ptr<Qwen4CudaExperts> draft_experts;
+        if (resident_mtp) {
+            const std::array<size_t,1> mtp_layer{0};
+            draft_experts = std::make_unique<Qwen4CudaExperts>(pack,0,mtp_layer,false,false,true);
+        } else draft_experts = std::make_unique<Qwen4CudaExperts>(pack,0);
+        Qwen4MtpDraft draft(pack,0,prompt.size()+count+8,draft_experts.get());
         const auto free_after_draft = free_vram();
         if (bench) {
             auto target_warm = graph.checkpoint();
@@ -91,6 +97,7 @@ int main(int argc, char** argv) {
         Qwen4MtpGeneration result;
         double greedy_ms = 0;
         size_t draft_pos = 0, target_pos = 0;
+        Qwen4CudaExpertTraffic traffic_before{}, traffic_after{};
         const auto baseline = [&] {
             observations = bench ? nullptr : &baseline_logits;
             std::vector<float> wide;
@@ -111,7 +118,9 @@ int main(int argc, char** argv) {
         };
         const auto speculative = [&] {
             observations = bench ? nullptr : &mtp_logits;
+            traffic_before = draft_experts->traffic();
             result = qwen4_generate_mtp_one(graph,draft,prompt,count,project_wide,project_activation,greedy,stop);
+            traffic_after = draft_experts->traffic();
             draft_pos = draft.position(); target_pos = graph.position();
         };
         if (reverse) speculative(); else baseline();
@@ -137,7 +146,7 @@ int main(int argc, char** argv) {
 #endif
         if (draft_pos + 1 != target_pos) throw std::runtime_error("MTP draft and target cursors differ");
 #ifdef SM120_F019_CACHE_TRACE
-        Qwen4MtpDraft draft_reference(pack,0,prompt.size()+count+8,&draft_experts);
+        Qwen4MtpDraft draft_reference(pack,0,prompt.size()+count+8,draft_experts.get());
         std::vector<uint64_t> sequence = prompt;
         sequence.insert(sequence.end(),expected.begin(),expected.end());
         for (size_t i = 1; i < sequence.size(); ++i)
@@ -159,6 +168,10 @@ int main(int argc, char** argv) {
                   << " transaction_ms=" << result.transaction_ms << " maintenance_ms=" << result.maintenance_ms
                   << " prefill_ms=" << result.prefill_ms << " decode_ms=" << result.decode_ms
                   << " greedy_ms=" << greedy_ms
+                  << " weight_h2d_bytes=" << traffic_after.weight_h2d_bytes-traffic_before.weight_h2d_bytes
+                  << " activation_h2d_bytes=" << traffic_after.activation_h2d_bytes-traffic_before.activation_h2d_bytes
+                  << " expert_d2h_bytes=" << traffic_after.output_d2h_bytes-traffic_before.output_d2h_bytes
+                  << " expert_projections=" << traffic_after.projections-traffic_before.projections
                   << " draft_vram0_bytes=" << (int64_t(free_before_draft[0])-int64_t(free_after_draft[0]))
                   << " draft_vram1_bytes=" << (int64_t(free_before_draft[1])-int64_t(free_after_draft[1])) << " matched_logits=" << baseline_logits.size() << " target_pos=" << target_pos << " draft_pos=" << draft_pos << " PASS\n";
         return 0;

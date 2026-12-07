@@ -390,7 +390,7 @@ static int run_graph(std::string_view operation, int argc, char** argv) {
 }
 
 #ifdef SM120_QWEN4_CUDA
-static int run_f022_mtp(int argc, char** argv) {
+static int run_f022_mtp(int argc, char** argv, bool resident_mtp = false) {
     if (argc < 5) throw std::invalid_argument("generate-f022-mtp requires PACK COUNT TOKEN_ID...");
     const size_t count = natural(argv[3]);
     if (!count) throw std::invalid_argument("MTP generation count must be positive");
@@ -412,8 +412,12 @@ static int run_f022_mtp(int argc, char** argv) {
     sm120::Qwen4Head head(pack); sm120::Qwen4TokenPolicy policy(pack);
     const size_t rows = head.projection().rows;
     sm120::Qwen4CudaHead left(head,0,0,rows/2), right(head,1,rows/2,rows-rows/2);
-    sm120::Qwen4CudaExperts mtp_experts(pack,0);
-    sm120::Qwen4MtpDraft draft(pack,0,capacity,&mtp_experts);
+    std::unique_ptr<sm120::Qwen4CudaExperts> mtp_experts;
+    if (resident_mtp) {
+        const std::array<size_t,1> mtp_layer{0};
+        mtp_experts = std::make_unique<sm120::Qwen4CudaExperts>(pack,0,mtp_layer,false,false,true);
+    } else mtp_experts = std::make_unique<sm120::Qwen4CudaExperts>(pack,0);
+    sm120::Qwen4MtpDraft draft(pack,0,capacity,mtp_experts.get());
     const auto project_activation = [&](std::span<const float> activation) {
         auto a = left.project(activation), b = right.project(activation);
         a.insert(a.end(),b.begin(),b.end()); return a;
@@ -424,7 +428,7 @@ static int run_f022_mtp(int argc, char** argv) {
     const auto greedy = [&](const std::vector<float>& x) { return uint64_t(policy.greedy(x)); };
     const auto stop = [&](uint64_t id) { return std::ranges::find(policy.stop_ids,id) != policy.stop_ids.end(); };
     const auto result = sm120::qwen4_generate_mtp_one(graph,draft,input,count,project_wide,project_activation,greedy,stop);
-    std::cout << "{\"backend\":\"f022-experimental-mtp-w4a16\",\"token_ids\":";
+    std::cout << "{\"backend\":\"" << (resident_mtp ? "f022b-resident-experts-w4a16" : "f022-experimental-mtp-w4a16") << "\",\"token_ids\":";
     array(input);
     std::cout << ",\"generated_ids\":"; array(result.ids);
     std::cout << ",\"draft_proposed\":" << result.proposed << ",\"draft_accepted\":" << result.accepted
@@ -441,6 +445,7 @@ int main(int argc, char** argv) try {
     const std::string_view operation = argc > 1 ? argv[1] : "";
 #ifdef SM120_QWEN4_CUDA
     if (operation == "generate-f022-mtp") return run_f022_mtp(argc, argv);
+    if (operation == "generate-f022b-mtp") return run_f022_mtp(argc, argv, true);
 #endif
     if (operation == "trace-m13")
         return trace_m13(argc, argv);

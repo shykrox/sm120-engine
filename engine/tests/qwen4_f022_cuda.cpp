@@ -28,6 +28,25 @@ int main(int argc, char** argv) {
             if (!rejected) throw std::runtime_error("MTP draft accepted a foreign checkpoint");
         }
         const auto first = draft.forward(wide,5631);
+        {
+            const std::array<size_t,1> mtp_layer{0};
+            sm120::Qwen4CudaExperts resident(pack,0,mtp_layer,false,false,true);
+            sm120::Qwen4MtpDraft resident_draft(pack,0,32,&resident);
+            const auto resident_first = resident_draft.forward(wide,5631);
+            if (!bits_equal(first.first,resident_first.first) || !bits_equal(first.second,resident_first.second))
+                throw std::runtime_error("MTP resident experts changed draft tensors");
+            sm120::Qwen4Head head(pack);
+            const auto rows = head.projection().rows;
+            sm120::Qwen4CudaHead left(head,0,0,rows/2), right(head,1,rows/2,rows-rows/2);
+            auto original_logits = left.project(first.second);
+            const auto original_right = right.project(first.second);
+            original_logits.insert(original_logits.end(),original_right.begin(),original_right.end());
+            auto resident_logits = left.project(resident_first.second);
+            const auto resident_right = right.project(resident_first.second);
+            resident_logits.insert(resident_logits.end(),resident_right.begin(),resident_right.end());
+            if (!bits_equal(original_logits,resident_logits))
+                throw std::runtime_error("MTP resident experts changed draft logits");
+        }
         draft.restore(saved);
         bool stale = false;
         try { draft.restore(saved); } catch (const std::invalid_argument&) { stale = true; }

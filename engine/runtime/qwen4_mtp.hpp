@@ -5,6 +5,9 @@
 #include "qwen4_qsa.hpp"
 #include "qwen4_head.hpp"
 #include "../moe/qwen4_experts.hpp"
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
 
 namespace sm120 {
 
@@ -72,12 +75,29 @@ public:
     std::pair<std::vector<float>, std::vector<float>> forward(std::span<const float> target_wide, uint64_t shifted_token) {
         auto saved = checkpoint();
         try {
+            using Clock = std::chrono::steady_clock;
+            const bool profiling = std::getenv("SM120_F022B_PROFILE") != nullptr;
+            auto t0 = Clock::now();
             auto wide = stem_.forward(target_wide, shifted_token);
-            auto trace = block_.step_residual(std::move(wide), [&](auto x) { return attention_.forward(x); });
+            auto t1 = Clock::now();
+            double qsa_ms = 0;
+            auto trace = block_.step_residual(std::move(wide), [&](auto x) {
+                auto q0 = Clock::now();
+                auto output = attention_.forward(x);
+                qsa_ms += std::chrono::duration<double, std::milli>(Clock::now()-q0).count();
+                return output;
+            });
+            auto t2 = Clock::now();
             const auto moe = experts_.forward(trace.ffn_input, projection_);
+            auto t3 = Clock::now();
             auto result = std::move(trace.attention_residual);
             block_.combine(result, trace.ffn_inject, moe.output);
             auto activation = mixer_.collapse(result);
+            auto t4 = Clock::now();
+            if (profiling) {
+                auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b-a).count(); };
+                std::fprintf(stderr,"F022BPROFILE stem_ms=%.6f block_ms=%.6f qsa_ms=%.6f moe_ms=%.6f combine_head_ms=%.6f\n",ms(t0,t1),ms(t1,t2),qsa_ms,ms(t2,t3),ms(t3,t4));
+            }
             return {std::move(result), std::move(activation)};
         } catch (...) {
             restore_impl(saved, false);

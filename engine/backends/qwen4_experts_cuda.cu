@@ -450,9 +450,15 @@ Qwen4CudaExperts::Qwen4CudaExperts(const Qwen4Weights& pack, int device, bool st
 
 Qwen4CudaExperts::Qwen4CudaExperts(Qwen4Weights& pack, int device,
                                    std::span<const size_t> resident_layers, bool device_routed, bool native_w4a4)
+    : Qwen4CudaExperts(pack, device, resident_layers, device_routed, native_w4a4, false) {}
+
+Qwen4CudaExperts::Qwen4CudaExperts(Qwen4Weights& pack, int device,
+                                   std::span<const size_t> resident_layers, bool device_routed, bool native_w4a4, bool mtp)
     : Qwen4CudaExperts(pack, device, false) {
     if (resident_layers.empty())
         throw std::invalid_argument("Qwen4 expert residency requires at least one layer");
+    if (mtp && (device_routed || native_w4a4))
+        throw std::invalid_argument("MTP resident experts currently require the W4A16 per-expert path");
     struct Bank {
         const detail::Json* descriptor;
         size_t offset, bytes, scale_offset, divisor_offset;
@@ -468,7 +474,7 @@ Qwen4CudaExperts::Qwen4CudaExperts(Qwen4Weights& pack, int device,
     std::vector<Bank> banks;
     size_t resident_bytes = 0;
     for (const auto layer : resident_layers) {
-        const Qwen4Experts source(pack, layer);
+        const Qwen4Experts source(pack, layer, mtp);
         auto& table = w.layers.at(layer);
         if (!table.empty())
             throw std::invalid_argument("duplicate Qwen4 resident expert layer");

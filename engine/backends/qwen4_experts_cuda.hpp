@@ -43,6 +43,8 @@ public:
     Qwen4CudaExperts(const Qwen4Weights& pack, int device);
     Qwen4CudaExperts(Qwen4Weights& pack, int device, std::span<const size_t> resident_layers,
                      bool device_routed = false, bool native_w4a4 = false);
+    Qwen4CudaExperts(Qwen4Weights& pack, int device, std::span<const size_t> resident_layers,
+                     bool device_routed, bool native_w4a4, bool mtp);
     ~Qwen4CudaExperts() override;
 
     const Qwen4CudaExpertTraffic& traffic() const noexcept;
