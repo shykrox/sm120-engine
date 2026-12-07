@@ -528,3 +528,7 @@ $(BUILD)/qwen4-f023c-acceptance.o: tests/qwen4_f023c_acceptance.cpp $(wildcard r
 
 $(BUILD)/test-qwen4-f023c-acceptance: $(BUILD)/qwen4-f023c-acceptance.o $(BUILD)/qwen4-dflash2-cuda.o $(BUILD)/qwen4-head-cuda.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-gdn-prepare-cuda.o $(BUILD)/qwen4-experts-cuda.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o
 	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@
+
+$(BUILD)/test-qwen4-f023c1-conv: tests/qwen4_f023c1_conv.cu resident/dflash2.cuh speculative/dflash2_config.hpp
+	mkdir -p $(BUILD)
+	$(NVCC) -std=c++20 -O3 -arch=sm_120 $< -lcublas -o $@

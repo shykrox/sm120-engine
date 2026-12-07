@@ -88,6 +88,23 @@ __global__ void convolve(const BF16* input, const BF16* delta, const BF16* base,
     output[row * hidden + channel] = __float2bfloat16_rn(value);
 }
 
+// Qwen4 Basalt retains the dynamic projection in FP32. Other numerical
+// boundaries in this legacy path remain unchanged and require qualification.
+__global__ void convolve_float_delta(const BF16* input, const float* delta, const BF16* base, BF16* output,
+                                     size_t hidden, size_t taps, size_t group, size_t side) {
+    const size_t channel = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
+    if (channel >= hidden) return;
+    const size_t row = blockIdx.y, groups = hidden / group;
+    delta += ((row * 2 + side) * taps) * groups + channel / group;
+    base += side * taps * hidden + channel;
+    float value = 0;
+    for (size_t tap = 0; tap < taps && tap <= row; ++tap) {
+        const float coefficient = __bfloat162float(base[tap * hidden]) + delta[tap * groups];
+        value = fmaf(coefficient, __bfloat162float(input[(row - tap) * hidden + channel]), value);
+    }
+    output[row * hidden + channel] = __float2bfloat16_rn(value);
+}
+
 __global__ void normalize_rotate(const BF16* input, const BF16* weight, BF16* output,
                                  const float2* coefficients, size_t dim, float epsilon,
                                  size_t position, size_t ring) {
@@ -321,7 +338,7 @@ template<class Rank> class Runtime {
     Device<BF16> conditioner, hidden_norm, final_norm, projection, predecessor, successor;
     Device<BF16> captures, context, residual, norm, conv, update, delta, query, rotated, key, value;
     Device<BF16> gate, up, logits, selector_hidden;
-    Device<float> frequency, scores, unary, outgoing;
+    Device<float> frequency, scores, unary, outgoing, delta_float;
     Device<float2> coefficients;
     Device<int> candidate_ids, predictions, tile_ids;
 
@@ -367,6 +384,18 @@ template<class Rank> class Runtime {
     }
 
     void apply_conv(const Convolution& params, const BF16* input, BF16* out, size_t side) {
+        if (c.qwen4) {
+            if (side == 0) {
+                const float alpha = 1, beta = 0;
+                check(cublasGemmEx(blas.get(), CUBLAS_OP_T, CUBLAS_OP_N, int(delta_width), int(c.block_size), int(c.hidden),
+                                   &alpha, params.projection.get(), CUDA_R_16BF, int(c.hidden), input, CUDA_R_16BF, int(c.hidden),
+                                   &beta, delta_float.get(), CUDA_R_32F, int(delta_width), CUBLAS_COMPUTE_32F,
+                                   CUBLAS_GEMM_DEFAULT_TENSOR_OP), "project DFlash2 FP32 convolution coefficients");
+            }
+            convolve_float_delta<<<dim3(grid(c.hidden), c.block_size), block, 0, stream>>>(
+                input, delta_float.get(), params.base.get(), out, c.hidden, c.taps, c.group, side);
+            return;
+        }
         if (side == 0)
             project(input, params.projection.get(), delta.get(), c.block_size, delta_width, c.hidden);
         convolve<<<dim3(grid(c.hidden), c.block_size), block, 0, stream>>>(
@@ -425,6 +454,7 @@ public:
         conv = allocate<BF16>(c.block_size * c.hidden);
         update = allocate<BF16>(c.block_size * c.hidden);
         delta = allocate<BF16>(c.block_size * delta_width);
+        if (c.qwen4) delta_float = allocate<float>(c.block_size * delta_width);
         query = allocate<BF16>(c.block_size * c.hidden);
         rotated = allocate<BF16>(c.block_size * c.hidden);
         key = allocate<BF16>(block_rows * kv_width);
