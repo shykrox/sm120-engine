@@ -123,6 +123,9 @@ static std::vector<std::vector<float>> run(sm120::Qwen4Weights& pack, sm120::Qwe
 #ifdef SM120_F016_GROUPED
     if (speculative && std::getenv("SM120_F016_STRICT_SEGMENTATION")) {
         for (const size_t count : {2, 4, 8, 16, 32, 64}) {
+#ifdef SM120_F017_DIAG_TARGET
+            if (count > 2) break;
+#endif
             std::vector<uint64_t> ids(count);
             for (size_t i = 0; i < count; ++i) ids[i] = 17 + (i % 7);
             auto before = graph.checkpoint();

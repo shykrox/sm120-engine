@@ -2,6 +2,10 @@
 
 #include "qwen4_dense.hpp"
 
+#if defined(SM120_F017_DIAG_TARGET) && (!defined(SM120_F006_VALIDATE) || !defined(SM120_F007_GDN_ALPHA_TRACE))
+#error "F017 target diagnostic requires F006 validation and F007 alpha trace"
+#endif
+
 #include <charconv>
 #include <numeric>
 #ifdef SM120_F006_VALIDATE
@@ -466,6 +470,9 @@ public:
         const auto device_trace = cuda_prepare_->alpha_trace();
         const auto bits = [](float x) { return std::bit_cast<uint32_t>(x); };
         for (size_t head = 0; head < value_heads_; ++head) {
+#ifdef SM120_F017_DIAG_TARGET
+            if (layer != 17 || position < 17 || position > 18) continue;
+#endif
             const auto cpu = qwen4_gdn_alpha_host_trace(host[0][head], a_log_[head], dt_bias_[head]);
             const auto& gpu = device_trace[head];
             if (bits(cpu.decay) != bits(diagnostic.gdn_decay[head]) || bits(cpu.alpha) != bits(alpha[head]))
@@ -491,8 +498,15 @@ public:
                 different += std::bit_cast<uint32_t>(actual[n][i]) != std::bit_cast<uint32_t>(expected[n][i]);
                 max_abs = std::max(max_abs, std::abs(actual[n][i] - expected[n][i]));
             }
+#ifdef SM120_F017_DIAG_TARGET
+            if (layer == 17 && position >= 17 && position <= 18)
+                std::cerr << "F017_PREP layer=" << layer << " position=" << position << " stage=" << n
+                          << " elements=" << expected[n].size() << " different=" << different
+                          << " max_abs=" << max_abs << '\n';
+#else
             std::cerr << "F006_PREP stage=" << n << " elements=" << expected[n].size()
                       << " different=" << different << " max_abs=" << max_abs << '\n';
+#endif
         }
 #endif
         a_.wait_device_consumer(prepared.q);
@@ -509,6 +523,9 @@ public:
             gate_different += std::bit_cast<uint32_t>(actual_gate[i]) != std::bit_cast<uint32_t>(diagnostic.gdn_gated[i]);
             gate_max = std::max(gate_max, std::abs(actual_gate[i] - diagnostic.gdn_gated[i]));
         }
+#ifdef SM120_F017_DIAG_TARGET
+        if (layer == 17 && position >= 17 && position <= 18)
+#endif
         std::cerr << "F006_GATE elements=" << actual_gate.size() << " different=" << gate_different
                   << " max_abs=" << gate_max << '\n';
 #endif
