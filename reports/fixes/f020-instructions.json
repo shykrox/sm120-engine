@@ -1,0 +1,13 @@
+{
+  "sass": [
+    "HMMA.16816.F32.BF16"
+  ],
+  "nsys_kernels": [
+    {
+      "name": "f020_q8_wmma",
+      "count": 6,
+      "sum_duration_ns": 1209587
+    }
+  ],
+  "scope": "one instrumented 32-token prefill; profiled binary before runtime toggle addition; same default enabled kernel"
+}

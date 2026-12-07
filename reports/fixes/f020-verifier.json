@@ -1,0 +1,95 @@
+{
+  "samples": [
+    {
+      "n": 2,
+      "accepted": 0,
+      "state_bitwise": 1,
+      "accepted_prefix_logit_values_differ": 0,
+      "rejected_suffix_logit_values_differ": 247680,
+      "checkpoint_ms": 5.89748,
+      "verification_ms": 29.1601,
+      "rollback_ms": 10.9748
+    },
+    {
+      "n": 2,
+      "accepted": 1,
+      "state_bitwise": 1,
+      "accepted_prefix_logit_values_differ": 243221,
+      "rejected_suffix_logit_values_differ": 0,
+      "checkpoint_ms": 5.95943,
+      "verification_ms": 26.7763,
+      "rollback_ms": 23.7038
+    },
+    {
+      "n": 2,
+      "accepted": 2,
+      "state_bitwise": 0,
+      "accepted_prefix_logit_values_differ": 238931,
+      "rejected_suffix_logit_values_differ": 0,
+      "checkpoint_ms": 6.07133,
+      "verification_ms": 25.5737,
+      "rollback_ms": 0
+    },
+    {
+      "n": 4,
+      "accepted": 0,
+      "state_bitwise": 1,
+      "accepted_prefix_logit_values_differ": 0,
+      "rejected_suffix_logit_values_differ": 742121,
+      "checkpoint_ms": 5.91857,
+      "verification_ms": 46.6179,
+      "rollback_ms": 10.9232
+    },
+    {
+      "n": 4,
+      "accepted": 2,
+      "state_bitwise": 1,
+      "accepted_prefix_logit_values_differ": 479038,
+      "rejected_suffix_logit_values_differ": 247895,
+      "checkpoint_ms": 5.89243,
+      "verification_ms": 46.7158,
+      "rollback_ms": 33.8611
+    },
+    {
+      "n": 4,
+      "accepted": 4,
+      "state_bitwise": 0,
+      "accepted_prefix_logit_values_differ": 658461,
+      "rejected_suffix_logit_values_differ": 0,
+      "checkpoint_ms": 5.77696,
+      "verification_ms": 46.9183,
+      "rollback_ms": 0
+    },
+    {
+      "n": 8,
+      "accepted": 0,
+      "state_bitwise": 1,
+      "accepted_prefix_logit_values_differ": 0,
+      "rejected_suffix_logit_values_differ": 1728584,
+      "checkpoint_ms": 5.81214,
+      "verification_ms": 88.5476,
+      "rollback_ms": 10.8761
+    },
+    {
+      "n": 8,
+      "accepted": 4,
+      "state_bitwise": 1,
+      "accepted_prefix_logit_values_differ": 931120,
+      "rejected_suffix_logit_values_differ": 740737,
+      "checkpoint_ms": 5.90094,
+      "verification_ms": 89.3426,
+      "rollback_ms": 54.5056
+    },
+    {
+      "n": 8,
+      "accepted": 8,
+      "state_bitwise": 0,
+      "accepted_prefix_logit_values_differ": 1631424,
+      "rejected_suffix_logit_values_differ": 0,
+      "checkpoint_ms": 5.79771,
+      "verification_ms": 89.2078,
+      "rollback_ms": 0
+    }
+  ],
+  "warning": "runner returns zero despite nonzero accepted differences or nonidentical fully accepted state"
+}

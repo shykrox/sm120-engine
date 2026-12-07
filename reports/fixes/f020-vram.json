@@ -1,0 +1,101 @@
+{
+  "samples": [
+    {
+      "comparison": "f020-final-pairs",
+      "run": "baseline-512-1",
+      "gpu_used_peak_mib": [
+        12359,
+        12072
+      ]
+    },
+    {
+      "comparison": "f020-final-pairs",
+      "run": "device-512-1",
+      "gpu_used_peak_mib": [
+        12361,
+        12072
+      ]
+    },
+    {
+      "comparison": "f020-final-pairs",
+      "run": "baseline-4096-1",
+      "gpu_used_peak_mib": [
+        12359,
+        12172
+      ]
+    },
+    {
+      "comparison": "f020-final-pairs",
+      "run": "device-4096-1",
+      "gpu_used_peak_mib": [
+        12361,
+        12172
+      ]
+    },
+    {
+      "comparison": "f020-final-pairs",
+      "run": "baseline-8192-1",
+      "gpu_used_peak_mib": [
+        12359,
+        12274
+      ]
+    },
+    {
+      "comparison": "f020-final-pairs",
+      "run": "device-8192-1",
+      "gpu_used_peak_mib": [
+        12361,
+        12274
+      ]
+    },
+    {
+      "comparison": "f020-m1-pairs",
+      "run": "baseline-512-1",
+      "gpu_used_peak_mib": [
+        12307,
+        12020
+      ]
+    },
+    {
+      "comparison": "f020-m1-pairs",
+      "run": "device-512-1",
+      "gpu_used_peak_mib": [
+        12307,
+        12020
+      ]
+    },
+    {
+      "comparison": "f020-m1-pairs",
+      "run": "device-512-2",
+      "gpu_used_peak_mib": [
+        12307,
+        12020
+      ]
+    },
+    {
+      "comparison": "f020-m1-pairs",
+      "run": "baseline-512-2",
+      "gpu_used_peak_mib": [
+        12307,
+        12020
+      ]
+    },
+    {
+      "comparison": "f020-m1-pairs",
+      "run": "baseline-512-3",
+      "gpu_used_peak_mib": [
+        12307,
+        12020
+      ]
+    },
+    {
+      "comparison": "f020-m1-pairs",
+      "run": "device-512-3",
+      "gpu_used_peak_mib": [
+        12307,
+        12020
+      ]
+    }
+  ],
+  "note": "NVML sampling including pre-existing service use"
+}

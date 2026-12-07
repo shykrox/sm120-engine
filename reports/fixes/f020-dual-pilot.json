@@ -1,0 +1,32 @@
+{
+  "pairs": [
+    {
+      "case": "512-1",
+      "context": 512,
+      "input_ids_equal": true,
+      "generated_ids_equal": true,
+      "baseline_generated_ids": [
+        1725
+      ],
+      "candidate_generated_ids": [
+        1725
+      ],
+      "logits_count": 248320,
+      "logits_bit_different": 242762,
+      "logits_max_abs": 2.015625,
+      "logits_rms": 0.3473323972234407,
+      "baseline": {
+        "chunk": 32,
+        "ttft_ms": 4348.55104,
+        "load_ms": 6201.89723,
+        "decode_ms": []
+      },
+      "candidate": {
+        "chunk": 32,
+        "ttft_ms": 4356.7183,
+        "load_ms": 5727.16763,
+        "decode_ms": []
+      }
+    }
+  ]
+}

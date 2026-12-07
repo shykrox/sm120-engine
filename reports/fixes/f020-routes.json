@@ -1,0 +1,113 @@
+{
+  "samples": [
+    {
+      "n": 2,
+      "layer": 0,
+      "id_different": 0,
+      "id_values": 16,
+      "coefficient_different": 16,
+      "output_different": 2525,
+      "output_values": 4096
+    },
+    {
+      "n": 2,
+      "layer": 1,
+      "id_different": 2,
+      "id_values": 16,
+      "coefficient_different": 16,
+      "output_different": 3425,
+      "output_values": 4096
+    },
+    {
+      "n": 4,
+      "layer": 0,
+      "id_different": 0,
+      "id_values": 32,
+      "coefficient_different": 32,
+      "output_different": 4682,
+      "output_values": 8192
+    },
+    {
+      "n": 4,
+      "layer": 1,
+      "id_different": 2,
+      "id_values": 32,
+      "coefficient_different": 32,
+      "output_different": 5869,
+      "output_values": 8192
+    },
+    {
+      "n": 8,
+      "layer": 0,
+      "id_different": 0,
+      "id_values": 64,
+      "coefficient_different": 64,
+      "output_different": 9943,
+      "output_values": 16384
+    },
+    {
+      "n": 8,
+      "layer": 1,
+      "id_different": 2,
+      "id_values": 64,
+      "coefficient_different": 64,
+      "output_different": 11832,
+      "output_values": 16384
+    },
+    {
+      "n": 16,
+      "layer": 0,
+      "id_different": 0,
+      "id_values": 128,
+      "coefficient_different": 128,
+      "output_different": 19577,
+      "output_values": 32768
+    },
+    {
+      "n": 16,
+      "layer": 1,
+      "id_different": 0,
+      "id_values": 128,
+      "coefficient_different": 128,
+      "output_different": 23624,
+      "output_values": 32768
+    },
+    {
+      "n": 32,
+      "layer": 0,
+      "id_different": 2,
+      "id_values": 256,
+      "coefficient_different": 256,
+      "output_different": 39139,
+      "output_values": 65536
+    },
+    {
+      "n": 32,
+      "layer": 1,
+      "id_different": 9,
+      "id_values": 256,
+      "coefficient_different": 256,
+      "output_different": 50364,
+      "output_values": 65536
+    },
+    {
+      "n": 64,
+      "layer": 0,
+      "id_different": 6,
+      "id_values": 512,
+      "coefficient_different": 512,
+      "output_different": 80767,
+      "output_values": 131072
+    },
+    {
+      "n": 64,
+      "layer": 1,
+      "id_different": 5,
+      "id_values": 512,
+      "coefficient_different": 512,
+      "output_different": 100875,
+      "output_values": 131072
+    }
+  ],
+  "note": "diagnostic capture of selected slots, coefficients and MoE outputs only; no rejected-expert margins"
+}

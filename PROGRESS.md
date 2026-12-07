@@ -135,3 +135,7 @@ Les couches 0 et 1 du prefill multi-token utilisent une frontière HC–MoE–HC
 ## Correctif F019C
 
 Le MoE groupé résident couvre 40 couches et les résidus traversent les couches par P2P, avec frontières hôte PLE et sortie. Sur l'historique testé, les états, caches QSA valides et logits sont identiques ; les trois paires à chaud montrent un prefill F019C plus rapide que F019. Le chemin reste expérimental. [Rapport](reports/fixes/f019c.md)
+
+## Correctif F020
+
+Une GEMM Q8/BF16 Tensor Core est intégrée expérimentalement à la couche GDN 0. Les HMMA sont observés sur le forward réel, mais la fidélité stricte échoue et aucun gain n'est établi sur le pilote à chaud ; F019C reste le repli. [Rapport](reports/fixes/f020.md)

@@ -1,0 +1,88 @@
+{
+  "pairs": [
+    {
+      "case": "4096-1",
+      "context": 4096,
+      "input_ids_equal": true,
+      "generated_ids_equal": true,
+      "baseline_generated_ids": [
+        5631
+      ],
+      "candidate_generated_ids": [
+        5631
+      ],
+      "logits_count": 248320,
+      "logits_bit_different": 241163,
+      "logits_max_abs": 1.671875,
+      "logits_rms": 0.3268870905262824,
+      "baseline": {
+        "chunk": 32,
+        "ttft_ms": 36220.6881,
+        "load_ms": 6147.57448,
+        "decode_ms": []
+      },
+      "candidate": {
+        "chunk": 32,
+        "ttft_ms": 36235.731,
+        "load_ms": 5684.63544,
+        "decode_ms": []
+      }
+    },
+    {
+      "case": "512-1",
+      "context": 512,
+      "input_ids_equal": true,
+      "generated_ids_equal": true,
+      "baseline_generated_ids": [
+        1725
+      ],
+      "candidate_generated_ids": [
+        1725
+      ],
+      "logits_count": 248320,
+      "logits_bit_different": 242899,
+      "logits_max_abs": 1.9921875,
+      "logits_rms": 0.35621603653972,
+      "baseline": {
+        "chunk": 32,
+        "ttft_ms": 4348.53787,
+        "load_ms": 5740.11923,
+        "decode_ms": []
+      },
+      "candidate": {
+        "chunk": 32,
+        "ttft_ms": 4351.74594,
+        "load_ms": 6187.92097,
+        "decode_ms": []
+      }
+    },
+    {
+      "case": "8192-1",
+      "context": 8192,
+      "input_ids_equal": true,
+      "generated_ids_equal": true,
+      "baseline_generated_ids": [
+        1725
+      ],
+      "candidate_generated_ids": [
+        1725
+      ],
+      "logits_count": 248320,
+      "logits_bit_different": 243609,
+      "logits_max_abs": 2.265625,
+      "logits_rms": 0.4363512547602356,
+      "baseline": {
+        "chunk": 32,
+        "ttft_ms": 73864.7491,
+        "load_ms": 6193.35072,
+        "decode_ms": []
+      },
+      "candidate": {
+        "chunk": 32,
+        "ttft_ms": 73909.6578,
+        "load_ms": 6166.39857,
+        "decode_ms": []
+      }
+    }
+  ]
+}
