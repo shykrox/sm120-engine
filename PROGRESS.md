@@ -147,3 +147,7 @@ Le checkpoint RadixArk BF16 a été identifié sans duplication et le lecteur de
 ## Correctif F023B — forward expérimental
 
 Les cinq captures HC réelles alimentent le draft RadixArk BF16 sur CUDA ; sept propositions causales sont produites avec les embeddings Q8 et la tête Q6 cibles. Le test court, la fenêtre 2050, le rejeu du cache et des contrôles CPU ciblés passent. La comparaison indépendante couche par couche et la qualification générale restent ouvertes. [Rapport](reports/fixes/f023b.md)
+
+## Correctif F023C — génération expérimentale
+
+Le draft DFlash2 est relié au vérificateur cible avec captures multi-token et restauration directe du préfixe ; des générations greedy concordent sur les témoins mesurés. Une référence indépendante détecte cependant des écarts croissants dans les cinq couches du draft, et la spéculation mesurée est plus lente : le chemin reste expérimental et non qualifié. [Rapport](reports/fixes/f023c.md)

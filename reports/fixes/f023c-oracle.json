@@ -1,0 +1,81 @@
+{
+  "reference": "independent PyTorch CPU FP32 operations with BF16 boundaries",
+  "torch": "2.14.1+cu130",
+  "reference_scope": "one real target prefix, five layer-normalized outputs, no vocabulary logits",
+  "predeclared_relative_l2_limit": 0.02,
+  "first_layer_stages": [
+    {
+      "stage": 0,
+      "relative_l2": 0.0,
+      "max_abs": 0.0
+    },
+    {
+      "stage": 1,
+      "relative_l2": 0.002457261784002185,
+      "max_abs": 0.0625
+    },
+    {
+      "stage": 2,
+      "relative_l2": 0.001078111119568348,
+      "max_abs": 0.5
+    },
+    {
+      "stage": 3,
+      "relative_l2": 0.004261811263859272,
+      "max_abs": 0.046875
+    },
+    {
+      "stage": 4,
+      "relative_l2": 0.005401833914220333,
+      "max_abs": 0.0625
+    },
+    {
+      "stage": 5,
+      "relative_l2": 0.01072184182703495,
+      "max_abs": 0.1875
+    },
+    {
+      "stage": 6,
+      "relative_l2": 0.01731100305914879,
+      "max_abs": 32.0
+    },
+    {
+      "stage": 7,
+      "relative_l2": 0.026668556034564972,
+      "max_abs": 0.15625
+    }
+  ],
+  "layers": [
+    {
+      "layer": 0,
+      "relative_l2": 0.026668556034564972,
+      "max_abs": 0.15625,
+      "rms": 0.012055057100951672
+    },
+    {
+      "layer": 1,
+      "relative_l2": 0.10652494430541992,
+      "max_abs": 0.75,
+      "rms": 0.05373275279998779
+    },
+    {
+      "layer": 2,
+      "relative_l2": 0.23866115510463715,
+      "max_abs": 6.75,
+      "rms": 0.17375698685646057
+    },
+    {
+      "layer": 3,
+      "relative_l2": 0.24724890291690826,
+      "max_abs": 6.75,
+      "rms": 0.17719130218029022
+    },
+    {
+      "layer": 4,
+      "relative_l2": 0.22118023037910461,
+      "max_abs": 12.875,
+      "rms": 0.5600109100341797
+    }
+  ],
+  "pass": false
+}
