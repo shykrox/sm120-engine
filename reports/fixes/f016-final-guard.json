@@ -1,0 +1,92 @@
+{
+  "runs": [
+    {
+      "run": "512-1",
+      "context": 512,
+      "prefill_chunk": 32,
+      "generated_ids": [
+        1725,
+        56485,
+        13,
+        1900,
+        5631,
+        1725,
+        56485,
+        13,
+        2229,
+        5631,
+        1725,
+        56485,
+        13,
+        1900,
+        5631,
+        1725,
+        56485,
+        13,
+        2229,
+        5631,
+        1725,
+        56485,
+        13,
+        1900,
+        5631,
+        1725,
+        56485,
+        13,
+        2229,
+        5631,
+        1725,
+        56485
+      ],
+      "logits_bit_exact": true,
+      "baseline_prefill_ms": 6481.79986,
+      "candidate_prefill_ms": 6030.74464,
+      "baseline_decode_median_ms": 11.124753,
+      "candidate_decode_median_ms": 11.07593,
+      "baseline_traffic": [
+        {
+          "resident_bytes": 9059758080,
+          "load_weight_h2d_bytes": 9059758080,
+          "weight_h2d_bytes": 0,
+          "activation_h2d_bytes": 83886080,
+          "routing_h2d_bytes": 0,
+          "output_d2h_bytes": 83886080,
+          "projections": 260640,
+          "routed_layers": 10860
+        },
+        {
+          "resident_bytes": 9059758080,
+          "load_weight_h2d_bytes": 9059758080,
+          "weight_h2d_bytes": 0,
+          "activation_h2d_bytes": 83886080,
+          "routing_h2d_bytes": 0,
+          "output_d2h_bytes": 83886080,
+          "projections": 260640,
+          "routed_layers": 10860
+        }
+      ],
+      "candidate_traffic": [
+        {
+          "resident_bytes": 9059758080,
+          "load_weight_h2d_bytes": 9059758080,
+          "weight_h2d_bytes": 0,
+          "activation_h2d_bytes": 83886080,
+          "routing_h2d_bytes": 0,
+          "output_d2h_bytes": 83886080,
+          "projections": 260640,
+          "routed_layers": 10860
+        },
+        {
+          "resident_bytes": 9059758080,
+          "load_weight_h2d_bytes": 9059758080,
+          "weight_h2d_bytes": 0,
+          "activation_h2d_bytes": 83886080,
+          "routing_h2d_bytes": 0,
+          "output_d2h_bytes": 83886080,
+          "projections": 260640,
+          "routed_layers": 10860
+        }
+      ]
+    }
+  ]
+}

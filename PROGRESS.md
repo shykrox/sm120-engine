@@ -115,3 +115,7 @@ Une fusion expérimentale de la combinaison MoE et du contrôle de finitude réd
 ## Correctif F015
 
 Une couche GDN réelle est capturée dans le forward résident sous une option expérimentale. Les neuf paires appariées conservent les IDs et logits finaux bit à bit, mais ne montrent pas de gain de decode ; les lancements hôte instrumentés passent de 887 à 867. Le chemin F014 reste le repli. [Résultats et limites](reports/fixes/f015.md)
+
+## Correctif F016
+
+Le MoE W4A16 groupé et le routeur multi-token sont intégrés expérimentalement à `step_chunk()`. À chunk 32 identique, douze paires appariées montrent un gain de 6,1 à 7,0 % du temps à modèle chargé et des sorties finales exactes ; F014 chunk 1 reste plus rapide à 512 et 4 096 IDs dans les ablations exploratoires. Les états du même chunk sont exacts avec et sans groupement ; une divergence d'état GDN préexistante entre chunk et séquentiel empêche de qualifier sans perte le vérificateur expérimental. [Rapport](reports/fixes/f016.md)

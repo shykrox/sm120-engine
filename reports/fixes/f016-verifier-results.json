@@ -1,0 +1,95 @@
+{
+  "scope": "40 real Qwen4 layers, forced controlled greedy proposals; rejected suffix is a different history",
+  "cases": [
+    {
+      "n": 2,
+      "accepted": 0,
+      "state_bitwise": 1,
+      "accepted_prefix_logit_values_differ": 0,
+      "rejected_suffix_logit_values_differ": 247701,
+      "checkpoint_ms": 5.90322,
+      "verification_ms": 40.1813,
+      "rollback_ms": 10.7242
+    },
+    {
+      "n": 2,
+      "accepted": 1,
+      "state_bitwise": 1,
+      "accepted_prefix_logit_values_differ": 0,
+      "rejected_suffix_logit_values_differ": 0,
+      "checkpoint_ms": 5.93403,
+      "verification_ms": 38.1705,
+      "rollback_ms": 24.571
+    },
+    {
+      "n": 2,
+      "accepted": 2,
+      "state_bitwise": 0,
+      "accepted_prefix_logit_values_differ": 0,
+      "rejected_suffix_logit_values_differ": 0,
+      "checkpoint_ms": 5.84711,
+      "verification_ms": 37.1045,
+      "rollback_ms": 0.0
+    },
+    {
+      "n": 4,
+      "accepted": 0,
+      "state_bitwise": 1,
+      "accepted_prefix_logit_values_differ": 0,
+      "rejected_suffix_logit_values_differ": 742304,
+      "checkpoint_ms": 6.11005,
+      "verification_ms": 66.5704,
+      "rollback_ms": 10.8584
+    },
+    {
+      "n": 4,
+      "accepted": 2,
+      "state_bitwise": 1,
+      "accepted_prefix_logit_values_differ": 0,
+      "rejected_suffix_logit_values_differ": 247874,
+      "checkpoint_ms": 5.91362,
+      "verification_ms": 63.8447,
+      "rollback_ms": 34.2522
+    },
+    {
+      "n": 4,
+      "accepted": 4,
+      "state_bitwise": 0,
+      "accepted_prefix_logit_values_differ": 0,
+      "rejected_suffix_logit_values_differ": 0,
+      "checkpoint_ms": 5.78257,
+      "verification_ms": 63.1052,
+      "rollback_ms": 0.0
+    },
+    {
+      "n": 8,
+      "accepted": 0,
+      "state_bitwise": 1,
+      "accepted_prefix_logit_values_differ": 0,
+      "rejected_suffix_logit_values_differ": 1728696,
+      "checkpoint_ms": 5.78937,
+      "verification_ms": 120.404,
+      "rollback_ms": 10.8441
+    },
+    {
+      "n": 8,
+      "accepted": 4,
+      "state_bitwise": 1,
+      "accepted_prefix_logit_values_differ": 0,
+      "rejected_suffix_logit_values_differ": 740927,
+      "checkpoint_ms": 5.77796,
+      "verification_ms": 116.717,
+      "rollback_ms": 54.7534
+    },
+    {
+      "n": 8,
+      "accepted": 8,
+      "state_bitwise": 0,
+      "accepted_prefix_logit_values_differ": 0,
+      "rejected_suffix_logit_values_differ": 0,
+      "checkpoint_ms": 5.80859,
+      "verification_ms": 118.51,
+      "rollback_ms": 0.0
+    }
+  ]
+}

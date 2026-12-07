@@ -1,0 +1,18 @@
+{
+  "cases": [
+    {
+      "mode": "grouped",
+      "returncode": 139,
+      "container_removed": true,
+      "first_mismatch": "F016 state mismatch at chunk=2 capture=0 device GDN 13 element 442370 bits 953120772,953120774",
+      "manifest_sha256": "f9698adb2f3ca70c612156817d8d3edb9658398f4279e6fb4eee5c00c6ff2e61"
+    },
+    {
+      "mode": "ablation",
+      "returncode": 139,
+      "container_removed": true,
+      "first_mismatch": "F016 state mismatch at chunk=2 capture=0 device GDN 13 element 442370 bits 953120772,953120774",
+      "manifest_sha256": "4c26072e990686eef4877952ffd4a29e9a9d2963f4faff3d7f47d45c16f2ed52"
+    }
+  ]
+}

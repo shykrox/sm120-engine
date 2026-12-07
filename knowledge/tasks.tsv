@@ -130,3 +130,5 @@ F013-GDN	multi_gpu_specialist	Review	reports/fixes/f013.md	Primitives testées s
 F014-MOE	cuda_kernel_specialist	Review	reports/fixes/f014-moe.md	Fusion combinaison et finitude expérimentale ; gain modeste et routes non capturées directement
 F014-HC	cuda_kernel_specialist	Review	reports/fixes/f014-hc.md	GEMV HC non remplacées ; poursuivre avec validation numérique et ablations
 F015-GRAPH	cuda_kernel_specialist	Review	reports/fixes/f015.md	Une couche GDN capturée et testée ; extension multi-couches et gain global restent ouverts
+F016-MOE	cuda_kernel_specialist	Review	reports/fixes/f016-grouped-moe.md	MoE groupé intégré et mesuré ; performance globale chunk 1 encore supérieure sur témoins courts
+F016-VERIFY	speculative_decoding_specialist	Review	reports/fixes/f016-verifier.md	Rejets restaurés sur modèle réel ; état GDN diffère à acceptation complète et qualification sans perte ouverte
