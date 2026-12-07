@@ -1,0 +1,74 @@
+{
+  "tests": [
+    {
+      "label": "strict-prior",
+      "returncode": 139,
+      "container_removed": true,
+      "sha256": "ffc32d5f8c0530ef9740b739baa85c08b5fce868a220dee13ce88f06057ae8a0"
+    },
+    {
+      "label": "strict-fixed",
+      "returncode": 0,
+      "container_removed": true,
+      "sha256": "82a0585ee03edebb5f13cf50a015c3bcfc01204e4a4140a174406d921aa93228"
+    },
+    {
+      "label": "transaction",
+      "returncode": 0,
+      "container_removed": true,
+      "sha256": "10759d9fed95f00a9d508fc7d6e7d3dad03d616a82f9616c0902d4d68152779d"
+    },
+    {
+      "label": "verify",
+      "returncode": 0,
+      "container_removed": true,
+      "sha256": "e9af53590dc75693ceef71252d47467df7b0c25b64f0cfeb6275ed4fd79c5ed6"
+    },
+    {
+      "label": "error",
+      "returncode": 0,
+      "container_removed": true,
+      "sha256": "78eea54e1adac6dd50a05b8ba9952b060b9f97ffc4af2e611b0e9de2cb8ae287"
+    },
+    {
+      "label": "memcheck",
+      "returncode": 0,
+      "container_removed": true,
+      "sha256": "9a990bc5b19bdd46b5d8bde50cf581298ef65648ff1fdf1850e44a93a5d636b4"
+    },
+    {
+      "label": "diag-host",
+      "returncode": 139,
+      "container_removed": true,
+      "sha256": "9ebedfff0d158400b0db0b4a938e3fb1343d2f29377f6866f383fc1f3165e871"
+    },
+    {
+      "label": "diag-gpu",
+      "returncode": 0,
+      "container_removed": true,
+      "sha256": "3c5932f95e20090be05a0dc43181288004c636d0757605593a79c6e2a3701a5a"
+    },
+    {
+      "label": "strict-final",
+      "returncode": 0,
+      "container_removed": true,
+      "sha256": "954094b6ca7dbc6bfd823dddc8a2af5b8917fe1f01111e62b5f3077a5d001078"
+    },
+    {
+      "label": "profile-f016",
+      "returncode": 0,
+      "container_removed": true,
+      "sha256": "6ca8ee493bfdc1a07f2d0a03e2ab563fa15ab261a4dc4aa755e4ac6d78e1eedd"
+    },
+    {
+      "label": "profile-f017",
+      "returncode": 0,
+      "container_removed": true,
+      "sha256": "2a0c5dc44cb316b7cb0a17fe341d8a10019cf6fc466126a5a16459d00e101167"
+    }
+  ],
+  "benchmark_baseline_sha256": "91387d702d0d83871277422bdda007513a33b8dac10fc9b424134605e18a225a",
+  "benchmark_candidate_sha256": "8374b12f553f1b6c01cedcff7c711505b668d6b34e572f21f84bf3f3e162eddf",
+  "final_candidate_sha256": "8ed8a160263061a310006ef76619bc6642f4508245d8058fb493c7c6dd302910",
+  "prior_candidate_sha256": "8374b12f553f1b6c01cedcff7c711505b668d6b34e572f21f84bf3f3e162eddf"
+}

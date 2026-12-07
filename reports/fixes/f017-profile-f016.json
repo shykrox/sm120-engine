@@ -1,0 +1,81 @@
+{
+  "scope": "one instrumented NVTX prefill chunk; copy durations may overlap",
+  "chunk_wall_ns": 424040484,
+  "copies": [
+    {
+      "kind": "CUDA_MEMCPY_KIND_HTOD",
+      "count": 12274,
+      "bytes": 272662528,
+      "sum_duration_ns": 12619335
+    },
+    {
+      "kind": "CUDA_MEMCPY_KIND_DTOH",
+      "count": 8824,
+      "bytes": 210503840,
+      "sum_duration_ns": 9072928
+    },
+    {
+      "kind": "CUDA_MEMCPY_KIND_DTOD",
+      "count": 1280,
+      "bytes": 10485760,
+      "sum_duration_ns": 710731
+    }
+  ],
+  "host_scopes": {
+    "payload_read": {
+      "count": 1088,
+      "inclusive_ns": 907649,
+      "exclusive_ns": 907649
+    },
+    "embedding": {
+      "count": 1,
+      "inclusive_ns": 202664,
+      "exclusive_ns": 139845
+    },
+    "hc": {
+      "count": 2560,
+      "inclusive_ns": 200396142,
+      "exclusive_ns": 200396142
+    },
+    "gdn-projection-batch": {
+      "count": 60,
+      "inclusive_ns": 46143420,
+      "exclusive_ns": 46143420
+    },
+    "gdn": {
+      "count": 1920,
+      "inclusive_ns": 33349835,
+      "exclusive_ns": 33349835
+    },
+    "gdn-chunk": {
+      "count": 30,
+      "inclusive_ns": 15949113,
+      "exclusive_ns": 15949113
+    },
+    "moe_grouped": {
+      "count": 40,
+      "inclusive_ns": 84866810,
+      "exclusive_ns": 84866810
+    },
+    "layer": {
+      "count": 40,
+      "inclusive_ns": 423808815,
+      "exclusive_ns": 3711503
+    },
+    "ple": {
+      "count": 1,
+      "inclusive_ns": 4797251,
+      "exclusive_ns": 3952421
+    },
+    "qsa-projection-batch": {
+      "count": 10,
+      "inclusive_ns": 34594741,
+      "exclusive_ns": 34594741
+    },
+    "chunk": {
+      "count": 1,
+      "inclusive_ns": 424032920,
+      "exclusive_ns": 21441
+    }
+  }
+}

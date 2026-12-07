@@ -132,3 +132,4 @@ F014-HC	cuda_kernel_specialist	Review	reports/fixes/f014-hc.md	GEMV HC non rempl
 F015-GRAPH	cuda_kernel_specialist	Review	reports/fixes/f015.md	Une couche GDN capturée et testée ; extension multi-couches et gain global restent ouverts
 F016-MOE	cuda_kernel_specialist	Review	reports/fixes/f016-grouped-moe.md	MoE groupé intégré et mesuré ; performance globale chunk 1 encore supérieure sur témoins courts
 F016-VERIFY	speculative_decoding_specialist	Review	reports/fixes/f016-verifier.md	Rejets restaurés sur modèle réel ; état GDN diffère à acceptation complète et qualification sans perte ouverte
+F017-GDN	cuda_kernel_specialist	Review	reports/fixes/f017.md	GDN résident chunk passe le strict court ; divergences de logits longues et régression de temps restent ouvertes

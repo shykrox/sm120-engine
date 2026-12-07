@@ -1,0 +1,200 @@
+{
+  "pairs": [
+    {
+      "case": "512c1-1",
+      "context": 512,
+      "input_ids_equal": true,
+      "generated_ids_equal": true,
+      "baseline_generated_ids": [
+        1725
+      ],
+      "candidate_generated_ids": [
+        1725
+      ],
+      "logits_count": 248320,
+      "logits_bit_different": 0,
+      "logits_max_abs": 0.0,
+      "logits_rms": 0.0,
+      "baseline": {
+        "chunk": 1,
+        "ttft_ms": 5304.83123,
+        "load_ms": 6285.16795,
+        "decode_ms": []
+      },
+      "candidate": {
+        "chunk": 1,
+        "ttft_ms": 5298.94613,
+        "load_ms": 5678.80454,
+        "decode_ms": []
+      }
+    },
+    {
+      "case": "512c16-1",
+      "context": 512,
+      "input_ids_equal": true,
+      "generated_ids_equal": true,
+      "baseline_generated_ids": [
+        1725
+      ],
+      "candidate_generated_ids": [
+        1725
+      ],
+      "logits_count": 248320,
+      "logits_bit_different": 242163,
+      "logits_max_abs": 1.75,
+      "logits_rms": 0.29984500321744373,
+      "baseline": {
+        "chunk": 16,
+        "ttft_ms": 6573.1405,
+        "load_ms": 6262.59206,
+        "decode_ms": []
+      },
+      "candidate": {
+        "chunk": 16,
+        "ttft_ms": 5577.03243,
+        "load_ms": 5818.48822,
+        "decode_ms": []
+      }
+    },
+    {
+      "case": "512c2-1",
+      "context": 512,
+      "input_ids_equal": true,
+      "generated_ids_equal": true,
+      "baseline_generated_ids": [
+        1725
+      ],
+      "candidate_generated_ids": [
+        1725
+      ],
+      "logits_count": 248320,
+      "logits_bit_different": 242163,
+      "logits_max_abs": 1.75,
+      "logits_rms": 0.29984500321744373,
+      "baseline": {
+        "chunk": 2,
+        "ttft_ms": 8286.57826,
+        "load_ms": 6215.61349,
+        "decode_ms": []
+      },
+      "candidate": {
+        "chunk": 2,
+        "ttft_ms": 6659.73315,
+        "load_ms": 6282.02399,
+        "decode_ms": []
+      }
+    },
+    {
+      "case": "512c32-1",
+      "context": 512,
+      "input_ids_equal": true,
+      "generated_ids_equal": true,
+      "baseline_generated_ids": [
+        1725
+      ],
+      "candidate_generated_ids": [
+        1725
+      ],
+      "logits_count": 248320,
+      "logits_bit_different": 242163,
+      "logits_max_abs": 1.75,
+      "logits_rms": 0.29984500321744373,
+      "baseline": {
+        "chunk": 32,
+        "ttft_ms": 6486.0229,
+        "load_ms": 6288.53486,
+        "decode_ms": []
+      },
+      "candidate": {
+        "chunk": 32,
+        "ttft_ms": 5482.03036,
+        "load_ms": 6251.87454,
+        "decode_ms": []
+      }
+    },
+    {
+      "case": "512c4-1",
+      "context": 512,
+      "input_ids_equal": true,
+      "generated_ids_equal": true,
+      "baseline_generated_ids": [
+        1725
+      ],
+      "candidate_generated_ids": [
+        1725
+      ],
+      "logits_count": 248320,
+      "logits_bit_different": 242163,
+      "logits_max_abs": 1.75,
+      "logits_rms": 0.29984500321744373,
+      "baseline": {
+        "chunk": 4,
+        "ttft_ms": 7243.91398,
+        "load_ms": 6140.28941,
+        "decode_ms": []
+      },
+      "candidate": {
+        "chunk": 4,
+        "ttft_ms": 6044.00038,
+        "load_ms": 6260.89079,
+        "decode_ms": []
+      }
+    },
+    {
+      "case": "512c64-1",
+      "context": 512,
+      "input_ids_equal": true,
+      "generated_ids_equal": true,
+      "baseline_generated_ids": [
+        1725
+      ],
+      "candidate_generated_ids": [
+        1725
+      ],
+      "logits_count": 248320,
+      "logits_bit_different": 242163,
+      "logits_max_abs": 1.75,
+      "logits_rms": 0.29984500321744373,
+      "baseline": {
+        "chunk": 64,
+        "ttft_ms": 6420.73437,
+        "load_ms": 6201.57615,
+        "decode_ms": []
+      },
+      "candidate": {
+        "chunk": 64,
+        "ttft_ms": 5441.51732,
+        "load_ms": 6223.49521,
+        "decode_ms": []
+      }
+    },
+    {
+      "case": "512c8-1",
+      "context": 512,
+      "input_ids_equal": true,
+      "generated_ids_equal": true,
+      "baseline_generated_ids": [
+        1725
+      ],
+      "candidate_generated_ids": [
+        1725
+      ],
+      "logits_count": 248320,
+      "logits_bit_different": 242163,
+      "logits_max_abs": 1.75,
+      "logits_rms": 0.29984500321744373,
+      "baseline": {
+        "chunk": 8,
+        "ttft_ms": 6797.64817,
+        "load_ms": 5772.50415,
+        "decode_ms": []
+      },
+      "candidate": {
+        "chunk": 8,
+        "ttft_ms": 5731.53725,
+        "load_ms": 6249.71822,
+        "decode_ms": []
+      }
+    }
+  ]
+}

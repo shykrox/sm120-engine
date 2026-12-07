@@ -1,0 +1,88 @@
+{
+  "pairs": [
+    {
+      "case": "1536-1",
+      "context": 1536,
+      "input_ids_equal": true,
+      "generated_ids_equal": true,
+      "baseline_generated_ids": [
+        5631
+      ],
+      "candidate_generated_ids": [
+        5631
+      ],
+      "logits_count": 248320,
+      "logits_bit_different": 238316,
+      "logits_max_abs": 1.13671875,
+      "logits_rms": 0.22687436556661789,
+      "baseline": {
+        "chunk": 1,
+        "ttft_ms": 15887.7926,
+        "load_ms": 5978.72814,
+        "decode_ms": []
+      },
+      "candidate": {
+        "chunk": 32,
+        "ttft_ms": 16446.468,
+        "load_ms": 6304.26625,
+        "decode_ms": []
+      }
+    },
+    {
+      "case": "1792-1",
+      "context": 1792,
+      "input_ids_equal": true,
+      "generated_ids_equal": true,
+      "baseline_generated_ids": [
+        1725
+      ],
+      "candidate_generated_ids": [
+        1725
+      ],
+      "logits_count": 248320,
+      "logits_bit_different": 242468,
+      "logits_max_abs": 1.53125,
+      "logits_rms": 0.33599522376824037,
+      "baseline": {
+        "chunk": 1,
+        "ttft_ms": 18552.6975,
+        "load_ms": 6221.8225,
+        "decode_ms": []
+      },
+      "candidate": {
+        "chunk": 32,
+        "ttft_ms": 19167.9441,
+        "load_ms": 6265.7553,
+        "decode_ms": []
+      }
+    },
+    {
+      "case": "1920-1",
+      "context": 1920,
+      "input_ids_equal": true,
+      "generated_ids_equal": true,
+      "baseline_generated_ids": [
+        2229
+      ],
+      "candidate_generated_ids": [
+        2229
+      ],
+      "logits_count": 248320,
+      "logits_bit_different": 238929,
+      "logits_max_abs": 0.66015625,
+      "logits_rms": 0.12123210785526799,
+      "baseline": {
+        "chunk": 1,
+        "ttft_ms": 19889.3149,
+        "load_ms": 6150.28398,
+        "decode_ms": []
+      },
+      "candidate": {
+        "chunk": 32,
+        "ttft_ms": 20541.1434,
+        "load_ms": 6302.84743,
+        "decode_ms": []
+      }
+    }
+  ]
+}

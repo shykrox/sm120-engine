@@ -1,0 +1,48 @@
+{
+  "baseline_chunk": 1,
+  "baseline_ttft_ms": 5304.83123,
+  "rows": [
+    {
+      "chunk": 1,
+      "ttft_ms": 5298.94613,
+      "generated_ids_equal": true,
+      "logits_bit_different": 0
+    },
+    {
+      "chunk": 2,
+      "ttft_ms": 6659.73315,
+      "generated_ids_equal": true,
+      "logits_bit_different": 0
+    },
+    {
+      "chunk": 4,
+      "ttft_ms": 6044.00038,
+      "generated_ids_equal": true,
+      "logits_bit_different": 0
+    },
+    {
+      "chunk": 8,
+      "ttft_ms": 5731.53725,
+      "generated_ids_equal": true,
+      "logits_bit_different": 0
+    },
+    {
+      "chunk": 16,
+      "ttft_ms": 5577.03243,
+      "generated_ids_equal": true,
+      "logits_bit_different": 0
+    },
+    {
+      "chunk": 32,
+      "ttft_ms": 5482.03036,
+      "generated_ids_equal": true,
+      "logits_bit_different": 0
+    },
+    {
+      "chunk": 64,
+      "ttft_ms": 5441.51732,
+      "generated_ids_equal": true,
+      "logits_bit_different": 0
+    }
+  ]
+}
