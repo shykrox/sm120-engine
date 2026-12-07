@@ -300,6 +300,9 @@ struct Qwen4CudaHc::Storage {
     cudaGraphExec_t layer_graph = nullptr;
     bool capturing = false, first_replay = true;
     std::chrono::steady_clock::time_point capture_start;
+#ifdef SM120_F015_MEMORY_PROFILE
+    size_t graph_free_before = 0;
+#endif
 #endif
     float* pinned_output = nullptr;
 
@@ -403,6 +406,9 @@ bool Qwen4CudaHc::has_layer_graph() const noexcept { return storage_->layer_grap
 void Qwen4CudaHc::begin_layer_capture() {
     auto& w = *storage_; const DeviceScope device(w.device);
     if (w.layer_graph || w.capturing) throw std::logic_error("F015 capture already exists");
+#ifdef SM120_F015_MEMORY_PROFILE
+    size_t total = 0; check(cudaMemGetInfo(&w.graph_free_before, &total), "query F015 memory before capture");
+#endif
     w.capture_start = std::chrono::steady_clock::now();
     check(cudaStreamBeginCapture(w.stream, cudaStreamCaptureModeThreadLocal), "begin F015 layer capture");
     w.capturing = true;
@@ -415,13 +421,27 @@ void Qwen4CudaHc::abort_layer_capture() noexcept {
 }
 void Qwen4CudaHc::finish_layer_capture() {
     auto& w = *storage_; const DeviceScope device(w.device); cudaGraph_t graph = nullptr;
-    const auto status = cudaStreamEndCapture(w.stream, &graph); w.capturing = false;
-    check(status, "end F015 layer capture");
+    const auto status = cudaStreamEndCapture(w.stream, &graph);
+    if (status != cudaSuccess) {
+        // A failed API submission can leave the stream capturing. Try to end it
+        // before any outer recovery drains the streams, then propagate the error.
+        abort_layer_capture();
+        if (graph) cudaGraphDestroy(graph);
+        check(status, "end F015 layer capture");
+    }
+    w.capturing = false;
     const auto captured = std::chrono::steady_clock::now();
-    size_t nodes = 0; check(cudaGraphGetNodes(graph, nullptr, &nodes), "count F015 graph nodes");
+    size_t nodes = 0;
+    const auto count_status = cudaGraphGetNodes(graph, nullptr, &nodes);
+    if (count_status != cudaSuccess) { cudaGraphDestroy(graph); check(count_status, "count F015 graph nodes"); }
     auto result = cudaGraphInstantiate(&w.layer_graph, graph, 0); cudaGraphDestroy(graph);
+    if (result != cudaSuccess && w.layer_graph) { cudaGraphExecDestroy(w.layer_graph); w.layer_graph = nullptr; }
     check(result, "instantiate F015 layer graph");
     const auto instantiated = std::chrono::steady_clock::now();
+#ifdef SM120_F015_MEMORY_PROFILE
+    size_t free_after = 0, total = 0; check(cudaMemGetInfo(&free_after, &total), "query F015 memory after capture");
+    std::fprintf(stderr, "F015_MEMORY free_before=%zu free_after=%zu total=%zu\n", w.graph_free_before, free_after, total);
+#endif
     std::fprintf(stderr, "F015_CAPTURE nodes=%zu capture_us=%.3f instantiate_us=%.3f\n", nodes,
         std::chrono::duration<double, std::micro>(captured - w.capture_start).count(),
         std::chrono::duration<double, std::micro>(instantiated - captured).count());

@@ -369,3 +369,10 @@ $(BUILD)/f014-combine-test.o: tests/f014_combine.cu backends/qwen4_experts_cuda.
 
 $(BUILD)/test-f014-combine: $(BUILD)/f014-combine-test.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-router-cuda.o
 	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@
+
+$(BUILD)/f015-capture-recovery.o: tests/f015_capture_recovery.cu backends/qwen4_hc_cuda.hpp
+	mkdir -p $(BUILD)
+	$(NVCC) $(QWEN4_PROFILE_FLAGS) -std=c++20 -O3 -arch=sm_120 -c $< -o $@
+
+$(BUILD)/test-f015-capture-recovery: $(BUILD)/f015-capture-recovery.o $(BUILD)/qwen4-hc-cuda.o
+	$(NVCC) -arch=sm_120 $^ -lcublas -Xlinker=--wrap=cudaStreamEndCapture -o $@
