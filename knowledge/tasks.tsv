@@ -137,3 +137,4 @@ F019-VERIFY	cuda_kernel_specialist	Review	reports/fixes/f019.md	Vérificateur et
 F019B-MOE	cuda_kernel_specialist	Review	reports/fixes/f019b.md	Chemin HC-MoE device-to-device testé sur les couches 0 et 1 ; autres couches et trafic CUDA global restent à qualifier
 F019C-PIPELINE	cuda_kernel_specialist	Review	reports/fixes/f019c.md	Pipeline multi-token résident expérimental sur 40 couches ; poursuivre qualification de prompts et états en contexte étendu
 F022-MTP	speculative_decoding_specialist	Review	reports/fixes/f022.md	Draft MTP W4A16 expérimental à une proposition intégré ; parité MTP de référence et profondeurs 2/4 restent ouvertes
+F023-DFLASH2	speculative_decoding_specialist	Review	reports/fixes/f023.md	Section BF16 RadixArk vérifiée et lue sans copie ; captures HC, exécution draft Qwen4 et vérificateur arborescent non intégrés

@@ -139,3 +139,7 @@ Le MoE groupé résident couvre 40 couches et les résidus traversent les couche
 ## Correctif F022
 
 Le bloc MTP Feyd89 est exécuté par le moteur avec les poids d'origine, en W4A16 expérimental pour les experts. Un draft par cycle est vérifié en greedy par la cible F021B ; les tests appariés comparent IDs, logits et états. Les profondeurs supplémentaires et la parité du draft avec le chemin W4A4 de référence restent ouvertes. [Rapport](reports/fixes/f022.md)
+
+## Correctif F023 — en cours
+
+Le checkpoint RadixArk BF16 a été identifié sans duplication et le lecteur de section ainsi qu'un constructeur d'arbre conditionnel ont des tests locaux. Les captures HC, le draft Qwen4 complet et le vérificateur arborescent restent à intégrer : aucune génération DFlash2 n'est qualifiée. [État et blocages](reports/fixes/f023.md)
