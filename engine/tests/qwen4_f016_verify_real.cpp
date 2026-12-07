@@ -64,6 +64,23 @@ int main(int argc, char** argv) {
                       << " verification_ms=" << result.verification_ms << " rollback_ms=" << result.rollback_ms << '\n';
             logits = result.next_logits;
         }
+        // Force the actual EOS ID in the prefix logits to exercise the stop boundary
+        // without relying on a particular prompt naturally producing EOS.
+        const uint64_t eos_id = policy.stop_ids.front();
+        std::vector<float> forced_logits(rows, 0.0f);
+        forced_logits[eos_id] = 1.0f;
+        auto base = graph.checkpoint();
+        const auto start = graph.position();
+        graph.step(eos_id);
+        auto expected_eos = graph.checkpoint();
+        graph.restore(base);
+        const std::array<uint64_t,2> eos_proposals{eos_id, 42};
+        const auto stop = [eos_id](uint64_t id) { return id == eos_id; };
+        const auto eos_result = qwen4_verify_greedy(graph, forced_logits, eos_proposals, project, greedy, stop);
+        if (!eos_result.stopped || eos_result.accepted != 1 || eos_result.correction ||
+            graph.position() != start+1 || !graph.checkpoint().bitwise_equivalent(expected_eos))
+            throw std::runtime_error("forced real EOS did not restore the accepted state");
+        std::cout << "forced_real_eos=" << eos_id << " accepted=1 state_bitwise=1 PASS\n";
         return 0;
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }

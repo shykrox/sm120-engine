@@ -697,13 +697,13 @@ public:
                     if (layer.block.uses_cuda_gdn_device())
                         return layer.block.step_gdn_resident_chunk(residuals, position_, index);
                     layer.block.download_convolution_state();
-                    auto result = layer.block.step_gdn_chunk(residuals);
+                    auto result = layer.block.step_gdn_chunk(residuals, position_, index);
                     layer.block.upload_convolution_state();
                     return result;
                 }();
 #else
                 layer.block.download_convolution_state();
-                auto traces = layer.block.step_gdn_chunk(residuals);
+                auto traces = layer.block.step_gdn_chunk(residuals, position_, index);
                 layer.block.upload_convolution_state();
 #endif
 #if defined(SM120_F016_GROUPED) && !defined(SM120_F016_NO_MOE)

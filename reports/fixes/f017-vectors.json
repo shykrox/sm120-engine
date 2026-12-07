@@ -1,0 +1,94 @@
+{
+  "vectors": [
+    {
+      "position": 17,
+      "tensor": "hc",
+      "host_unique": 1,
+      "gpu_unique": 1,
+      "host_values_in_gpu": true,
+      "elements": 2048
+    },
+    {
+      "position": 17,
+      "tensor": "a",
+      "host_unique": 1,
+      "gpu_unique": 1,
+      "host_values_in_gpu": true,
+      "elements": 32
+    },
+    {
+      "position": 17,
+      "tensor": "b",
+      "host_unique": 1,
+      "gpu_unique": 1,
+      "host_values_in_gpu": true,
+      "elements": 32
+    },
+    {
+      "position": 17,
+      "tensor": "qkv",
+      "host_unique": 1,
+      "gpu_unique": 1,
+      "host_values_in_gpu": true,
+      "elements": 8192
+    },
+    {
+      "position": 17,
+      "tensor": "z",
+      "host_unique": 1,
+      "gpu_unique": 1,
+      "host_values_in_gpu": true,
+      "elements": 4096
+    },
+    {
+      "position": 18,
+      "tensor": "hc",
+      "host_unique": 1,
+      "gpu_unique": 1,
+      "host_values_in_gpu": true,
+      "elements": 2048
+    },
+    {
+      "position": 18,
+      "tensor": "a",
+      "host_unique": 1,
+      "gpu_unique": 1,
+      "host_values_in_gpu": true,
+      "elements": 32
+    },
+    {
+      "position": 18,
+      "tensor": "b",
+      "host_unique": 1,
+      "gpu_unique": 1,
+      "host_values_in_gpu": true,
+      "elements": 32
+    },
+    {
+      "position": 18,
+      "tensor": "qkv",
+      "host_unique": 1,
+      "gpu_unique": 1,
+      "host_values_in_gpu": true,
+      "elements": 8192
+    },
+    {
+      "position": 18,
+      "tensor": "z",
+      "host_unique": 1,
+      "gpu_unique": 1,
+      "host_values_in_gpu": true,
+      "elements": 4096
+    }
+  ],
+  "alpha_witness": [
+    "F007_GDN_ALPHA,17,17,1,27,3f040000,400f0000,c04b0000,c02a0000,3d8fcacc,3d8af802,3d8af802,c1157345,bf2241d8,3f07d2f5,c02a0000,3d8fcacc,3d8af802,3d8af802,c1157345,bf2241d8,3f07d2f4"
+  ],
+  "preparation": [
+    "F017_PREP layer=17 position=17 stage=0 elements=2048 different=0 max_abs=0",
+    "F017_PREP layer=17 position=17 stage=1 elements=2048 different=0 max_abs=0",
+    "F017_PREP layer=17 position=17 stage=2 elements=4096 different=0 max_abs=0",
+    "F017_PREP layer=17 position=17 stage=3 elements=32 different=1 max_abs=5.96046e-08",
+    "F017_PREP layer=17 position=17 stage=4 elements=32 different=0 max_abs=0"
+  ]
+}

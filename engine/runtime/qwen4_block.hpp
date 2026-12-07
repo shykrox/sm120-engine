@@ -23,6 +23,14 @@
 
 namespace sm120 {
 
+#ifdef SM120_F017_DIAG_TARGET
+inline void f017_trace_vector(const char* path, size_t position, const char* name, std::span<const float> values) {
+    std::fprintf(stderr, "F017_VECTOR,%s,%zu,%s,", path, position, name);
+    for (float value : values) std::fprintf(stderr, "%08x", std::bit_cast<uint32_t>(value));
+    std::fputc('\n', stderr);
+}
+#endif
+
 struct Qwen4BlockTrace {
     std::vector<float> embedding;
     std::vector<float> attention_input;
@@ -448,6 +456,18 @@ public:
 #ifdef SM120_F006_VALIDATE
         download_convolution_state();
         const auto host = Qwen4CudaDense::read_device_group(projections);
+#ifdef SM120_F017_DIAG_TARGET
+        if (layer == 17 && position >= 17 && position <= 18) {
+            const auto activation_host = Qwen4CudaDense::read_device_group(std::array{input});
+            f017_trace_vector("gpu", position, "hc", activation_host.front());
+            f017_trace_vector("gpu", position, "a", host[0]);
+            f017_trace_vector("gpu", position, "b", host[1]);
+            std::vector<float> qkv;
+            for (size_t i = 2; i < 5; ++i) qkv.insert(qkv.end(), host[i].begin(), host[i].end());
+            f017_trace_vector("gpu", position, "qkv", qkv);
+            f017_trace_vector("gpu", position, "z", host[5]);
+        }
+#endif
         Qwen4BlockTrace diagnostic;
         diagnostic.gdn_decay = host[0];
         diagnostic.gdn_beta = host[1];
@@ -644,6 +664,7 @@ public:
                                                           [[maybe_unused]] size_t layer) {
         if (!cuda_prepare_ || !cuda_gdn_ || !cuda_hc_ || residuals.size() < 2)
             throw std::invalid_argument("F017 requires resident GDN and HC");
+        qwen4_profile::Scope phase("gdn-resident-chunk");
         std::vector<Qwen4BlockTrace> traces;
         traces.reserve(residuals.size());
         size_t token_offset = 0;
@@ -666,7 +687,9 @@ public:
     }
 #endif
 
-    std::vector<Qwen4BlockTrace> step_gdn_chunk(std::span<std::vector<float>> residuals) {
+    std::vector<Qwen4BlockTrace> step_gdn_chunk(std::span<std::vector<float>> residuals,
+                                                 [[maybe_unused]] size_t position = 0,
+                                                 [[maybe_unused]] size_t layer = 0) {
         if (!cuda_gdn_ || residuals.size() < 2)
             throw std::invalid_argument("expected multiple residuals and CUDA GDN placement");
         if (std::ranges::any_of(residuals, [&](const auto& residual) {
@@ -707,6 +730,15 @@ public:
         for (size_t i = 0; i < tokens; ++i) {
             qwen4_profile::Scope phase("gdn");
             auto& trace = traces[i];
+#ifdef SM120_F017_DIAG_TARGET
+            if (grouped_q8_ && layer == 17 && position + i >= 17 && position + i <= 18) {
+                f017_trace_vector("host", position + i, "hc", trace.attention_input);
+                f017_trace_vector("host", position + i, "a", trace.gdn_decay);
+                f017_trace_vector("host", position + i, "b", trace.gdn_beta);
+                f017_trace_vector("host", position + i, "qkv", trace.gdn_qkv);
+                f017_trace_vector("host", position + i, "z", trace.gdn_z);
+            }
+#endif
             if (grouped_q8_)
                 gdn_prepare_state(trace);
             else
