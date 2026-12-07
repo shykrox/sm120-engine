@@ -639,7 +639,10 @@ public:
 
 #ifdef SM120_QWEN4_CUDA
     // Caller owns the observer and must keep it alive throughout step().
-    void set_attention_tap(Qwen4AttentionTap* tap) noexcept { attention_tap_ = tap; }
+    void set_attention_tap(Qwen4AttentionTap* tap) {
+        if (tap && !resident_residual_) throw std::logic_error("Qwen4 attention taps require resident execution");
+        attention_tap_ = tap;
+    }
 #ifdef SM120_F011_RESIDUAL_TRACE
     void observe_resident_residuals(Qwen4ResidentResidualTrace& trace) noexcept {
         residual_trace_ = &trace;

@@ -32,10 +32,20 @@ int main(int argc,char** argv) {
         graph.use_cuda_gdn_device(); graph.use_cuda_qsa_tp2(16,true);
         Taps taps; graph.set_attention_tap(&taps);
         auto start=graph.checkpoint();
+        bool chunk_rejected=false;
+        try { const std::array<uint64_t,2> ids{1,2}; graph.step_chunk(ids); }
+        catch(const std::logic_error&) { chunk_rejected=true; }
+        if(!chunk_rejected || graph.position()!=0) throw std::runtime_error("tap chunk guard failed");
         auto first=graph.step(78768); auto state=graph.checkpoint();
         if(taps.values.size()!=5) throw std::runtime_error("missing Qwen4 attention taps");
         auto expected=taps.values;
-        graph.restore(start); taps.values.clear();
+        graph.restore_preserving_ancestor(start,start);
+        graph.set_attention_tap(nullptr);
+        auto no_tap=graph.step(78768);
+        if(!equal_bits(first,no_tap) || !graph.checkpoint().bitwise_equivalent(state))
+            throw std::runtime_error("tap observer changed target output");
+        graph.restore_preserving_ancestor(start,start);
+        graph.set_attention_tap(&taps); taps.values.clear();
         auto second=graph.step(78768);
         if(!equal_bits(first,second) || !graph.checkpoint().bitwise_equivalent(state) || taps.values.size()!=5)
             throw std::runtime_error("tap replay changed graph state");

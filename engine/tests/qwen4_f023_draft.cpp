@@ -5,6 +5,7 @@ int main(int argc, char** argv) {
     if (argc != 3) return 2;
     auto config = sm120::detail::parse(sm120::detail::read_text(argv[2]));
     const auto parsed = sm120::speculative::DFlash2Config::read_qwen4(config, 2048, 248320, 40);
+    assert(parsed.causal);
     assert(parsed.layers == 5 && parsed.hidden == 2048 && parsed.vocab == 248320);
     assert(parsed.block_size == 8 && parsed.rank == 256 && parsed.top_k == 16 && parsed.window == 2048);
     assert((parsed.boundaries == std::vector<std::size_t>{20,24,28,32,36}));

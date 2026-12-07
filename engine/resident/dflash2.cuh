@@ -115,13 +115,13 @@ __global__ void copy_to_ring(const BF16* input, BF16* output, size_t width, size
 
 __global__ void attention_scores(const BF16* queries, const BF16* keys, float* out, size_t dim,
                                  size_t kv_heads, size_t ratio, size_t base, size_t len,
-                                 size_t ring, size_t position, size_t left_window) {
+                                 size_t ring, size_t position, size_t left_window, bool causal) {
     const size_t token = size_t(blockIdx.x) * warps + threadIdx.x / warp;
     if (token >= len) return;
     const size_t slot = blockIdx.z, head = blockIdx.y, lane = threadIdx.x % warp;
     const size_t key_position = base + token;
     float score = -CUDART_INF_F;
-    if (key_position + left_window >= position + slot) {
+    if (key_position + left_window >= position + slot && (!causal || key_position <= position + slot)) {
         const BF16* query = queries + (slot * gridDim.y + head) * dim;
         const BF16* key = keys + ((key_position % ring) * kv_heads + head / ratio) * dim;
         float dot = 0;
@@ -276,6 +276,9 @@ __global__ void select_path(const BF16* hidden, const BF16* predecessor, const B
 struct Proposal {
     std::vector<int> tokens;
     std::vector<int> candidates;
+    std::vector<float> unary;
+    std::vector<uint16_t> selector_hidden;
+    std::vector<uint16_t> conditioning_input, conditioned, full_logits, head_input;
 };
 
 template<class Rank> class Runtime {
@@ -432,6 +435,26 @@ public:
     size_t block_size() const { return c.block_size; }
     size_t top_k() const { return c.top_k; }
     size_t conditioned() const { return conditioned_rows; }
+    // Rebuild conditioned KV from retained captures on the next proposal.
+    void reset_conditioning() { materialized = 0; }
+    // Diagnostic snapshot of only the valid prefix; rejected scratch is excluded.
+    std::vector<uint16_t> prefix_cache(size_t position) const {
+        if (position != materialized) throw std::invalid_argument("DFlash cache position is not materialized");
+        rank.select();
+        check(cudaStreamSynchronize(stream), "synchronize DFlash cache read");
+        const size_t base=c.prefix_start(position), rows=position-base;
+        std::vector<uint16_t> out(layers.size()*2*rows*kv_width);
+        size_t offset=0;
+        for (const auto& layer:layers) for(const BF16* source:{layer.keys.get(),layer.values.get()}) {
+            size_t current=base;
+            while(current<position) {
+                const size_t slot=current%ring, count=std::min(position-current,ring-slot);
+                check(cudaMemcpy(out.data()+offset,source+slot*kv_width,count*kv_width*sizeof(BF16),cudaMemcpyDeviceToHost), "read DFlash valid KV");
+                current+=count; offset+=count*kv_width;
+            }
+        }
+        return out;
+    }
 
     void capture_boundary(size_t boundary, size_t position, const float* hidden, size_t count = 1) {
         const auto capture_slot = std::lower_bound(c.boundaries.begin(), c.boundaries.end(), boundary);
@@ -446,8 +469,12 @@ public:
         condition(position);
         const size_t count = c.block_size, slots = count - 1;
         const size_t base = c.prefix_start(position), length = position - base + count;
-        embed<<<dim3(grid(c.hidden), count), block, 0, stream>>>(
-            rank.embedding.get(), residual.get(), c.hidden, anchor, int(c.mask_token));
+        if constexpr (requires { rank.embed_draft(anchor, int(c.mask_token), residual.get(), c.hidden, count); }) {
+            rank.embed_draft(anchor, int(c.mask_token), residual.get(), c.hidden, count);
+        } else {
+            embed<<<dim3(grid(c.hidden), count), block, 0, stream>>>(
+                rank.embedding.get(), residual.get(), c.hidden, anchor, int(c.mask_token));
+        }
         positions(position, count);
         normalize<<<count, block, 0, stream>>>(residual.get(), layers.front().pre.get(), norm.get(), c.hidden, c.epsilon);
         for (size_t i = 0; i < layers.size(); ++i) {
@@ -459,7 +486,7 @@ public:
             write_kv(layer, conv.get(), position, count);
             attention_scores<<<dim3(grid(length, warps), c.heads, count), warp * warps, 0, stream>>>(
                 rotated.get(), layer.keys.get(), scores.get(), c.dim, c.kv_heads, c.heads / c.kv_heads,
-                base, length, ring, position, c.window - 1);
+                base, length, ring, position, c.window - 1, c.causal);
             sm120::resident::softmax<<<count * c.heads, block, 0, stream>>>(scores.get(), length);
             attention_values<<<count * c.heads, block, 0, stream>>>(
                 scores.get(), layer.values.get(), conv.get(), c.dim, c.kv_heads, c.heads / c.kv_heads, base, length, ring);
@@ -477,7 +504,11 @@ public:
             normalize<<<count, block, 0, stream>>>(conv.get(), weight, norm.get(), c.hidden, c.epsilon, residual.get());
         }
         const auto* hidden = norm.get() + c.hidden;
-        project(hidden, rank.head ? rank.head.get() : rank.embedding.get(), logits.get(), slots, c.vocab, c.hidden);
+        if constexpr (requires { rank.project_draft_logits(hidden, logits.get(), slots, c.vocab, c.hidden); }) {
+            rank.project_draft_logits(hidden, logits.get(), slots, c.vocab, c.hidden);
+        } else {
+            project(hidden, rank.head ? rank.head.get() : rank.embedding.get(), logits.get(), slots, c.vocab, c.hidden);
+        }
         project(hidden, projection.get(), selector_hidden.get(), slots, c.rank, c.hidden);
         if (candidate_tiles) {
             top_candidate_tiles<<<dim3(candidate_tiles, slots), block, 0, stream>>>(
@@ -493,7 +524,7 @@ public:
             candidate_ids.get(), unary.get(), predictions.get(), anchor, c.rank, int(c.top_k), slots);
         check(cudaGetLastError(), "launch DFlash2 backbone and selector");
         check(cudaStreamSynchronize(stream), "complete DFlash2 draft proposal");
-        Proposal result{std::vector<int>(slots), {}};
+        Proposal result{std::vector<int>(slots), {}, {}, {}, {}, {}, {}, {}};
         check(cudaMemcpy(result.tokens.data(), predictions.get(), slots * sizeof(int), cudaMemcpyDeviceToHost),
               "return DFlash2 proposal IDs");
         if (std::any_of(result.tokens.begin(), result.tokens.end(), [](int id) { return id < 0; }))
@@ -502,6 +533,20 @@ public:
             result.candidates.resize(slots * c.top_k);
             check(cudaMemcpy(result.candidates.data(), candidate_ids.get(), result.candidates.size() * sizeof(int),
                              cudaMemcpyDeviceToHost), "return DFlash2 candidate IDs");
+            if (position == 1) {
+                result.conditioning_input.resize(feature_width);
+                result.conditioned.resize(c.hidden);
+                check(cudaMemcpy(result.conditioning_input.data(), captures.get(), feature_width*sizeof(BF16), cudaMemcpyDeviceToHost), "return DFlash2 conditioning input");
+                check(cudaMemcpy(result.conditioned.data(), context.get(), c.hidden*sizeof(BF16), cudaMemcpyDeviceToHost), "return DFlash2 conditioned row");
+            }
+            result.head_input.resize(slots*c.hidden);
+            check(cudaMemcpy(result.head_input.data(), hidden, result.head_input.size()*sizeof(BF16), cudaMemcpyDeviceToHost), "return DFlash2 head input");
+            result.full_logits.resize(slots*c.vocab);
+            check(cudaMemcpy(result.full_logits.data(), logits.get(), result.full_logits.size()*sizeof(BF16), cudaMemcpyDeviceToHost), "return DFlash2 full logits");
+            result.unary.resize(slots*c.top_k);
+            result.selector_hidden.resize(slots*c.rank);
+            check(cudaMemcpy(result.unary.data(), unary.get(), result.unary.size()*sizeof(float), cudaMemcpyDeviceToHost), "return DFlash2 candidate scores");
+            check(cudaMemcpy(result.selector_hidden.data(), selector_hidden.get(), result.selector_hidden.size()*sizeof(uint16_t), cudaMemcpyDeviceToHost), "return DFlash2 selector features");
         }
         return result;
     }

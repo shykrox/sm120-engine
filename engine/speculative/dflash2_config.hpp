@@ -9,6 +9,7 @@ struct DFlash2Config {
     std::size_t block_size, mask_token, group, taps, rank, top_k, window;
     float epsilon, theta;
     std::vector<std::size_t> boundaries;
+    bool causal = false;
 
     static DFlash2Config read(const detail::Json& json, std::size_t target_hidden,
                               std::size_t target_vocab, std::size_t target_layers) {
@@ -74,9 +75,8 @@ struct DFlash2Config {
         const auto& d = json.at("dflash_config");
         adapted.fields["transformer_layer_config"] = json;
         adapted.fields["speculators_model_type"] = detail::parse("\"dflash2\"");
-        // The source schema does not explicitly encode this runtime flag.
-        // The existing draft uses a non-causal intra-block attention window;
-        // retain that contract experimentally until compared with Qwen4's oracle.
+        // Adapt the shared parser's non-causal schema, then restore the
+        // Qwen4 source's explicit causal flag below.
         adapted.fields["sliding_window_non_causal"] = detail::parse("true");
         adapted.fields["sample_from_anchor"] = detail::parse("false");
         for (const char* key : {"block_size", "mask_token_id", "conv_group_size", "conv_kernel_size", "selector_rank", "selector_top_k"})
@@ -89,7 +89,11 @@ struct DFlash2Config {
             boundary.text = std::to_string(index + 1);
         }
         adapted.fields["aux_hidden_state_layer_ids"] = std::move(boundaries);
-        return read(adapted, target_hidden, target_vocab, target_layers);
+        auto result = read(adapted, target_hidden, target_vocab, target_layers);
+        const auto& causal = json.at("is_causal");
+        if (causal.type != detail::Json::boolean) throw std::runtime_error("invalid Qwen4 DFlash2 causal flag");
+        result.causal = causal.text == "true";
+        return result;
     }
 
     // Positions before the first block query that can participate in sliding attention.
