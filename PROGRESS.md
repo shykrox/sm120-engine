@@ -135,3 +135,7 @@ Les couches 0 et 1 du prefill multi-token utilisent une frontière HC–MoE–HC
 ## Correctif F019C
 
 Le MoE groupé résident couvre 40 couches et les résidus traversent les couches par P2P, avec frontières hôte PLE et sortie. Sur l'historique testé, les états, caches QSA valides et logits sont identiques ; les trois paires à chaud montrent un prefill F019C plus rapide que F019. Le chemin reste expérimental. [Rapport](reports/fixes/f019c.md)
+
+## Correctif F022
+
+Le bloc MTP Feyd89 est exécuté par le moteur avec les poids d'origine, en W4A16 expérimental pour les experts. Un draft par cycle est vérifié en greedy par la cible F021B ; les tests appariés comparent IDs, logits et états. Les profondeurs supplémentaires et la parité du draft avec le chemin W4A4 de référence restent ouvertes. [Rapport](reports/fixes/f022.md)
