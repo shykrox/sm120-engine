@@ -1,0 +1,5 @@
+# F020 — critères préalables
+
+Avant les essais : les poids Q8 et échelles FP16 restent inchangés en stockage. Une variante ne peut remplacer automatiquement F019C ou servir de vérificateur qualifié que si ses projections BF16, résidus, états et logits sont identiques bit à bit à historique imposé sur les témoins prévus. La stabilité, le rollback et les contrôles d'erreur doivent également passer. Cette règle stricte protège la sémantique F019C ; elle n'affirme pas que d'autres ordres d'accumulation seraient mathématiquement erronés.
+
+Une GEMM à accumulation différente peut rester explicitement expérimentale. Rapporter séparément les différences de codes BF16, erreurs max et RMS par rapport à F019C et à une somme FP64 indépendante des produits Q8 × FP16 × BF16, les marges de routage, la divergence des états et le coût complet. Aucune tolérance quantitative n'est introduite pour promouvoir une variante après observation des résultats. L'oracle FP64 ne doit pas lui-même être interprété comme une simulation exacte de l'ordre Tensor Core.
