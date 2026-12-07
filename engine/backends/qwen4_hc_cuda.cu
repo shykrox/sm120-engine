@@ -668,6 +668,54 @@ Qwen4DeviceActivation Qwen4CudaHc::ffn_batch_input() const {
     if (!w.batch_count || !w.batch_input) throw std::logic_error("FFN batch unavailable");
     return {w.batch_input, w.batch_count*w.hidden, w.device, w.residual_ready};
 }
+#ifdef SM120_F019C_DEVICE_CHAIN
+void Qwen4CudaHc::load_resident_batch_row(Qwen4DeviceActivation source, size_t row) {
+    auto& w = *storage_;
+    if (!source.data || !source.ready || row >= w.batch_count || source.size != w.batch_count*w.width())
+        throw std::invalid_argument("invalid resident residual batch input");
+    const DeviceScope current(w.device);
+    check(cudaStreamWaitEvent(w.stream, static_cast<cudaEvent_t>(source.ready), 0), "wait for residual batch producer");
+    if (source.device == w.device)
+        check(cudaMemcpyAsync(w.residual, source.data+row*w.width(), w.width()*sizeof(float), cudaMemcpyDeviceToDevice, w.stream), "copy resident residual row");
+    else
+        check(cudaMemcpyPeerAsync(w.residual, w.device, source.data+row*w.width(), source.device, w.width()*sizeof(float), w.stream), "copy peer residual row");
+}
+Qwen4DeviceActivation Qwen4CudaHc::finish_ffn_batch_device(Qwen4DeviceActivation output) {
+    auto& w = *storage_;
+    if (!output.data || !output.ready || output.device != w.device || output.size != w.batch_count*w.hidden)
+        throw std::invalid_argument("invalid resident FFN batch output");
+    const DeviceScope current(w.device);
+    try {
+        check(cudaStreamWaitEvent(w.stream, static_cast<cudaEvent_t>(output.ready), 0), "wait for grouped MoE output");
+        for (size_t i=0; i<w.batch_count; ++i) {
+            check(cudaMemcpyAsync(w.residual, w.batch_residual+i*w.width(), w.width()*sizeof(float), cudaMemcpyDeviceToDevice, w.stream), "restore FFN residual");
+            check(cudaMemcpyAsync(w.injection, w.batch_injection+i*w.streams, w.streams*sizeof(float), cudaMemcpyDeviceToDevice, w.stream), "restore FFN injection");
+            check(cudaMemcpyAsync(w.mixed, output.data+i*w.hidden, w.hidden*sizeof(float), cudaMemcpyDeviceToDevice, w.stream), "consume grouped MoE output");
+            w.enqueue_combine();
+            check(cudaMemcpyAsync(w.batch_residual+i*w.width(), w.residual, w.width()*sizeof(float), cudaMemcpyDeviceToDevice, w.stream), "save combined residual");
+        }
+        check(cudaEventRecord(w.residual_ready, w.stream), "publish combined residual batch");
+    } catch (...) { cudaStreamSynchronize(w.stream); throw; }
+    return {w.batch_residual, w.batch_count*w.width(), w.device, w.residual_ready};
+}
+std::vector<std::vector<float>> Qwen4CudaHc::download_resident_batch(Qwen4DeviceActivation source) {
+    auto& w = *storage_;
+    if (!source.data || !source.ready || source.device != w.device || !source.size || source.size % w.width())
+        throw std::invalid_argument("invalid resident residual batch download");
+    const size_t count = source.size/w.width();
+    if (count > 64) throw std::invalid_argument("oversized resident residual batch");
+    std::vector<std::vector<float>> result(count, std::vector<float>(w.width()));
+    const DeviceScope current(w.device);
+    try {
+        check(cudaStreamWaitEvent(w.stream, static_cast<cudaEvent_t>(source.ready), 0), "wait for residual batch download");
+        for (size_t i=0;i<count;++i)
+            check(cudaMemcpyAsync(result[i].data(), source.data+i*w.width(), w.width()*sizeof(float), cudaMemcpyDeviceToHost, w.stream), "download resident residual batch");
+        check(cudaStreamSynchronize(w.stream), "finish residual batch download");
+    } catch (...) { cudaStreamSynchronize(w.stream); throw; }
+    return result;
+}
+#endif
+
 std::vector<std::vector<float>> Qwen4CudaHc::finish_ffn_batch(Qwen4DeviceActivation output) {
     auto& w = *storage_;
     if (!output.data || !output.ready || output.device != w.device || output.size != w.batch_count*w.hidden)

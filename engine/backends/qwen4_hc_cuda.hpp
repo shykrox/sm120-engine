@@ -51,6 +51,11 @@ public:
     void save_ffn_batch_row(size_t row);
     Qwen4DeviceActivation ffn_batch_input() const;
     std::vector<std::vector<float>> finish_ffn_batch(Qwen4DeviceActivation output);
+#ifdef SM120_F019C_DEVICE_CHAIN
+    void load_resident_batch_row(Qwen4DeviceActivation source, size_t row);
+    Qwen4DeviceActivation finish_ffn_batch_device(Qwen4DeviceActivation output);
+    std::vector<std::vector<float>> download_resident_batch(Qwen4DeviceActivation source);
+#endif
 #endif
 
     void mix(bool ffn, std::span<const float> residual, std::vector<float>& mixed,

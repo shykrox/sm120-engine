@@ -682,6 +682,10 @@ public:
             return {step(tokens.front())};
 #endif
         std::vector<std::vector<float>> residuals;
+#ifdef SM120_F019C_DEVICE_CHAIN
+        Qwen4DeviceActivation resident_chunk{};
+        Qwen4CudaHc* resident_owner = nullptr;
+#endif
         residuals.reserve(tokens.size());
         {
             qwen4_profile::Scope phase("embedding");
@@ -705,6 +709,12 @@ public:
             };
 #endif
             if (ple_ && index == ple_layer_) {
+#ifdef SM120_F019C_DEVICE_CHAIN
+                if (resident_owner) {
+                    residuals = resident_owner->download_resident_batch(resident_chunk);
+                    resident_owner = nullptr;
+                }
+#endif
                 qwen4_profile::Scope phase("ple");
                 for (size_t i = 0; i < tokens.size(); ++i)
                     ple_->apply(tokens[i], residuals[i]);
@@ -724,7 +734,12 @@ public:
                 try {
                     hc.begin_ffn_batch(tokens.size());
                     for (size_t i=0; i<tokens.size(); ++i) {
+#ifdef SM120_F019C_DEVICE_CHAIN
+                        if (resident_owner) hc.load_resident_batch_row(resident_chunk, i);
+                        else hc.upload_residual(residuals[i]);
+#else
                         hc.upload_residual(residuals[i]);
+#endif
                         const auto activation = hc.mix_device(false);
                         if (layer.qsa) {
                             const auto attention = layer.qsa->forward_device(activation);
@@ -743,7 +758,12 @@ public:
                     }
                     const auto output = expert->project_device_batch_output(index, *layer.router, *layer.shared,
                                                                               hc.ffn_batch_input(), tokens.size());
+#ifdef SM120_F019C_DEVICE_CHAIN
+                    resident_chunk = hc.finish_ffn_batch_device(output);
+                    resident_owner = &hc;
+#else
                     residuals = hc.finish_ffn_batch(output);
+#endif
                     expert->wait_device_output(hc.residual_device());
                 } catch (...) {
                     hc.synchronize();
@@ -753,10 +773,22 @@ public:
                     throw;
                 }
 #ifdef SM120_F011_RESIDUAL_TRACE
+#ifdef SM120_F019C_DEVICE_CHAIN
+                if (residual_trace_ && resident_owner) {
+                    residuals = resident_owner->download_resident_batch(resident_chunk);
+                    resident_owner = nullptr;
+                }
+#endif
                 capture_chunk_residual();
 #endif
                 if (index == 0) layer0_chunk_ms_ = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now()-f019b_start).count();
                 continue;
+            }
+#endif
+#ifdef SM120_F019C_DEVICE_CHAIN
+            if (resident_owner) {
+                residuals = resident_owner->download_resident_batch(resident_chunk);
+                resident_owner = nullptr;
             }
 #endif
             if (layer.qsa && layer.qsa->uses_grouped_q8() && tokens.size() > 1) {
@@ -842,6 +874,9 @@ public:
             capture_chunk_residual();
 #endif
         }
+#ifdef SM120_F019C_DEVICE_CHAIN
+        if (resident_owner) residuals = resident_owner->download_resident_batch(resident_chunk);
+#endif
         qwen4_profile::at_layer(-1);
         position_ += tokens.size();
         failed_ = false;
