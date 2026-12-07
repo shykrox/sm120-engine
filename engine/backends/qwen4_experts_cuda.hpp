@@ -48,6 +48,7 @@ public:
     void inject_test_error(int layer, int kind);
 #endif
 #ifdef SM120_F016_GROUPED
+    bool supports_device_batch() const noexcept override;
     std::vector<std::vector<float>> project_device_batch(size_t, const Qwen4CudaRouter&,
         const Qwen4CudaShared&, std::span<const std::vector<float>>) override;
 #endif

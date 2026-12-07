@@ -1,5 +1,9 @@
 #include "qwen4_router_cuda.hpp"
 
+#if defined(SM120_F016_GROUPED) && !defined(SM120_F008_ROUTER)
+#error "F016 grouped routing requires F008 router"
+#endif
+
 #include <cuda_bf16.h>
 #include <cuda_runtime.h>
 
@@ -46,6 +50,8 @@ public:
 
 __global__ void score_router(const __nv_bfloat16* weights, const float* input, RoutingPacket* packet,
                               size_t rows, size_t width) {
+    packet += blockIdx.y;
+    input += size_t(blockIdx.y) * width;
     const size_t row = size_t(blockIdx.x) * 4 + threadIdx.x / 32;
     const unsigned lane = threadIdx.x % 32;
     if (row >= rows)
@@ -102,6 +108,7 @@ __global__ void select_router(RoutingPacket* packet, unsigned experts, unsigned 
 
 #if defined(SM120_F008_ROUTER) || defined(SM120_F008_ROUTER_TEST)
 __global__ void select_router_parallel(RoutingPacket* packet, unsigned experts, unsigned count) {
+    packet += blockIdx.x;
     constexpr unsigned warp_size = 32;
     constexpr unsigned warps = max_experts / warp_size;
     constexpr unsigned active = 0xffffffffu;
@@ -157,6 +164,19 @@ __global__ void select_router_parallel(RoutingPacket* packet, unsigned experts, 
 }
 #endif
 
+#ifdef SM120_F016_GROUPED
+__global__ void compact_router_packets(const RoutingPacket* packet, unsigned tokens, unsigned count,
+                                       unsigned* ids, float* weights, Qwen4DeviceRouteStatus* statuses) {
+    const unsigned token = blockIdx.x;
+    if (token >= tokens) return;
+    if (threadIdx.x < count) {
+        ids[token * count + threadIdx.x] = packet[token].ids[threadIdx.x];
+        weights[token * count + threadIdx.x] = packet[token].weights[threadIdx.x];
+    }
+    if (!threadIdx.x) statuses[token] = packet[token].status;
+}
+#endif
+
 #ifdef SM120_F008_ROUTER_AUDIT
 __global__ void audit_router(const RoutingPacket* candidate, const RoutingPacket* reference,
                              unsigned experts, unsigned count, int device) {
@@ -191,6 +211,9 @@ struct Qwen4CudaRouter::Storage {
     __nv_bfloat16* weights = nullptr;
     float* input = nullptr;
     RoutingPacket* output = nullptr;
+#ifdef SM120_F016_GROUPED
+    RoutingPacket* batch_output = nullptr;
+#endif
 #ifdef SM120_F008_ROUTER_AUDIT
     RoutingPacket* audit = nullptr;
 #endif
@@ -207,6 +230,9 @@ struct Qwen4CudaRouter::Storage {
             cudaStreamDestroy(stream);
 #ifdef SM120_F008_ROUTER_AUDIT
         cudaFree(audit);
+#endif
+#ifdef SM120_F016_GROUPED
+        cudaFree(batch_output);
 #endif
         cudaFree(output);
         cudaFree(input);
@@ -226,6 +252,9 @@ Qwen4CudaRouter::Qwen4CudaRouter(int device, size_t experts, size_t hidden, size
     check(cudaMalloc(&w.weights, weights.size_bytes() + shared.size_bytes()), "allocate CUDA router weights");
     check(cudaMalloc(&w.input, hidden * sizeof(float)), "allocate CUDA router activation");
     check(cudaMalloc(&w.output, sizeof(RoutingPacket)), "allocate CUDA routing result");
+#ifdef SM120_F016_GROUPED
+    check(cudaMalloc(&w.batch_output, 64 * sizeof(RoutingPacket)), "allocate CUDA grouped routing results");
+#endif
     check(cudaMemset(w.output, 0, sizeof(RoutingPacket)), "initialize CUDA routing result");
 #ifdef SM120_F008_ROUTER_AUDIT
     check(cudaMalloc(&w.audit, sizeof(RoutingPacket)), "allocate CUDA routing audit packet");
@@ -266,6 +295,23 @@ Qwen4DeviceRoute Qwen4CudaRouter::enqueue(const float* device_input, void* strea
 #endif
     return {w.output->ids, w.output->weights, &w.output->status};
 }
+
+#ifdef SM120_F016_GROUPED
+void Qwen4CudaRouter::enqueue_batch(const float* input, size_t tokens, unsigned* ids, float* weights,
+                                    Qwen4DeviceRouteStatus* statuses, void* stream_handle) const {
+    const auto& w = *weights_;
+    if (!tokens || tokens > 64 || !input || !ids || !weights || !statuses)
+        throw std::invalid_argument("invalid CUDA grouped routing request");
+    auto stream = static_cast<cudaStream_t>(stream_handle);
+    score_router<<<dim3((w.experts + 4) / 4, tokens), 128, 0, stream>>>(
+        w.weights, input, w.batch_output, w.experts + 1, w.hidden);
+    check(cudaGetLastError(), "launch CUDA grouped router scores");
+    select_router_parallel<<<tokens, max_experts, 0, stream>>>(w.batch_output, w.experts, w.count);
+    check(cudaGetLastError(), "launch CUDA grouped router selection");
+    compact_router_packets<<<tokens, 32, 0, stream>>>(w.batch_output, tokens, w.count, ids, weights, statuses);
+    check(cudaGetLastError(), "compact CUDA grouped routes");
+}
+#endif
 
 Qwen4RouteResult Qwen4CudaRouter::forward(std::span<const float> input) const {
     const auto& w = *weights_;

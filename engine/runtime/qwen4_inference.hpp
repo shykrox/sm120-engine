@@ -1,6 +1,7 @@
 #pragma once
 
 #include "qwen4_graph.hpp"
+#include "qwen4_verify.hpp"
 #include "../model_formats/f011_ninfer_index.hpp"
 #include <cstdlib>
 #include "qwen4_head.hpp"

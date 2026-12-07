@@ -64,6 +64,9 @@ class Qwen4Graph {
     size_t transaction_revision_ = 0;
     bool cuda_dense_ = false;
     bool device_route_ = false, route_graph_ = false, resident_residual_ = false, gdn_aligned_ = false;
+#ifdef SM120_F016_GROUPED
+    bool grouped_chunk_ = true;
+#endif
 #ifdef SM120_F015_LAYER_GRAPH
     bool layer0_graph_ = false;
 #endif
@@ -98,7 +101,8 @@ class Qwen4Graph {
     void finish_layer_chunk(size_t index, std::vector<Qwen4BlockTrace>& traces,
                             std::vector<std::vector<float>>& residuals) {
         auto& layer = *layers_[index];
-        if (!device_route_) {
+        auto* projection = expert_projection_[index % expert_projection_.size()];
+        if (!device_route_ || !projection || !projection->supports_device_batch()) {
             for (size_t i = 0; i < traces.size(); ++i) finish_layer(index, traces[i], residuals[i]);
             return;
         }
@@ -192,6 +196,41 @@ public:
               revision_(other.revision_), host_(std::move(other.host_)), device_(std::move(other.device_)) {}
         Checkpoint& operator=(Checkpoint&&) = delete;
 #if defined(SM120_F004_INJECT) || defined(SM120_F007_TEST)
+#ifdef SM120_F016_GROUPED
+        std::string first_difference(const Checkpoint& other) const {
+            if (owner_ != other.owner_ || position_ != other.position_ ||
+                host_.size() != other.host_.size() || device_.size() != other.device_.size())
+                return "checkpoint metadata";
+            for (size_t i = 0; i < host_.size(); ++i) {
+                if (host_[i].saved.size() != other.host_[i].saved.size()) return "host size " + std::to_string(i);
+                for (size_t j = 0; j < host_[i].saved.size(); ++j)
+                    if (host_[i].saved[j] != other.host_[i].saved[j])
+                        return "host state " + std::to_string(i) + " byte " + std::to_string(j);
+            }
+            for (size_t i = 0; i < device_.size(); ++i) {
+                if (device_[i].saved.size() != other.device_[i].saved.size()) return "device size " + std::to_string(i);
+                for (size_t j = 0; j < device_[i].saved.size(); ++j)
+                    if (device_[i].saved[j] != other.device_[i].saved[j])
+                        return "device GDN " + std::to_string(i) + " element " + std::to_string(j) +
+                               " bits " + std::to_string(std::bit_cast<uint32_t>(device_[i].saved[j])) + "," +
+                               std::to_string(std::bit_cast<uint32_t>(other.device_[i].saved[j]));
+            }
+            return "none";
+        }
+#endif
+#ifdef SM120_F016_GROUPED
+        bool bitwise_equivalent(const Checkpoint& other) const {
+            if (owner_ != other.owner_ || position_ != other.position_ ||
+                host_.size() != other.host_.size() || device_.size() != other.device_.size()) return false;
+            for (size_t i = 0; i < host_.size(); ++i) if (host_[i].saved != other.host_[i].saved) return false;
+            for (size_t i = 0; i < device_.size(); ++i) {
+                if (device_[i].saved.size() != other.device_[i].saved.size()) return false;
+                for (size_t j = 0; j < device_[i].saved.size(); ++j)
+                    if (std::bit_cast<uint32_t>(device_[i].saved[j]) != std::bit_cast<uint32_t>(other.device_[i].saved[j])) return false;
+            }
+            return true;
+        }
+#endif
         bool equivalent(const Checkpoint& other) const {
             if (owner_ != other.owner_ || position_ != other.position_ ||
                 host_.size() != other.host_.size() || device_.size() != other.device_.size())
@@ -271,6 +310,13 @@ public:
         layer0_graph_ = true;
     }
 #endif
+#ifdef SM120_F016_GROUPED
+    void use_grouped_chunk(bool enabled) {
+        if (failed_ || !device_route_) throw std::logic_error("grouped chunk requires a healthy device-routed graph");
+        grouped_chunk_ = enabled;
+    }
+#endif
+
     void use_cuda_device_route(bool capture, bool grouped_q8 = false) {
         if (position_ || failed_)
             throw std::logic_error("CUDA routing placement must precede inference");
@@ -636,8 +682,9 @@ public:
                     qwen4_profile::Scope phase("qsa-projection-batch");
                     return layer.qsa->forward_chunk(input);
                 });
-#ifdef SM120_F016_GROUPED
-                finish_layer_chunk(index, traces, residuals);
+#if defined(SM120_F016_GROUPED) && !defined(SM120_F016_NO_MOE)
+                if (grouped_chunk_) finish_layer_chunk(index, traces, residuals);
+                else for (size_t i = 0; i < tokens.size(); ++i) finish_layer(index, traces[i], residuals[i]);
 #else
                 for (size_t i = 0; i < tokens.size(); ++i)
                     finish_layer(index, traces[i], residuals[i]);
@@ -648,8 +695,9 @@ public:
                 layer.block.download_convolution_state();
                 auto traces = layer.block.step_gdn_chunk(residuals);
                 layer.block.upload_convolution_state();
-#ifdef SM120_F016_GROUPED
-                finish_layer_chunk(index, traces, residuals);
+#if defined(SM120_F016_GROUPED) && !defined(SM120_F016_NO_MOE)
+                if (grouped_chunk_) finish_layer_chunk(index, traces, residuals);
+                else for (size_t i = 0; i < tokens.size(); ++i) finish_layer(index, traces[i], residuals[i]);
 #else
                 for (size_t i = 0; i < tokens.size(); ++i)
                     finish_layer(index, traces[i], residuals[i]);

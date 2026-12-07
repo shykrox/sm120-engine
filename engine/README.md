@@ -101,3 +101,5 @@ Le TP2 BF16 avec draft peut activer --dflash2-tiled-top-k. Le contrôle --verify
 La compilation explicite `SM120_F011_Q8_GROUP` active le groupement des projections Q8 compatibles ; le mode `generate-f011-qsa-tp2` ne répartit que les projections Q et gate QSA, pas l'attention complète. Ces chemins restent expérimentaux. [Résultats et limites](../reports/fixes/f011.md)
 
 Le mode expérimental `generate-f015-layer`, disponible avec `SM120_F015_LAYER_GRAPH` et les options F014, capture la première couche GDN résidente après préparation. Il ne capture pas le modèle entier et n'est pas sélectionné automatiquement ; le chemin F014 reste le repli. Conditions, mesures et reproduction : [F015](../reports/fixes/f015.md).
+
+L'option expérimentale `SM120_F016_GROUPED` active le MoE W4A16 groupé dans `step_chunk()` avec le routeur F008 et la validation F014. Elle ne modifie pas le chemin de decode M=1 et ne sélectionne pas automatiquement le prefill. L'interface `qwen4_verify_greedy` reste expérimentale : la parité des états entre prefill segmenté et séquentiel n'est pas établie. Résultats et commandes : [F016](../reports/fixes/f016.md).

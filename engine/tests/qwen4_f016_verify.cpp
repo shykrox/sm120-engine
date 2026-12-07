@@ -1,0 +1,38 @@
+#include "../runtime/qwen4_verify.hpp"
+#include <cassert>
+#include <stdexcept>
+#include <vector>
+
+struct FakeGraph {
+    size_t cursor = 0;
+    struct Checkpoint { size_t cursor; };
+    Checkpoint checkpoint() const { return {cursor}; }
+    void restore(const Checkpoint& saved) { cursor = saved.cursor; }
+    std::vector<std::vector<float>> step_chunk(std::span<const uint64_t> ids) {
+        std::vector<std::vector<float>> out;
+        for (auto id : ids) out.push_back(step(id));
+        return out;
+    }
+    std::vector<float> step(uint64_t id) { ++cursor; return {float(id)}; }
+};
+int main() {
+    const auto project = [](const std::vector<float>& x) { return std::vector<float>{x[0] + 1}; };
+    const auto greedy = [](const std::vector<float>& x) { return uint64_t(x.at(0)); };
+    const auto eos = [](uint64_t id) { return id == 3; };
+    for (const auto& test : std::vector<std::vector<uint64_t>>{{1,2},{1,9},{9,2},{1,2,3,4}}) {
+        FakeGraph graph;
+        const auto result = sm120::qwen4_verify_greedy(graph, std::vector<float>{1}, test, project, greedy, eos);
+        const size_t expected = test[0] == 9 ? 0 : test[1] == 9 ? 1 : test.size() == 4 ? 3 : 2;
+        assert(result.accepted == expected && graph.cursor == expected);
+        assert(result.logits.size() == test.size());
+        assert(result.stopped == (test.size() == 4));
+        if (!result.stopped && result.accepted != test.size()) assert(result.correction == expected + 1);
+    }
+    FakeGraph graph;
+    bool caught = false;
+    try {
+        const auto broken = [](const std::vector<float>&) -> std::vector<float> { throw std::runtime_error("head error"); };
+        sm120::qwen4_verify_greedy(graph, std::vector<float>{1}, std::vector<uint64_t>{1,2}, broken, greedy, eos);
+    } catch (const std::runtime_error&) { caught = true; }
+    assert(caught && graph.cursor == 0);
+}

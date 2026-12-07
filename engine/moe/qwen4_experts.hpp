@@ -81,6 +81,7 @@ public:
         throw std::runtime_error("Qwen4 backend has no device output path");
     }
 #ifdef SM120_F016_GROUPED
+    virtual bool supports_device_batch() const noexcept { return false; }
     virtual std::vector<std::vector<float>> project_device_batch(
         size_t, const Qwen4CudaRouter&, const Qwen4CudaShared&,
         std::span<const std::vector<float>>) {

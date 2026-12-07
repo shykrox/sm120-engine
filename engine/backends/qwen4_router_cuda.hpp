@@ -43,6 +43,10 @@ public:
     ~Qwen4CudaRouter() override;
     bool matches(int device, size_t experts, size_t hidden, size_t count) const noexcept;
     Qwen4DeviceRoute enqueue(const float* device_input, void* stream) const;
+#ifdef SM120_F016_GROUPED
+    void enqueue_batch(const float* device_input, size_t tokens, unsigned* ids, float* weights,
+                       Qwen4DeviceRouteStatus* statuses, void* stream) const;
+#endif
     Qwen4RouteResult forward(std::span<const float> input) const override;
 };
 
