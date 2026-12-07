@@ -11,6 +11,7 @@
 #include <math_constants.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numeric>
 #include <stdexcept>
@@ -276,6 +277,28 @@ __global__ void merge_splits(const float* partial, const float* maxima, const fl
     output[head * head_dim + dim] = __bfloat162float(__float2bfloat16_rn(__fdiv_rn(out, denominator)));
 }
 
+struct TreeCommitPath { unsigned slots[8]; size_t count; };
+
+__global__ void commit_tree_rows(__nv_bfloat16* keys, __half* values, __half* pools, float* raw,
+                                 const __nv_bfloat16* node_keys, const __half* node_values,
+                                 const __half* node_pools, const float* node_raw,
+                                 size_t prefix, size_t capacity, size_t nodes, size_t kv_width,
+                                 size_t index_dim, TreeCommitPath path) {
+    const size_t i=size_t(blockIdx.x)*blockDim.x+threadIdx.x;
+    const size_t total=path.count*(kv_width+index_dim);
+    if (i>=total) return;
+    const size_t row=i/(kv_width+index_dim), dim=i%(kv_width+index_dim);
+    const size_t slot=path.slots[row], position=prefix+row;
+    if (dim<kv_width) {
+        keys[dim*capacity+position]=node_keys[dim*nodes+slot];
+        values[position*kv_width+dim]=node_values[slot*kv_width+dim];
+    } else {
+        const size_t d=dim-kv_width;
+        raw[position*index_dim+d]=node_raw[slot*index_dim+d];
+        if ((position+1)%4==0)
+            pools[(position/4)*index_dim+d]=node_pools[slot*index_dim+d];
+    }
+}
 } // namespace
 
 struct Qwen4CudaQsaCache::Storage {
@@ -297,6 +320,7 @@ struct Qwen4CudaQsaCache::Storage {
     size_t pairs = 0;
     float epsilon = 0.0f;
     int* invalid = nullptr;
+    uint64_t tree_epoch = 1;
     cudaEvent_t ready = nullptr;
 #ifdef SM120_F007_QSA_TRACE
     float* trace_rows = nullptr;
@@ -388,6 +412,80 @@ Qwen4CudaQsaCache::Qwen4CudaQsaCache(int device, Shape s) : storage_(std::make_u
 }
 
 Qwen4CudaQsaCache::~Qwen4CudaQsaCache() = default;
+
+Qwen4QsaTreePrefixView Qwen4CudaQsaCache::tree_prefix_view(size_t prefix) {
+    auto& w=*storage_;
+    if (!w.ready || !w.raw_index || prefix>w.shape.capacity)
+        throw std::invalid_argument("invalid CUDA QSA tree prefix");
+    const DeviceScope current(w.device);
+    check(cudaEventRecord(w.ready,w.stream),"publish CUDA QSA tree prefix");
+    return {w.keys,w.values,w.pools,w.raw_index,prefix,w.shape.capacity,w.tree_epoch,&w,w.device,w.ready};
+}
+
+void Qwen4CudaQsaCache::invalidate_tree_views() noexcept { ++storage_->tree_epoch; }
+
+void Qwen4CudaQsaCache::commit_tree(size_t prefix, std::span<const int> parents,
+                                   std::span<const size_t> path, Qwen4QsaTreeCommitView suffix) {
+    auto& w=*storage_;
+    if (!w.ready || !w.raw_index || suffix.device!=w.device || !suffix.ready ||
+        !suffix.keys || !suffix.values || !suffix.raw_index || !suffix.invalid ||
+        parents.empty() || parents.size()>8 || suffix.nodes!=parents.size() || suffix.prefix!=prefix ||
+        suffix.epoch!=w.tree_epoch || suffix.owner!=&w ||
+        parents[0]!=-1 || path.empty() || path.size()>parents.size() || path[0]!=0 ||
+        prefix>w.shape.capacity || path.size()>w.shape.capacity-prefix)
+        throw std::invalid_argument("invalid CUDA QSA tree commit");
+    for (size_t i=1;i<parents.size();++i)
+        if (parents[i]<0 || size_t(parents[i])>=i)
+            throw std::invalid_argument("invalid CUDA QSA tree topology");
+    TreeCommitPath ordered{}; ordered.count=path.size();
+    bool needs_pool=false;
+    for (size_t i=0;i<path.size();++i) {
+        if (path[i]>=parents.size() || (i && parents[path[i]]!=int(path[i-1])))
+            throw std::invalid_argument("invalid CUDA QSA commit path");
+        ordered.slots[i]=unsigned(path[i]);
+        needs_pool |= (prefix+i+1)%4==0;
+    }
+    if (needs_pool && !suffix.pools) throw std::invalid_argument("missing CUDA QSA tree pools");
+    const DeviceScope current(w.device);
+    const auto validate=[&](const void* ptr) {
+        if (!ptr) return;
+        cudaPointerAttributes a{};
+        check(cudaPointerGetAttributes(&a,ptr),"query CUDA QSA tree buffer");
+        if (a.type!=cudaMemoryTypeDevice || a.device!=w.device)
+            throw std::invalid_argument("CUDA QSA tree buffer belongs to another device");
+        const auto address=reinterpret_cast<uintptr_t>(ptr);
+        const auto inside=[&](const void* base,size_t bytes) {
+            const auto start=reinterpret_cast<uintptr_t>(base);
+            return base && address>=start && address-start<bytes;
+        };
+        if (inside(w.keys,w.kv_width()*w.shape.capacity*sizeof(__nv_bfloat16)) ||
+            inside(w.values,w.kv_width()*w.shape.capacity*sizeof(__half)) ||
+            inside(w.pools,w.max_blocks()*w.shape.index_dim*sizeof(__half)) ||
+            inside(w.raw_index,w.shape.capacity*w.shape.index_dim*sizeof(float)))
+            throw std::invalid_argument("CUDA QSA tree suffix aliases committed cache");
+    };
+    validate(suffix.keys); validate(suffix.values); validate(suffix.pools);
+    validate(suffix.raw_index); validate(suffix.invalid);
+    ++w.tree_epoch; // a retry must be derived from a fresh prefix view
+    std::array<int,8> invalid{};
+    try {
+        check(cudaStreamWaitEvent(w.stream,static_cast<cudaEvent_t>(suffix.ready),0),"wait CUDA QSA tree suffix");
+        check(cudaMemcpyAsync(invalid.data(),suffix.invalid,suffix.nodes*sizeof(int),cudaMemcpyDeviceToHost,w.stream),
+              "read CUDA QSA tree status");
+        check(cudaStreamSynchronize(w.stream),"validate CUDA QSA tree status");
+        for (size_t slot:path) if (invalid[slot]) throw std::runtime_error("invalid CUDA QSA tree node");
+        const size_t total=path.size()*(w.kv_width()+w.shape.index_dim);
+        commit_tree_rows<<<ceil_div(total,threads),threads,0,w.stream>>>(
+            w.keys,w.values,w.pools,w.raw_index,static_cast<const __nv_bfloat16*>(suffix.keys),
+            static_cast<const __half*>(suffix.values),static_cast<const __half*>(suffix.pools),
+            suffix.raw_index,prefix,w.shape.capacity,suffix.nodes,w.kv_width(),w.shape.index_dim,ordered);
+        check(cudaGetLastError(),"launch CUDA QSA tree commit");
+        check(cudaStreamSynchronize(w.stream),"complete CUDA QSA tree commit");
+    } catch (...) {
+        cudaStreamSynchronize(w.stream);
+        throw;
+    }
+}
 
 void Qwen4CudaQsaCache::Storage::enqueue_attention(
     size_t position, const float* current_value, bool device_input) const {
@@ -488,6 +586,7 @@ Qwen4DeviceActivation Qwen4CudaQsaCache::attend_device(
         if (!projections[i].data || !projections[i].ready || projections[i].device != w.device ||
             projections[i].size != widths[i])
             throw std::invalid_argument("invalid resident CUDA QSA projection");
+    ++w.tree_epoch;
     const DeviceScope current(w.device);
 #ifdef SM120_F007_QSA_TRACE
     w.captured_position = size_t(-1);
@@ -705,7 +804,7 @@ std::vector<float> Qwen4CudaQsaCache::attend(size_t position, std::span<const fl
                                             std::span<const float> index_query, std::span<const float> new_pool,
                                             std::vector<size_t>* selected_ids, std::vector<float>* block_scores,
                                             std::span<const float> raw_index_key) {
-    const auto& w = *storage_;
+    auto& w = *storage_;
     const auto& s = w.shape;
     const size_t visible = position + 1, complete = visible / s.block_size;
     const bool sparse = complete > s.block_budget;
@@ -715,6 +814,7 @@ std::vector<float> Qwen4CudaQsaCache::attend(size_t position, std::span<const fl
         (sparse && index_query.size() != w.index_width()) ||
         raw_index_key.size() != (w.raw_index ? s.index_dim : 0))
         throw std::invalid_argument("invalid CUDA QSA input shape or context");
+    ++w.tree_epoch;
     std::vector<float> output(w.query_width());
     std::vector<unsigned> selected_blocks(selected_ids && sparse ? s.block_budget : 0);
     if (block_scores)

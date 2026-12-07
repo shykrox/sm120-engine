@@ -534,6 +534,10 @@ $(BUILD)/test-qwen4-f023d-qsa-tree: tests/qwen4_f023d_qsa_tree.cu backends/qwen4
 	mkdir -p $(BUILD)
 	$(NVCC) -std=c++20 -O3 -arch=sm_120 tests/qwen4_f023d_qsa_tree.cu -o $@
 
+$(BUILD)/test-qwen4-f023d1-commit: tests/qwen4_f023d1_commit.cu backends/qwen4_qsa_cuda.cu backends/qwen4_qsa_cuda.hpp
+	mkdir -p $(BUILD)
+	$(NVCC) -DSM120_F019_CACHE_TRACE -std=c++20 -O3 -arch=sm_120 tests/qwen4_f023d1_commit.cu backends/qwen4_qsa_cuda.cu -o $@
+
 $(BUILD)/qwen4-f023d-draft-p2p.o: tests/qwen4_f023d_draft_p2p.cu backends/qwen4_dflash2_cuda.hpp backends/qwen4_head_cuda.hpp backends/qwen4_hc_cuda.hpp runtime/qwen4_head.hpp speculative/dflash2_config.hpp model_formats/qwen4_weights.hpp model_formats/model.hpp
 	mkdir -p $(BUILD)
 	$(NVCC) -std=c++20 -O3 -arch=sm_120 -Xcompiler=-fopenmp -c $< -o $@
@@ -584,3 +588,15 @@ $(BUILD)/test-qwen4-f023c1b-capture: $(BUILD)/qwen4-f023c1b-capture.o $(BUILD)/q
 $(BUILD)/test-qwen4-f023c1b-condition: tests/qwen4_f023c1b_condition.cu resident/dflash2_qwen4_precision.cuh
 	mkdir -p $(BUILD)
 	$(NVCC) -std=c++20 -O3 -arch=sm_120 $< -lcublas -o $@
+
+$(BUILD)/test-qwen4-f023d1-prepare: tests/qwen4_f023d1_prepare.cu backends/qwen4_qsa_tree_prepare.cuh
+	mkdir -p $(BUILD)
+	$(NVCC) -std=c++20 -O3 -arch=sm_120 $< -o $@
+
+$(BUILD)/test-qwen4-f023d1-sparse: tests/qwen4_f023d1_sparse.cu backends/qwen4_qsa_tree_sparse.cuh
+	mkdir -p $(BUILD)
+	$(NVCC) -std=c++20 -O3 -arch=sm_120 $< -o $@
+
+$(BUILD)/test-qwen4-f023d1-attention: tests/qwen4_f023d1_qsa_tree.cu backends/qwen4_qsa_tree_attention.cuh backends/qwen4_qsa_cuda.cu
+	mkdir -p $(BUILD)
+	$(NVCC) -std=c++20 -O3 -arch=sm_120 tests/qwen4_f023d1_qsa_tree.cu backends/qwen4_qsa_cuda.cu -o $@

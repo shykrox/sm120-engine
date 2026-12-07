@@ -490,6 +490,20 @@ public:
         }
     }
 
+    Qwen4QsaTreePrefixView tree_prefix_view() {
+        if (!resident_ || !cuda_cache_) throw std::logic_error("QSA tree prefix requires a resident cache");
+        return cuda_cache_->tree_prefix_view(cuda_position_);
+    }
+
+    void commit_tree(std::span<const int> parents, std::span<const size_t> path,
+                     Qwen4QsaTreeCommitView suffix) {
+        if (!resident_ || !cuda_cache_) throw std::logic_error("QSA tree commit requires a resident cache");
+        cuda_cache_->commit_tree(cuda_position_,parents,path,suffix);
+        cuda_position_+=path.size();
+        device_selection_current_=false;
+        pending_index_host_current_=false;
+    }
+
     void trace_device_selection(Qwen4QsaTrace& trace) {
         if (!device_selection_current_)
             throw std::logic_error("resident Qwen4 QSA has no selection to trace");
@@ -533,6 +547,7 @@ public:
 #ifdef SM120_QWEN4_CUDA
         if (cuda_cache_) {
             device_selection_current_ = false;
+            cuda_cache_->invalidate_tree_views();
             cuda_position_ = prefix;
             if (resident_)
                 pending_index_host_current_ = false;

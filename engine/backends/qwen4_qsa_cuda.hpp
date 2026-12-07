@@ -3,10 +3,37 @@
 #include "qwen4_hc_cuda.hpp"
 
 #include <memory>
+#include <cstdint>
 #include <span>
 #include <vector>
 
 namespace sm120 {
+
+// Non-owning device views. The producer owns the storage until the cache has
+// finished consuming it; ready is an event recorded on the producer device.
+struct Qwen4QsaTreePrefixView {
+    const void* keys = nullptr;
+    const void* values = nullptr;
+    const void* pools = nullptr;
+    const float* raw_index = nullptr;
+    size_t prefix = 0, capacity = 0;
+    uint64_t epoch = 0;
+    const void* owner = nullptr;
+    int device = -1;
+    void* ready = nullptr;
+};
+struct Qwen4QsaTreeCommitView {
+    const void* keys = nullptr;       // BF16 [kv_width][nodes]
+    const void* values = nullptr;     // FP16 [nodes][kv_width]
+    const void* pools = nullptr;      // FP16 [nodes][index_dim], closing slots
+    const float* raw_index = nullptr; // FP32 [nodes][index_dim]
+    const int* invalid = nullptr;     // int [nodes]
+    size_t nodes = 0, prefix = 0;
+    uint64_t epoch = 0;
+    const void* owner = nullptr;
+    int device = -1;
+    void* ready = nullptr;
+};
 
 #ifdef SM120_F007_QSA_TRACE
 struct Qwen4QsaTrace;
@@ -39,6 +66,12 @@ public:
 #endif
     void wait_for_consumer(Qwen4DeviceActivation consumer);
     void synchronize() noexcept;
+    Qwen4QsaTreePrefixView tree_prefix_view(size_t prefix);
+    void invalidate_tree_views() noexcept;
+    // Copies only the selected ancestry beyond prefix. On error the caller's
+    // logical cursor must remain at prefix; no committed prefix row is written.
+    void commit_tree(size_t prefix, std::span<const int> parents,
+                     std::span<const size_t> path, Qwen4QsaTreeCommitView suffix);
     void read_pending_sum(size_t position, std::span<float> sum);
 #ifdef SM120_F019_CACHE_TRACE
     std::vector<unsigned char> read_valid_cache(size_t position) const;
