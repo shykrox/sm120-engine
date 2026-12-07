@@ -151,3 +151,7 @@ Les cinq captures HC réelles alimentent le draft RadixArk BF16 sur CUDA ; sept 
 ## Correctif F023C — génération expérimentale
 
 Le draft DFlash2 est relié au vérificateur cible avec captures multi-token et restauration directe du préfixe ; des générations greedy concordent sur les témoins mesurés. Une référence indépendante détecte cependant des écarts croissants dans les cinq couches du draft, et la spéculation mesurée est plus lente : le chemin reste expérimental et non qualifié. [Rapport](reports/fixes/f023c.md)
+
+## Correctif F023C1 — alignement Basalt expérimental
+
+Les frontières Qwen4 des résidus, projections, convolutions, caches FP16 et sélecteur ont été rapprochées de Basalt. Les quatre prompts de 128 émissions concordent avec le greedy sur les témoins exécutés. L'oracle CPU approximant Basalt dépasse toujours la garde de 2 % aux trois dernières couches ; l'exécution Basalt instrumentée et la qualification complète restent ouvertes. [Rapport](reports/fixes/f023c1.md)

@@ -1,0 +1,411 @@
+{
+  "reference": "PyTorch CPU emulation of the pinned Basalt BF16-weight draft",
+  "basalt_commit": "4b9700c3a438f5de12df57c228c42c9e7a12bd21",
+  "draft_sha256": "50dd263ecee4e8e8ec26c1a7c3d3b9630450305483c35cad2f4b60cb7ad3dc9d",
+  "torch": "2.14.1+cu130",
+  "reference_scope": "one committed row, five layer norms, no vocabulary logits",
+  "approximations": [
+    "The F023C dump provides already-rounded BF16 embeddings. Basalt gathers FP32 embeddings.",
+    "The CPU matmul and transcendental implementations differ from CUDA MMA, rsqrtf, sincosf and exp2f.",
+    "The final layer norm includes the anchor for comparison with the dump. Basalt emits seven candidate rows."
+  ],
+  "predeclared_relative_l2_limit": 0.02,
+  "first_layer_stages": [
+    {
+      "stage": 0,
+      "name": "attention_rms",
+      "relative_l2": 0.0,
+      "max_abs": 0.0,
+      "rms": 0.0
+    },
+    {
+      "stage": 1,
+      "name": "attention_input_conv",
+      "relative_l2": 0.0,
+      "max_abs": 0.0,
+      "rms": 0.0
+    },
+    {
+      "stage": 2,
+      "name": "q_projection",
+      "relative_l2": 0.0001505883119534701,
+      "max_abs": 0.25,
+      "rms": 0.0047842576168477535
+    },
+    {
+      "stage": 3,
+      "name": "gqa",
+      "relative_l2": 0.00023917997896205634,
+      "max_abs": 0.03125,
+      "rms": 0.0004770509258378297
+    },
+    {
+      "stage": 4,
+      "name": "post_attention_rms",
+      "relative_l2": 0.0006507915095426142,
+      "max_abs": 0.015625,
+      "rms": 0.000222124726860784
+    },
+    {
+      "stage": 5,
+      "name": "mlp_input_conv",
+      "relative_l2": 0.0010549946455284953,
+      "max_abs": 0.03125,
+      "rms": 0.0008565249154344201
+    },
+    {
+      "stage": 6,
+      "name": "down_projection",
+      "relative_l2": 0.0030476979445666075,
+      "max_abs": 2.0,
+      "rms": 0.27727752923965454
+    },
+    {
+      "stage": 7,
+      "name": "next_rms",
+      "relative_l2": 0.0043830880895257,
+      "max_abs": 0.0234375,
+      "rms": 0.0019739605486392975
+    }
+  ],
+  "layers": [
+    {
+      "layer": 0,
+      "relative_l2": 0.0043830880895257,
+      "max_abs": 0.0234375,
+      "rms": 0.0019739605486392975
+    },
+    {
+      "layer": 1,
+      "relative_l2": 0.01588893122971058,
+      "max_abs": 0.1275634765625,
+      "rms": 0.008012683130800724
+    },
+    {
+      "layer": 2,
+      "relative_l2": 0.03459971398115158,
+      "max_abs": 0.9375,
+      "rms": 0.0255342535674572
+    },
+    {
+      "layer": 3,
+      "relative_l2": 0.036308202892541885,
+      "max_abs": 0.875,
+      "rms": 0.02618611790239811
+    },
+    {
+      "layer": 4,
+      "relative_l2": 0.03532655909657478,
+      "max_abs": 1.21875,
+      "rms": 0.09127766638994217
+    }
+  ],
+  "all_layer_stages": [
+    {
+      "layer": 0,
+      "stages": [
+        {
+          "stage": 0,
+          "name": "attention_rms",
+          "relative_l2": 0.0,
+          "max_abs": 0.0,
+          "rms": 0.0
+        },
+        {
+          "stage": 1,
+          "name": "attention_input_conv",
+          "relative_l2": 0.0,
+          "max_abs": 0.0,
+          "rms": 0.0
+        },
+        {
+          "stage": 2,
+          "name": "q_projection",
+          "relative_l2": 0.0001505883119534701,
+          "max_abs": 0.25,
+          "rms": 0.0047842576168477535
+        },
+        {
+          "stage": 3,
+          "name": "gqa",
+          "relative_l2": 0.00023917997896205634,
+          "max_abs": 0.03125,
+          "rms": 0.0004770509258378297
+        },
+        {
+          "stage": 4,
+          "name": "post_attention_rms",
+          "relative_l2": 0.0006507915095426142,
+          "max_abs": 0.015625,
+          "rms": 0.000222124726860784
+        },
+        {
+          "stage": 5,
+          "name": "mlp_input_conv",
+          "relative_l2": 0.0010549946455284953,
+          "max_abs": 0.03125,
+          "rms": 0.0008565249154344201
+        },
+        {
+          "stage": 6,
+          "name": "down_projection",
+          "relative_l2": 0.0030476979445666075,
+          "max_abs": 2.0,
+          "rms": 0.27727752923965454
+        },
+        {
+          "stage": 7,
+          "name": "next_rms",
+          "relative_l2": 0.0043830880895257,
+          "max_abs": 0.0234375,
+          "rms": 0.0019739605486392975
+        }
+      ]
+    },
+    {
+      "layer": 1,
+      "stages": [
+        {
+          "stage": 0,
+          "name": "attention_rms",
+          "relative_l2": 0.0043830880895257,
+          "max_abs": 0.0234375,
+          "rms": 0.0019739605486392975
+        },
+        {
+          "stage": 1,
+          "name": "attention_input_conv",
+          "relative_l2": 0.007275376468896866,
+          "max_abs": 0.5,
+          "rms": 0.017852263525128365
+        },
+        {
+          "stage": 2,
+          "name": "q_projection",
+          "relative_l2": 0.0076896739192306995,
+          "max_abs": 1.0,
+          "rms": 0.11357858031988144
+        },
+        {
+          "stage": 3,
+          "name": "gqa",
+          "relative_l2": 0.01378670334815979,
+          "max_abs": 1.1875,
+          "rms": 0.07591890543699265
+        },
+        {
+          "stage": 4,
+          "name": "post_attention_rms",
+          "relative_l2": 0.008419056423008442,
+          "max_abs": 0.0625,
+          "rms": 0.0038175126537680626
+        },
+        {
+          "stage": 5,
+          "name": "mlp_input_conv",
+          "relative_l2": 0.016910940408706665,
+          "max_abs": 0.5625,
+          "rms": 0.02892444096505642
+        },
+        {
+          "stage": 6,
+          "name": "down_projection",
+          "relative_l2": 0.020101184025406837,
+          "max_abs": 512.0,
+          "rms": 26.281478881835938
+        },
+        {
+          "stage": 7,
+          "name": "next_rms",
+          "relative_l2": 0.01588893122971058,
+          "max_abs": 0.1275634765625,
+          "rms": 0.008012683130800724
+        }
+      ]
+    },
+    {
+      "layer": 2,
+      "stages": [
+        {
+          "stage": 0,
+          "name": "attention_rms",
+          "relative_l2": 0.01588893122971058,
+          "max_abs": 0.1275634765625,
+          "rms": 0.008012683130800724
+        },
+        {
+          "stage": 1,
+          "name": "attention_input_conv",
+          "relative_l2": 0.02347998507320881,
+          "max_abs": 2.0,
+          "rms": 0.07324069738388062
+        },
+        {
+          "stage": 2,
+          "name": "q_projection",
+          "relative_l2": 0.02268141508102417,
+          "max_abs": 7.0,
+          "rms": 0.4881743788719177
+        },
+        {
+          "stage": 3,
+          "name": "gqa",
+          "relative_l2": 0.03127465397119522,
+          "max_abs": 4.875,
+          "rms": 0.4586417078971863
+        },
+        {
+          "stage": 4,
+          "name": "post_attention_rms",
+          "relative_l2": 0.01755538024008274,
+          "max_abs": 0.5625,
+          "rms": 0.008697465993463993
+        },
+        {
+          "stage": 5,
+          "name": "mlp_input_conv",
+          "relative_l2": 0.03660652041435242,
+          "max_abs": 1.1875,
+          "rms": 0.05136629566550255
+        },
+        {
+          "stage": 6,
+          "name": "down_projection",
+          "relative_l2": 0.05556883662939072,
+          "max_abs": 2304.0,
+          "rms": 85.13263702392578
+        },
+        {
+          "stage": 7,
+          "name": "next_rms",
+          "relative_l2": 0.03459971398115158,
+          "max_abs": 0.9375,
+          "rms": 0.0255342535674572
+        }
+      ]
+    },
+    {
+      "layer": 3,
+      "stages": [
+        {
+          "stage": 0,
+          "name": "attention_rms",
+          "relative_l2": 0.03459971398115158,
+          "max_abs": 0.9375,
+          "rms": 0.0255342535674572
+        },
+        {
+          "stage": 1,
+          "name": "attention_input_conv",
+          "relative_l2": 0.07434505969285965,
+          "max_abs": 10.25,
+          "rms": 0.343047559261322
+        },
+        {
+          "stage": 2,
+          "name": "q_projection",
+          "relative_l2": 0.049845676869153976,
+          "max_abs": 22.0,
+          "rms": 1.9329463243484497
+        },
+        {
+          "stage": 3,
+          "name": "gqa",
+          "relative_l2": 0.08839551359415054,
+          "max_abs": 17.1875,
+          "rms": 1.3629212379455566
+        },
+        {
+          "stage": 4,
+          "name": "post_attention_rms",
+          "relative_l2": 0.03032083436846733,
+          "max_abs": 0.875,
+          "rms": 0.016085293143987656
+        },
+        {
+          "stage": 5,
+          "name": "mlp_input_conv",
+          "relative_l2": 0.08118972182273865,
+          "max_abs": 2.03125,
+          "rms": 0.08340347558259964
+        },
+        {
+          "stage": 6,
+          "name": "down_projection",
+          "relative_l2": 0.1332550197839737,
+          "max_abs": 252.0,
+          "rms": 28.153770446777344
+        },
+        {
+          "stage": 7,
+          "name": "next_rms",
+          "relative_l2": 0.036308202892541885,
+          "max_abs": 0.875,
+          "rms": 0.02618611790239811
+        }
+      ]
+    },
+    {
+      "layer": 4,
+      "stages": [
+        {
+          "stage": 0,
+          "name": "attention_rms",
+          "relative_l2": 0.036308202892541885,
+          "max_abs": 0.875,
+          "rms": 0.02618611790239811
+        },
+        {
+          "stage": 1,
+          "name": "attention_input_conv",
+          "relative_l2": 0.07582858204841614,
+          "max_abs": 4.5,
+          "rms": 0.21178148686885834
+        },
+        {
+          "stage": 2,
+          "name": "q_projection",
+          "relative_l2": 0.05712883174419403,
+          "max_abs": 28.0,
+          "rms": 1.388929843902588
+        },
+        {
+          "stage": 3,
+          "name": "gqa",
+          "relative_l2": 0.1318899542093277,
+          "max_abs": 12.5625,
+          "rms": 1.152933955192566
+        },
+        {
+          "stage": 4,
+          "name": "post_attention_rms",
+          "relative_l2": 0.0228926669806242,
+          "max_abs": 1.125,
+          "rms": 0.014688609167933464
+        },
+        {
+          "stage": 5,
+          "name": "mlp_input_conv",
+          "relative_l2": 0.0586533397436142,
+          "max_abs": 0.9375,
+          "rms": 0.0498075857758522
+        },
+        {
+          "stage": 6,
+          "name": "down_projection",
+          "relative_l2": 0.08254995942115784,
+          "max_abs": 224.0,
+          "rms": 19.27981948852539
+        },
+        {
+          "stage": 7,
+          "name": "next_rms",
+          "relative_l2": 0.03532655909657478,
+          "max_abs": 1.21875,
+          "rms": 0.09127766638994217
+        }
+      ]
+    }
+  ],
+  "pass": false
+}

@@ -140,3 +140,4 @@ F022-MTP	speculative_decoding_specialist	Review	reports/fixes/f022.md	Draft MTP 
 F023-DFLASH2	speculative_decoding_specialist	Review	reports/fixes/f023.md	Section BF16 RadixArk vérifiée et lue sans copie ; captures HC, exécution draft Qwen4 et vérificateur arborescent non intégrés
 F023B-DFLASH2	speculative_decoding_specialist	Review	reports/fixes/f023b.md	Forward réel expérimental sur captures HC, tête Q6 et embeddings Q8 ; oracle complet cinq couches et qualification fenêtre restent ouverts
 F023C-DFLASH2	speculative_decoding_specialist	Review	reports/fixes/f023c.md	Génération cible vérifiée et snapshots intégrés ; oracle indépendant draft en échec, chemin non qualifié et plus lent
+F023C1-DFLASH2	speculative_decoding_specialist	Review	reports/fixes/f023c1.md	Frontières Basalt partiellement alignées et 128 IDs/prompt vérifiés ; oracle >2% sur trois couches, qualification ouverte

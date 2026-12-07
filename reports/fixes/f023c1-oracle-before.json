@@ -1,0 +1,104 @@
+{
+  "reference": "PyTorch CPU emulation of the pinned Basalt BF16-weight draft",
+  "basalt_commit": "4b9700c3a438f5de12df57c228c42c9e7a12bd21",
+  "draft_sha256": "50dd263ecee4e8e8ec26c1a7c3d3b9630450305483c35cad2f4b60cb7ad3dc9d",
+  "torch": "2.14.1+cu130",
+  "reference_scope": "one committed row, five layer norms, no vocabulary logits",
+  "approximations": [
+    "The F023C dump provides already-rounded BF16 embeddings. Basalt gathers FP32 embeddings.",
+    "The CPU matmul and transcendental implementations differ from CUDA MMA, rsqrtf, sincosf and exp2f.",
+    "The final layer norm includes the anchor for comparison with the dump. Basalt emits seven candidate rows."
+  ],
+  "predeclared_relative_l2_limit": 0.02,
+  "first_layer_stages": [
+    {
+      "stage": 0,
+      "name": "attention_rms",
+      "relative_l2": 0.0,
+      "max_abs": 0.0,
+      "rms": 0.0
+    },
+    {
+      "stage": 1,
+      "name": "attention_input_conv",
+      "relative_l2": 0.00303860567510128,
+      "max_abs": 0.0625,
+      "rms": 0.0020169666968286037
+    },
+    {
+      "stage": 2,
+      "name": "q_projection",
+      "relative_l2": 0.0008580412250012159,
+      "max_abs": 0.5,
+      "rms": 0.02725856378674507
+    },
+    {
+      "stage": 3,
+      "name": "gqa",
+      "relative_l2": 0.005423557013273239,
+      "max_abs": 0.0625,
+      "rms": 0.01082650013267994
+    },
+    {
+      "stage": 4,
+      "name": "post_attention_rms",
+      "relative_l2": 0.0046804798766970634,
+      "max_abs": 0.0625,
+      "rms": 0.001598775270394981
+    },
+    {
+      "stage": 5,
+      "name": "mlp_input_conv",
+      "relative_l2": 0.00957848783582449,
+      "max_abs": 0.125,
+      "rms": 0.007792655844241381
+    },
+    {
+      "stage": 6,
+      "name": "down_projection",
+      "relative_l2": 0.014289705082774162,
+      "max_abs": 16.0,
+      "rms": 1.3063191175460815
+    },
+    {
+      "stage": 7,
+      "name": "next_rms",
+      "relative_l2": 0.024729859083890915,
+      "max_abs": 0.140625,
+      "rms": 0.011178694665431976
+    }
+  ],
+  "layers": [
+    {
+      "layer": 0,
+      "relative_l2": 0.024729859083890915,
+      "max_abs": 0.140625,
+      "rms": 0.011178694665431976
+    },
+    {
+      "layer": 1,
+      "relative_l2": 0.0862353965640068,
+      "max_abs": 0.46875,
+      "rms": 0.04349839687347412
+    },
+    {
+      "layer": 2,
+      "relative_l2": 0.11571799963712692,
+      "max_abs": 2.0,
+      "rms": 0.084248386323452
+    },
+    {
+      "layer": 3,
+      "relative_l2": 0.11379536986351013,
+      "max_abs": 1.9375,
+      "rms": 0.08155166357755661
+    },
+    {
+      "layer": 4,
+      "relative_l2": 0.11122827976942062,
+      "max_abs": 5.5,
+      "rms": 0.2816212475299835
+    }
+  ],
+  "pass": false
+}
