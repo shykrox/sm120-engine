@@ -123,3 +123,7 @@ Le MoE W4A16 groupé et le routeur multi-token sont intégrés expérimentalemen
 ## Correctif F017
 
 Le chemin expérimental réutilise le GDN CUDA résident dans les chunks et passe le témoin strict bit à bit sur 40 couches pour 2 à 64 tokens. Le premier écart localisé du témoin F016 est l'alpha, après des entrées HC et projections identiques. La comparaison longue montre cependant des écarts de logits dès 1 152 IDs parmi les points testés et le prefill reste plus lent que F014 séquentiel ; le vérificateur et F017 restent expérimentaux. [Rapport](reports/fixes/f017.md)
+
+## Correctif F019 — qualification préalable
+
+Sur un historique forcé à préfixes initiaux 4K et 8K, les 18 scénarios de vérification M=2,4,8 passent pour les états journalisés, les caches QSA valides, les logits acceptés et une continuation. La frontière multi-token HC/MoE par l'hôte reste présente : F019 est incomplet. [Rapport](reports/fixes/f019.md)

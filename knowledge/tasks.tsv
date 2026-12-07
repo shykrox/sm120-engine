@@ -133,3 +133,4 @@ F015-GRAPH	cuda_kernel_specialist	Review	reports/fixes/f015.md	Une couche GDN ca
 F016-MOE	cuda_kernel_specialist	Review	reports/fixes/f016-grouped-moe.md	MoE groupé intégré et mesuré ; performance globale chunk 1 encore supérieure sur témoins courts
 F016-VERIFY	speculative_decoding_specialist	Review	reports/fixes/f016-verifier.md	Rejets restaurés sur modèle réel ; état GDN diffère à acceptation complète et qualification sans perte ouverte
 F017-GDN	cuda_kernel_specialist	Review	reports/fixes/f017.md	GDN résident chunk passe le strict court ; divergences de logits longues et régression de temps restent ouvertes
+F019-VERIFY	cuda_kernel_specialist	Review	reports/fixes/f019.md	Vérificateur et caches QSA valides comparés sur un historique à 4K et 8K ; pipeline résident non intégré
