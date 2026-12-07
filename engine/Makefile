@@ -489,7 +489,7 @@ $(BUILD)/qwen4-f023b-taps.o: tests/qwen4_f023b_taps.cpp $(wildcard runtime/qwen4
 $(BUILD)/test-qwen4-f023b-taps: $(BUILD)/qwen4-f023b-taps.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-gdn-prepare-cuda.o $(BUILD)/qwen4-experts-cuda.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o
 	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@
 
-$(BUILD)/qwen4-dflash2-cuda.o: backends/qwen4_dflash2_cuda.cu backends/qwen4_dflash2_cuda.hpp resident/dflash2.cuh speculative/dflash2_config.hpp
+$(BUILD)/qwen4-dflash2-cuda.o: backends/qwen4_dflash2_cuda.cu backends/qwen4_dflash2_cuda.hpp resident/dflash2.cuh resident/dflash2_qwen4_precision.cuh speculative/dflash2_config.hpp
 	mkdir -p $(BUILD)
 	$(NVCC) $(QWEN4_PROFILE_FLAGS) -std=c++20 -O3 -arch=sm_120 -Xcompiler=-fopenmp -c $< -o $@
 
@@ -500,7 +500,7 @@ $(BUILD)/qwen4-f023b-forward.o: tests/qwen4_f023b_forward.cpp $(wildcard runtime
 $(BUILD)/test-qwen4-f023b-forward: $(BUILD)/qwen4-f023b-forward.o $(BUILD)/qwen4-dflash2-cuda.o $(BUILD)/qwen4-head-cuda.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-gdn-prepare-cuda.o $(BUILD)/qwen4-experts-cuda.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o
 	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@
 
-$(BUILD)/test-qwen4-f023b-mask: tests/qwen4_f023b_mask.cu resident/dflash2.cuh speculative/dflash2_config.hpp
+$(BUILD)/test-qwen4-f023b-mask: tests/qwen4_f023b_mask.cu resident/dflash2.cuh resident/dflash2_qwen4_precision.cuh speculative/dflash2_config.hpp
 	mkdir -p $(BUILD)
 	$(NVCC) -std=c++20 -O3 -arch=sm_120 $< -lcublas -o $@
 
@@ -529,6 +529,17 @@ $(BUILD)/qwen4-f023c-acceptance.o: tests/qwen4_f023c_acceptance.cpp $(wildcard r
 $(BUILD)/test-qwen4-f023c-acceptance: $(BUILD)/qwen4-f023c-acceptance.o $(BUILD)/qwen4-dflash2-cuda.o $(BUILD)/qwen4-head-cuda.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-gdn-prepare-cuda.o $(BUILD)/qwen4-experts-cuda.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o
 	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@
 
-$(BUILD)/test-qwen4-f023c1-conv: tests/qwen4_f023c1_conv.cu resident/dflash2.cuh speculative/dflash2_config.hpp
+$(BUILD)/test-qwen4-f023c1-conv: tests/qwen4_f023c1_conv.cu resident/dflash2.cuh resident/dflash2_qwen4_precision.cuh speculative/dflash2_config.hpp
 	mkdir -p $(BUILD)
 	$(NVCC) -std=c++20 -O3 -arch=sm_120 $< -lcublas -o $@
+
+$(BUILD)/test-qwen4-f023c1-precision: tests/qwen4_f023c1_precision.cu resident/dflash2_qwen4_precision.cuh
+	mkdir -p $(BUILD)
+	$(NVCC) -std=c++20 -O3 -arch=sm_120 $< -o $@
+
+$(BUILD)/qwen4-f023c1-natural.o: tests/qwen4_f023c1_natural.cpp $(wildcard runtime/qwen4_*.hpp) backends/qwen4_dflash2_cuda.hpp speculative/dflash2_config.hpp
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) $(QWEN4_PROFILE_FLAGS) -DSM120_QWEN4_CUDA -DSM120_F007_TEST -c $< -o $@
+
+$(BUILD)/test-qwen4-f023c1-natural: $(BUILD)/qwen4-f023c1-natural.o $(BUILD)/qwen4-dflash2-cuda.o $(BUILD)/qwen4-head-cuda.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-gdn-prepare-cuda.o $(BUILD)/qwen4-experts-cuda.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o
+	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@

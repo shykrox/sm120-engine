@@ -2,6 +2,7 @@
 
 #include "kernels.cuh"
 #include "tp2_block.cuh"
+#include "dflash2_qwen4_precision.cuh"
 #include "../speculative/dflash2_config.hpp"
 
 #include <cublas_v2.h>
@@ -29,6 +30,15 @@ inline void check(cublasStatus_t status, const char* operation) {
 inline unsigned grid(std::size_t n, unsigned lanes = block) { return unsigned((n + lanes - 1) / lanes); }
 
 __device__ float rounded(float value) { return __bfloat162float(__float2bfloat16_rn(value)); }
+
+__global__ void bf16_to_f32(const BF16* input, float* output, size_t count) {
+    const size_t i = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
+    if (i < count) output[i] = __bfloat162float(input[i]);
+}
+__global__ void f32_to_bf16(const float* input, BF16* output, size_t count) {
+    const size_t i = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
+    if (i < count) output[i] = __float2bfloat16_rn(input[i]);
+}
 
 __global__ void capture(const float* residual, BF16* features, size_t position, size_t slot,
                         size_t hidden, size_t feature_width, size_t rows) {
@@ -307,6 +317,39 @@ __global__ void outgoing_scores(const BF16* hidden, const BF16* predecessor, con
     if(!lane) output[candidate]=id>=0 ? unary[offset]+dot : -CUDART_INF_F;
 }
 
+__global__ void select_path_float(const float* hidden, const BF16* predecessor, const BF16* successor,
+                                  const int* ids, const float* unary, int* result, int anchor,
+                                  size_t rank, int top_k, size_t slots) {
+    __shared__ float scores[32]; __shared__ int next;
+    const int candidate=threadIdx.x/warp, lane=threadIdx.x%warp; int previous=anchor;
+    for(size_t slot=0;slot<slots;++slot) {
+        const size_t offset=slot*top_k+candidate; const int id=ids[offset]; float dot=0;
+        if(previous>=0 && id>=0) {
+            for(size_t i=lane;i<rank;i+=warp) {
+                const float interaction=__fmul_rn(__bfloat162float(predecessor[size_t(previous)*rank+i]),hidden[slot*rank+i]);
+                dot=__fmaf_rn(interaction,__bfloat162float(successor[size_t(id)*rank+i]),dot);
+            }
+            dot=warp_reduce(dot);
+        }
+        if(!lane) scores[candidate]=previous>=0 && id>=0 ? unary[offset]+dot : -CUDART_INF_F;
+        __syncthreads();
+        if(!threadIdx.x) {float best=-CUDART_INF_F;next=-1;for(int k=0;k<top_k;++k) if(scores[k]>best){best=scores[k];next=ids[slot*top_k+k];}result[slot]=next;}
+        __syncthreads(); previous=next; __syncthreads();
+    }
+}
+__global__ void outgoing_scores_float(const float* hidden, const BF16* predecessor, const BF16* successor,
+                                      const int* ids, const float* unary, float* output, int previous,
+                                      size_t rank, int top_k, size_t slot) {
+    const int candidate=threadIdx.x/warp,lane=threadIdx.x%warp;
+    if(candidate>=top_k)return;
+    const size_t offset=slot*top_k+candidate;const int id=ids[offset];float dot=0;
+    if(id>=0)for(size_t i=lane;i<rank;i+=warp){
+        const float interaction=__fmul_rn(__bfloat162float(predecessor[size_t(previous)*rank+i]),hidden[slot*rank+i]);
+        dot=__fmaf_rn(interaction,__bfloat162float(successor[size_t(id)*rank+i]),dot);
+    }
+    dot=warp_reduce(dot);if(!lane)output[candidate]=id>=0?unary[offset]+dot:-CUDART_INF_F;
+}
+
 struct ConditionalCandidate { int token; double log_probability; };
 struct Proposal {
     std::vector<int> tokens;
@@ -314,6 +357,8 @@ struct Proposal {
     std::vector<float> unary;
     std::vector<uint16_t> selector_hidden;
     std::vector<uint16_t> conditioning_input, conditioned, full_logits, head_input, layer_norms, first_layer_stages;
+    std::vector<float> selector_hidden_f32;
+    std::vector<uint16_t> all_layer_stages;
 };
 
 template<class Rank> class Runtime {
@@ -339,6 +384,8 @@ template<class Rank> class Runtime {
     Device<BF16> captures, context, residual, norm, conv, update, delta, query, rotated, key, value;
     Device<BF16> gate, up, logits, selector_hidden;
     Device<float> frequency, scores, unary, outgoing, delta_float;
+    Device<float> residual_float, norm_float, update_float, gate_float, up_float, context_float;
+    Device<float> query_float, rotated_float, key_float, value_float, selector_hidden_float;
     Device<float2> coefficients;
     Device<int> candidate_ids, predictions, tile_ids;
 
@@ -353,12 +400,31 @@ template<class Rank> class Runtime {
                            CUBLAS_GEMM_DEFAULT_TENSOR_OP), "project DFlash2 BF16 matrix");
     }
 
+    void project_float(const BF16* input, const BF16* weight, float* output,
+                       size_t count, size_t rows, size_t width) const {
+        const float alpha = 1, beta = 0;
+        check(cublasGemmEx(blas.get(), CUBLAS_OP_T, CUBLAS_OP_N, int(rows), int(count), int(width),
+                           &alpha, weight, CUDA_R_16BF, int(width), input, CUDA_R_16BF, int(width),
+                           &beta, output, CUDA_R_32F, int(rows), CUBLAS_COMPUTE_32F,
+                           CUBLAS_GEMM_DEFAULT_TENSOR_OP), "project DFlash2 BF16 to FP32");
+    }
+
     void positions(size_t from, size_t count) const {
         rope_coefficients_block<<<dim3(grid(c.dim / 2), count), block, 0, stream>>>(
             frequency.get(), coefficients.get(), c.dim / 2, from);
     }
 
     void write_kv(const Layer& layer, const BF16* input, size_t from, size_t count) const {
+        if (c.qwen4) {
+            project_float(input, layer.k.get(), key_float.get(), count, kv_width, c.hidden);
+            project_float(input, layer.v.get(), value_float.get(), count, kv_width, c.hidden);
+            qwen4_precision::rotate<<<dim3(c.kv_heads, count), block, 0, stream>>>(
+                key_float.get(), layer.knorm.get(), nullptr, reinterpret_cast<__half*>(layer.keys.get()),
+                coefficients.get(), c.dim, c.epsilon, from, ring);
+            qwen4_precision::values_to_half<<<dim3(grid(kv_width), count), block, 0, stream>>>(
+                value_float.get(), reinterpret_cast<__half*>(layer.values.get()), kv_width, from, ring);
+            return;
+        }
         project(input, layer.k.get(), key.get(), count, kv_width, c.hidden);
         project(input, layer.v.get(), value.get(), count, kv_width, c.hidden);
         normalize_rotate<<<dim3(c.kv_heads, count), block, 0, stream>>>(
@@ -372,9 +438,16 @@ template<class Rank> class Runtime {
         for (size_t start = std::max(materialized, c.prefix_start(position)); start < position;) {
             const size_t slot = start % ring;
             const size_t count = std::min({block_rows, c.conditioning_batch, ring - slot, position - start});
-            project(captures.get() + slot * feature_width, conditioner.get(), context.get(),
-                    count, c.hidden, feature_width);
-            normalize<<<count, block, 0, stream>>>(context.get(), hidden_norm.get(), context.get(), c.hidden, c.epsilon);
+            if (c.qwen4) {
+                project_float(captures.get() + slot * feature_width, conditioner.get(), context_float.get(),
+                              count, c.hidden, feature_width);
+                qwen4_precision::normalize<<<count, qwen4_precision::normalization_threads, 0, stream>>>(
+                    context_float.get(), hidden_norm.get(), nullptr, context.get(), c.hidden, c.epsilon);
+            } else {
+                project(captures.get() + slot * feature_width, conditioner.get(), context.get(),
+                        count, c.hidden, feature_width);
+                normalize<<<count, block, 0, stream>>>(context.get(), hidden_norm.get(), context.get(), c.hidden, c.epsilon);
+            }
             positions(start, count);
             for (const auto& layer : layers) write_kv(layer, context.get(), start, count);
             conditioned_rows += count;
@@ -455,6 +528,20 @@ public:
         update = allocate<BF16>(c.block_size * c.hidden);
         delta = allocate<BF16>(c.block_size * delta_width);
         if (c.qwen4) delta_float = allocate<float>(c.block_size * delta_width);
+        if (c.qwen4) {
+            if (c.taps != 2) throw std::invalid_argument("Qwen4 precision path requires two convolution taps");
+            residual_float = allocate<float>(c.block_size * c.hidden);
+            norm_float = allocate<float>(c.block_size * c.hidden);
+            update_float = allocate<float>(c.block_size * c.hidden);
+            gate_float = allocate<float>(c.block_size * c.intermediate);
+            up_float = allocate<float>(c.block_size * c.intermediate);
+            context_float = allocate<float>(block_rows * c.hidden);
+            query_float = allocate<float>(c.block_size * c.hidden);
+            rotated_float = allocate<float>(c.block_size * c.hidden);
+            key_float = allocate<float>(block_rows * kv_width);
+            value_float = allocate<float>(block_rows * kv_width);
+            selector_hidden_float = allocate<float>((c.block_size - 1) * c.rank);
+        }
         query = allocate<BF16>(c.block_size * c.hidden);
         rotated = allocate<BF16>(c.block_size * c.hidden);
         key = allocate<BF16>(block_rows * kv_width);
@@ -517,7 +604,9 @@ public:
         if(slot>=c.block_size-1 || previous<0 || size_t(previous)>=c.vocab)
             throw std::invalid_argument("invalid DFlash2 conditional candidate request");
         rank.select();
-        outgoing_scores<<<1,c.top_k*warp,0,stream>>>(selector_hidden.get(),predecessor.get(),successor.get(),
+        if(c.qwen4) outgoing_scores_float<<<1,c.top_k*warp,0,stream>>>(selector_hidden_float.get(),predecessor.get(),successor.get(),
+            candidate_ids.get(),unary.get(),outgoing.get(),previous,c.rank,int(c.top_k),slot);
+        else outgoing_scores<<<1,c.top_k*warp,0,stream>>>(selector_hidden.get(),predecessor.get(),successor.get(),
             candidate_ids.get(),unary.get(),outgoing.get(),previous,c.rank,int(c.top_k),slot);
         check(cudaGetLastError(),"score DFlash2 outgoing candidates");
         std::vector<float> raw(c.top_k); std::vector<int> ids(c.top_k);
@@ -542,8 +631,14 @@ public:
         if(trace) trace_layers.resize(c.layers*count*c.hidden);
         std::vector<uint16_t> trace_stages;
         if(trace) trace_stages.resize(8*count*c.hidden);
+        std::vector<uint16_t> trace_all_stages;
+        if(trace) trace_all_stages.resize(c.layers*8*count*c.hidden);
+        size_t trace_layer=0;
         const auto stage=[&](size_t index,const BF16* source) {
-            if(trace) check(cudaMemcpyAsync(trace_stages.data()+index*count*c.hidden,source,count*c.hidden*sizeof(BF16),cudaMemcpyDeviceToHost,stream), "trace DFlash stage");
+            if(trace) {
+                check(cudaMemcpyAsync(trace_all_stages.data()+(trace_layer*8+index)*count*c.hidden,source,count*c.hidden*sizeof(BF16),cudaMemcpyDeviceToHost,stream), "trace DFlash layer stage");
+                if(!trace_layer) check(cudaMemcpyAsync(trace_stages.data()+index*count*c.hidden,source,count*c.hidden*sizeof(BF16),cudaMemcpyDeviceToHost,stream), "trace DFlash first-layer stage");
+            }
         };
         const size_t base = c.prefix_start(position), length = position - base + count;
         if constexpr (requires { rank.embed_draft(anchor, int(c.mask_token), residual.get(), c.hidden, count); }) {
@@ -553,40 +648,90 @@ public:
                 rank.embedding.get(), residual.get(), c.hidden, anchor, int(c.mask_token));
         }
         positions(position, count);
-        normalize<<<count, block, 0, stream>>>(residual.get(), layers.front().pre.get(), norm.get(), c.hidden, c.epsilon);
-        stage(0,norm.get());
+        if (c.qwen4) {
+            bf16_to_f32<<<grid(count * c.hidden), block, 0, stream>>>(residual.get(), residual_float.get(), count * c.hidden);
+            qwen4_precision::normalize<<<count, qwen4_precision::normalization_threads, 0, stream>>>(
+                residual_float.get(), layers.front().pre.get(), norm_float.get(), norm.get(), c.hidden, c.epsilon);
+        } else normalize<<<count, block, 0, stream>>>(residual.get(), layers.front().pre.get(), norm.get(), c.hidden, c.epsilon);
         for (size_t i = 0; i < layers.size(); ++i) {
+            trace_layer=i; stage(0,norm.get());
             const auto& layer = layers[i];
-            apply_conv(layer.attention_conv, norm.get(), conv.get(), 0);
-            if(i==0) stage(1,conv.get());
-            project(conv.get(), layer.q.get(), query.get(), count, c.hidden, c.hidden);
-            if(i==0) stage(2,query.get());
-            normalize_rotate<<<dim3(c.heads, count), block, 0, stream>>>(
+            if (c.qwen4) {
+                project_float(norm.get(), layer.attention_conv.projection.get(), delta_float.get(), count, delta_width, c.hidden);
+                qwen4_precision::convolve_pack<<<dim3(grid(c.hidden), count), block, 0, stream>>>(
+                    norm_float.get(), delta_float.get(), layer.attention_conv.base.get(), conv.get(), c.hidden, c.group, 0);
+            } else apply_conv(layer.attention_conv, norm.get(), conv.get(), 0);
+            stage(1,conv.get());
+            if (c.qwen4) {
+                project_float(conv.get(), layer.q.get(), query_float.get(), count, c.hidden, c.hidden);
+                if (trace) f32_to_bf16<<<grid(count * c.hidden), block, 0, stream>>>(query_float.get(), query.get(), count * c.hidden);
+            } else project(conv.get(), layer.q.get(), query.get(), count, c.hidden, c.hidden);
+            stage(2,query.get());
+            if (c.qwen4) qwen4_precision::rotate<<<dim3(c.heads, count), block, 0, stream>>>(
+                query_float.get(), layer.qnorm.get(), rotated_float.get(), nullptr, coefficients.get(), c.dim, c.epsilon, 0, count);
+            else normalize_rotate<<<dim3(c.heads, count), block, 0, stream>>>(
                 query.get(), layer.qnorm.get(), rotated.get(), coefficients.get(), c.dim, c.epsilon, 0, count);
             write_kv(layer, conv.get(), position, count);
-            attention_scores<<<dim3(grid(length, warps), c.heads, count), warp * warps, 0, stream>>>(
-                rotated.get(), layer.keys.get(), scores.get(), c.dim, c.kv_heads, c.heads / c.kv_heads,
-                base, length, ring, position, c.window - 1, c.causal);
-            sm120::resident::softmax<<<count * c.heads, block, 0, stream>>>(scores.get(), length);
-            attention_values<<<count * c.heads, block, 0, stream>>>(
-                scores.get(), layer.values.get(), conv.get(), c.dim, c.kv_heads, c.heads / c.kv_heads, base, length, ring);
-            if(i==0) stage(3,conv.get());
-            project(conv.get(), layer.o.get(), update.get(), count, c.hidden, c.hidden);
-            apply_conv(layer.attention_conv, update.get(), conv.get(), 1);
-            normalize<<<count, block, 0, stream>>>(
-                conv.get(), layer.post.get(), norm.get(), c.hidden, c.epsilon, residual.get());
-            if(i==0) stage(4,norm.get());
-            apply_conv(layer.mlp_conv, norm.get(), conv.get(), 0);
-            if(i==0) stage(5,conv.get());
-            project(conv.get(), layer.gate.get(), gate.get(), count, c.intermediate, c.hidden);
-            project(conv.get(), layer.up.get(), up.get(), count, c.intermediate, c.hidden);
-            swiglu<<<grid(count * c.intermediate), block, 0, stream>>>(gate.get(), up.get(), count * c.intermediate);
-            project(gate.get(), layer.down.get(), update.get(), count, c.hidden, c.intermediate);
-            if(i==0) stage(6,update.get());
-            apply_conv(layer.mlp_conv, update.get(), conv.get(), 1);
+            if (c.qwen4) {
+                qwen4_precision::scores<<<dim3(grid(length, warps), c.heads, count), warp * warps, 0, stream>>>(
+                    rotated_float.get(), reinterpret_cast<const __half*>(layer.keys.get()), scores.get(), c.dim,
+                    c.heads/c.kv_heads, base, length, ring, position, c.window-1, c.causal);
+                qwen4_precision::attention<<<count*c.heads, block, 0, stream>>>(scores.get(),
+                    reinterpret_cast<const __half*>(layer.values.get()), conv.get(), c.dim, c.kv_heads,
+                    c.heads/c.kv_heads, base, length, ring);
+            } else {
+                attention_scores<<<dim3(grid(length, warps), c.heads, count), warp * warps, 0, stream>>>(
+                    rotated.get(), layer.keys.get(), scores.get(), c.dim, c.kv_heads, c.heads / c.kv_heads,
+                    base, length, ring, position, c.window - 1, c.causal);
+                sm120::resident::softmax<<<count * c.heads, block, 0, stream>>>(scores.get(), length);
+                attention_values<<<count * c.heads, block, 0, stream>>>(
+                    scores.get(), layer.values.get(), conv.get(), c.dim, c.kv_heads, c.heads / c.kv_heads, base, length, ring);
+            }
+            stage(3,conv.get());
+            if (c.qwen4) {
+                project_float(conv.get(), layer.o.get(), update_float.get(), count, c.hidden, c.hidden);
+                qwen4_precision::convolve_add<<<dim3(grid(c.hidden), count), block, 0, stream>>>(
+                    update_float.get(), delta_float.get(), layer.attention_conv.base.get(), residual_float.get(), c.hidden, c.group, 1);
+                qwen4_precision::normalize<<<count, qwen4_precision::normalization_threads, 0, stream>>>(
+                    residual_float.get(), layer.post.get(), norm_float.get(), norm.get(), c.hidden, c.epsilon);
+            } else {
+                project(conv.get(), layer.o.get(), update.get(), count, c.hidden, c.hidden);
+                apply_conv(layer.attention_conv, update.get(), conv.get(), 1);
+                normalize<<<count, block, 0, stream>>>(
+                    conv.get(), layer.post.get(), norm.get(), c.hidden, c.epsilon, residual.get());
+            }
+            stage(4,norm.get());
+            if (c.qwen4) {
+                project_float(norm.get(), layer.mlp_conv.projection.get(), delta_float.get(), count, delta_width, c.hidden);
+                qwen4_precision::convolve_pack<<<dim3(grid(c.hidden), count), block, 0, stream>>>(
+                    norm_float.get(), delta_float.get(), layer.mlp_conv.base.get(), conv.get(), c.hidden, c.group, 0);
+            } else apply_conv(layer.mlp_conv, norm.get(), conv.get(), 0);
+            stage(5,conv.get());
+            if (c.qwen4) {
+                project_float(conv.get(), layer.gate.get(), gate_float.get(), count, c.intermediate, c.hidden);
+                project_float(conv.get(), layer.up.get(), up_float.get(), count, c.intermediate, c.hidden);
+                qwen4_precision::swiglu<<<grid(count * c.intermediate), block, 0, stream>>>(
+                    gate_float.get(), up_float.get(), gate.get(), count * c.intermediate);
+                project_float(gate.get(), layer.down.get(), update_float.get(), count, c.hidden, c.intermediate);
+                if (trace) f32_to_bf16<<<grid(count * c.hidden), block, 0, stream>>>(update_float.get(), update.get(), count * c.hidden);
+            } else {
+                project(conv.get(), layer.gate.get(), gate.get(), count, c.intermediate, c.hidden);
+                project(conv.get(), layer.up.get(), up.get(), count, c.intermediate, c.hidden);
+                swiglu<<<grid(count * c.intermediate), block, 0, stream>>>(gate.get(), up.get(), count * c.intermediate);
+                project(gate.get(), layer.down.get(), update.get(), count, c.hidden, c.intermediate);
+            }
+            stage(6,update.get());
             const auto* weight = i + 1 == layers.size() ? final_norm.get() : layers[i + 1].pre.get();
-            normalize<<<count, block, 0, stream>>>(conv.get(), weight, norm.get(), c.hidden, c.epsilon, residual.get());
-            if(i==0) stage(7,norm.get());
+            if (c.qwen4) {
+                qwen4_precision::convolve_add<<<dim3(grid(c.hidden), count), block, 0, stream>>>(
+                    update_float.get(), delta_float.get(), layer.mlp_conv.base.get(), residual_float.get(), c.hidden, c.group, 1);
+                qwen4_precision::normalize<<<count, qwen4_precision::normalization_threads, 0, stream>>>(
+                    residual_float.get(), weight, norm_float.get(), norm.get(), c.hidden, c.epsilon);
+            } else {
+                apply_conv(layer.mlp_conv, update.get(), conv.get(), 1);
+                normalize<<<count, block, 0, stream>>>(conv.get(), weight, norm.get(), c.hidden, c.epsilon, residual.get());
+            }
+            stage(7,norm.get());
             if(trace) check(cudaMemcpyAsync(trace_layers.data()+i*count*c.hidden,norm.get(),count*c.hidden*sizeof(BF16),cudaMemcpyDeviceToHost,stream), "trace DFlash layer norms");
         }
         const auto* hidden = norm.get() + c.hidden;
@@ -595,7 +740,8 @@ public:
         } else {
             project(hidden, rank.head ? rank.head.get() : rank.embedding.get(), logits.get(), slots, c.vocab, c.hidden);
         }
-        project(hidden, projection.get(), selector_hidden.get(), slots, c.rank, c.hidden);
+        if(c.qwen4) project_float(hidden, projection.get(), selector_hidden_float.get(), slots, c.rank, c.hidden);
+        else project(hidden, projection.get(), selector_hidden.get(), slots, c.rank, c.hidden);
         if (candidate_tiles) {
             top_candidate_tiles<<<dim3(candidate_tiles, slots), block, 0, stream>>>(
                 logits.get(), tile_ids.get(), int(c.vocab), int(c.top_k));
@@ -606,11 +752,13 @@ public:
             top_candidates<false><<<slots, block, 0, stream>>>(
                 logits.get(), candidate_ids.get(), unary.get(), int(c.vocab), int(c.top_k));
         }
-        select_path<<<1, c.top_k * warp, 0, stream>>>(selector_hidden.get(), predecessor.get(), successor.get(),
+        if(c.qwen4) select_path_float<<<1, c.top_k * warp, 0, stream>>>(selector_hidden_float.get(), predecessor.get(), successor.get(),
+            candidate_ids.get(), unary.get(), predictions.get(), anchor, c.rank, int(c.top_k), slots);
+        else select_path<<<1, c.top_k * warp, 0, stream>>>(selector_hidden.get(), predecessor.get(), successor.get(),
             candidate_ids.get(), unary.get(), predictions.get(), anchor, c.rank, int(c.top_k), slots);
         check(cudaGetLastError(), "launch DFlash2 backbone and selector");
         check(cudaStreamSynchronize(stream), "complete DFlash2 draft proposal");
-        Proposal result{std::vector<int>(slots), {}, {}, {}, {}, {}, {}, {}, std::move(trace_layers), std::move(trace_stages)};
+        Proposal result{std::vector<int>(slots), {}, {}, {}, {}, {}, {}, {}, std::move(trace_layers), std::move(trace_stages), {}, std::move(trace_all_stages)};
         check(cudaMemcpy(result.tokens.data(), predictions.get(), slots * sizeof(int), cudaMemcpyDeviceToHost),
               "return DFlash2 proposal IDs");
         if (std::any_of(result.tokens.begin(), result.tokens.end(), [](int id) { return id < 0; }))
@@ -632,6 +780,12 @@ public:
             result.unary.resize(slots*c.top_k);
             result.selector_hidden.resize(slots*c.rank);
             check(cudaMemcpy(result.unary.data(), unary.get(), result.unary.size()*sizeof(float), cudaMemcpyDeviceToHost), "return DFlash2 candidate scores");
+            if(c.qwen4) {
+                result.selector_hidden_f32.resize(slots*c.rank);
+                check(cudaMemcpy(result.selector_hidden_f32.data(), selector_hidden_float.get(), result.selector_hidden_f32.size()*sizeof(float), cudaMemcpyDeviceToHost), "return FP32 DFlash2 selector features");
+                f32_to_bf16<<<grid(slots*c.rank), block, 0, stream>>>(selector_hidden_float.get(), selector_hidden.get(), slots*c.rank);
+                check(cudaStreamSynchronize(stream), "complete selector trace conversion");
+            }
             check(cudaMemcpy(result.selector_hidden.data(), selector_hidden.get(), result.selector_hidden.size()*sizeof(uint16_t), cudaMemcpyDeviceToHost), "return DFlash2 selector features");
         }
         return result;

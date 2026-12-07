@@ -21,7 +21,7 @@ static float round_bf16(float value) {
     const uint32_t bits=std::bit_cast<uint32_t>(value);
     return std::bit_cast<float>((bits+0x7fffU+((bits>>16)&1U))&0xffff0000U);
 }
-static void check_selector(const Model& model, int anchor, const Qwen4Dflash2Trace& trace) {
+static void check_selector(const Model& model, int anchor, const Qwen4Dflash2Trace& trace, Qwen4CudaDflash2& draft) {
     constexpr size_t vocab=248320,rank=256,top=16,slots=7;
     if(trace.tokens.size()!=slots || trace.candidates.size()!=slots*top || trace.unary.size()!=slots*top || trace.selector_hidden.size()!=slots*rank)
         throw std::runtime_error("invalid selector trace");
@@ -39,18 +39,28 @@ static void check_selector(const Model& model, int anchor, const Qwen4Dflash2Tra
     const auto succ=model.tensor("candidate_selector.successor_codebook",{vocab,rank});
     for(size_t slot=0;slot<slots;++slot) {
         float best=-std::numeric_limits<float>::infinity(); int selected=-1;
+        std::array<float,top> scores{};
         for(size_t k=0;k<top;++k) {
             const int id=trace.candidates[slot*top+k];
             if(id<0 || size_t(id)>=vocab) throw std::runtime_error("invalid selector candidate");
             std::array<float,32> lane{};
             for(size_t t=0;t<32;++t) for(size_t i=t;i<rank;i+=32) {
-                const float hidden=std::bit_cast<float>(uint32_t(trace.selector_hidden[slot*rank+i])<<16);
-                lane[t]=std::fma(round_bf16(pred[size_t(anchor)*rank+i]*hidden),succ[size_t(id)*rank+i],lane[t]);
+                const float hidden=trace.selector_hidden_f32.empty() ? std::bit_cast<float>(uint32_t(trace.selector_hidden[slot*rank+i])<<16) : trace.selector_hidden_f32[slot*rank+i];
+                const float interaction=pred[size_t(anchor)*rank+i]*hidden;
+                lane[t]=std::fma(trace.selector_hidden_f32.empty()?round_bf16(interaction):interaction,succ[size_t(id)*rank+i],lane[t]);
             }
             for(size_t offset=16;offset;offset/=2) for(size_t t=0;t<offset;++t) lane[t]+=lane[t+offset];
-            const float value=trace.unary[slot*top+k]+round_bf16(lane[0]);
+            const float value=trace.unary[slot*top+k]+(trace.selector_hidden_f32.empty()?round_bf16(lane[0]):lane[0]);
+            scores[k]=value;
             if(value>best) { best=value; selected=id; }
         }
+        double sum=0; for(float value:scores)sum+=std::exp(double(value)-double(best));
+        const double normalizer=double(best)+std::log(sum);
+        const auto actual=draft.conditional_candidates(slot,anchor);
+        if(actual.size()!=top) throw std::runtime_error("conditional score count mismatch");
+        for(size_t k=0;k<top;k++)
+            if(actual[k].token!=trace.candidates[slot*top+k] || std::abs(actual[k].log_probability-(double(scores[k])-normalizer))>5e-5)
+                throw std::runtime_error("conditional score mismatch");
         if(selected!=trace.tokens[slot]) throw std::runtime_error("independent conditional selector mismatch");
         anchor=selected;
     }
@@ -157,7 +167,7 @@ int main(int argc,char** argv) {
         draft.rewind(graph.position());
         const auto replay=draft.propose(anchor,graph.position());
         if(draft.prefix_cache(graph.position()) != cache_before) throw std::runtime_error("DFlash valid KV differs after rollback");
-        check_selector(model,anchor,trace);
+        check_selector(model,anchor,trace,draft);
         const auto [head_max_error,head_rms_error]=check_candidate_logits(head,trace);
         const double conditioner_error = prefix==1 ? check_conditioner(model,trace) : -1;
         if(first.size()!=7 || first!=replay) throw std::runtime_error("invalid or unstable draft proposals");
@@ -175,7 +185,8 @@ int main(int argc,char** argv) {
             std::cout << ",\"anchor_embedding\":";print16(ab);
             std::cout << ",\"mask_embedding\":";print16(mb);
             std::cout << ",\"layer_norms\":";print16(trace.layer_norms);
-            std::cout << ",\"first_layer_stages\":";print16(trace.first_layer_stages);std::cout << "}\n";
+            std::cout << ",\"first_layer_stages\":";print16(trace.first_layer_stages);
+            std::cout << ",\"all_layer_stages\":";print16(trace.all_layer_stages);std::cout << "}\n";
         }
         const auto traffic=draft.traffic();
         std::cout << " weights_h2d=" << traffic.weights_h2d << " embedding_h2d=" << traffic.embedding_h2d

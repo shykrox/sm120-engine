@@ -158,6 +158,7 @@ def evaluate(pack, dump):
     mask = dump_tensor(dump, 'mask_embedding', (1, HIDDEN))
     observed_norms = dump_tensor(dump, 'layer_norms', (LAYERS, ROWS, HIDDEN))
     observed_stages = dump_tensor(dump, 'first_layer_stages', (len(STAGES), ROWS, HIDDEN))
+    all_stages = dump_tensor(dump, 'all_layer_stages', (LAYERS, len(STAGES), ROWS, HIDDEN)) if 'all_layer_stages' in dump else None
 
     def project(x, name):
         return F.linear(x.bfloat16().float(), weight(name))
@@ -181,7 +182,7 @@ def evaluate(pack, dump):
     context = norm(project(features, 'fc.weight'), 'hidden_norm.weight')
     residual = torch.cat((anchor, mask.expand(ROWS - 1, -1))).float()
     normalized = norm(residual, 'layers.0.input_layernorm.weight')
-    stages, layers = [], []
+    stages, layers, layer_stages = [], [], []
     for layer in range(LAYERS):
         prefix = f'layers.{layer}.'
         att, mlp = prefix + 'self_attn.', prefix + 'mlp.'
@@ -202,8 +203,12 @@ def evaluate(pack, dump):
         residual += convolve(down, delta, base, GROUP_WIDTH)
         next_norm = 'norm.weight' if layer == LAYERS - 1 else f'layers.{layer + 1}.input_layernorm.weight'
         normalized = norm(residual, next_norm)
+        states = (attention_rms, x, q_projection, attention, post_rms, x_mlp, down, normalized)
+        if all_stages is not None:
+            layer_stages.append({'layer': layer, 'stages': [
+                {'stage': idx, 'name': STAGES[idx], **compare(state, all_stages[layer, idx])}
+                for idx, state in enumerate(states)]})
         if layer == 0:
-            states = (attention_rms, x, q_projection, attention, post_rms, x_mlp, down, normalized)
             stages = [{'stage': idx, 'name': STAGES[idx], **compare(state, observed_stages[idx])}
                       for idx, state in enumerate(states)]
         layers.append({'layer': layer, **compare(normalized, observed_norms[layer])})
@@ -221,6 +226,7 @@ def evaluate(pack, dump):
         'predeclared_relative_l2_limit': L2_LIMIT,
         'first_layer_stages': stages,
         'layers': layers,
+        'all_layer_stages': layer_stages,
         'pass': all(result['relative_l2'] <= L2_LIMIT for result in layers),
     }
 

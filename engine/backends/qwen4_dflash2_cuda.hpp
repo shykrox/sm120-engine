@@ -12,6 +12,8 @@ struct Qwen4Dflash2Trace {
     std::vector<int> tokens, candidates;
     std::vector<float> unary;
     std::vector<uint16_t> selector_hidden, conditioning_input, conditioned, full_logits, head_input, layer_norms, first_layer_stages;
+    std::vector<float> selector_hidden_f32;
+    std::vector<uint16_t> all_layer_stages;
 };
 class Qwen4Weights;
 class Qwen4CudaHead;

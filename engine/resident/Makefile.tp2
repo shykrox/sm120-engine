@@ -7,7 +7,7 @@ NVCCFLAGS ?= -O3 -std=c++20 -arch=sm_120 -Xcompiler=-Wall,-Wextra,-fopenmp
 all: $(BUILD)/sm120-tp2
 nccl: $(BUILD)/sm120-tp2-nccl
 
-TP2_HEADERS = m07_attention.cuh dflash2.cuh ../speculative/dflash2_config.hpp tp2_block.cuh tp2_slice.hpp kernels.cuh ../runtime/qwen.hpp ../model_formats/model.hpp ../speculative/m06_greedy_block.hpp tp2_modelopt.cuh tp2_modelopt.hpp ../model_formats/packed_v1.hpp ../backends/nvfp4_pack.cuh
+TP2_HEADERS = m07_attention.cuh dflash2.cuh dflash2_qwen4_precision.cuh ../speculative/dflash2_config.hpp tp2_block.cuh tp2_slice.hpp kernels.cuh ../runtime/qwen.hpp ../model_formats/model.hpp ../speculative/m06_greedy_block.hpp tp2_modelopt.cuh tp2_modelopt.hpp ../model_formats/packed_v1.hpp ../backends/nvfp4_pack.cuh
 
 $(BUILD)/sm120-tp2: tp2.cu $(TP2_HEADERS)
 	mkdir -p $(BUILD)
