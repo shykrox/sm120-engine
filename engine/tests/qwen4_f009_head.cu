@@ -5,6 +5,7 @@
 #include <cuda_runtime.h>
 
 #include <cstring>
+#include <chrono>
 #include <iostream>
 
 namespace {
@@ -52,7 +53,8 @@ public:
 } // namespace
 
 int main(int argc, char** argv) try {
-    require(argc == 2, "usage: test-qwen4-f009-head FEYD89_PACK");
+    require(argc == 2 || (argc == 3 && std::string_view(argv[2]) == "--sanitizer"),
+            "usage: test-qwen4-f009-head FEYD89_PACK [--sanitizer]");
     sm120::Qwen4Weights pack(argv[1], sm120::Qwen4Weights::Tensor::embedding);
     const sm120::Qwen4Head head(pack);
     const sm120::Qwen4TokenPolicy policy(pack);
@@ -63,6 +65,24 @@ int main(int argc, char** argv) try {
     upper.set_public_ids(policy.public_ids);
     upper.enable_resident(lower);
     const size_t hidden = pack.hidden_size();
+    if (argc == 3) {
+        const DeviceResidual buffer(8 * 4 * hidden);
+        std::vector<float> input(8 * 4 * hidden);
+        for (size_t count : {2u, 8u}) {
+            const auto view = buffer.upload(std::span(input).first(count * 4 * hidden));
+            auto full = upper.evaluate_resident_batch(view, count, lower, false);
+            auto best = upper.evaluate_resident_batch(view, count, lower, true);
+            require(full.size() == count && best.size() == count && best[0].best,
+                    "sanitizer batch output invalid");
+        }
+        input[4 * hidden] = std::numeric_limits<float>::infinity();
+        bool rejected = false;
+        try { (void)upper.evaluate_resident_batch(buffer.upload(input), 8, lower, true); }
+        catch (const std::runtime_error&) { rejected = true; }
+        require(rejected, "sanitizer batch did not reject invalid residual");
+        std::cout << "resident batch sanitizer cases PASS\n";
+        return 0;
+    }
     const DeviceResidual device_residual(4 * hidden);
 
     for (const uint64_t id : {2229, 5631, 1725, 56485}) {
@@ -90,6 +110,62 @@ int main(int argc, char** argv) try {
                 "resident greedy EOS lost the final logits");
     }
 
+    constexpr size_t batch_capacity = 8;
+    const size_t width = 4 * hidden;
+    const DeviceResidual device_batch(batch_capacity * width);
+    std::vector<float> batch(batch_capacity * width);
+    std::vector<std::vector<float>> reference;
+    for (size_t t = 0; t < batch_capacity; ++t) {
+        const auto residual = graph.step(std::array{2229u, 5631u, 1725u, 56485u}[t % 4]);
+        std::ranges::copy(residual, batch.begin() + t * width);
+        const auto activation = head.collapse(residual);
+        auto logits = lower.project(activation);
+        const auto tail = upper.project(activation);
+        logits.insert(logits.end(), tail.begin(), tail.end());
+        reference.push_back(std::move(logits));
+    }
+    for (size_t count = 1; count <= batch_capacity; ++count) {
+        const size_t first = batch_capacity - count;
+        const auto uploaded = device_batch.upload(std::span(batch).subspan(first * width));
+        const auto full = upper.evaluate_resident_batch(uploaded, count, lower, false);
+        const auto best = upper.evaluate_resident_batch(uploaded, count, lower, true);
+        require(full.size() == count && best.size() == count, "resident head batch row count differs");
+        for (size_t t = 0; t < count; ++t) {
+            const auto& expected = reference[first + t];
+            const auto token = size_t(policy.greedy(expected));
+            require(!full[t].best && same_bits(full[t].logits, expected),
+                    "resident batch Q6 logits differ from single-token projection");
+            require(best[t].best && best[t].best->id == token &&
+                    best[t].best->logit == expected[token] && best[t].logits.empty(),
+                    "resident batch greedy differs from token policy");
+        }
+    }
+
+    // Measure the head boundary including HC collapse, projection, copies and
+    // required stream synchronization; these are not exclusive kernel times.
+    for (size_t count : {1u, 2u, 4u, 8u}) {
+        auto view = device_batch.upload(std::span(batch).first(count * width));
+        auto serial = [&] {
+            for (size_t i = 0; i < count; ++i)
+                (void)upper.evaluate_resident({view.data + i * width, width, view.device, view.ready}, lower, false);
+        };
+        auto full = [&] { (void)upper.evaluate_resident_batch(view, count, lower, false); };
+        auto compact = [&] { (void)upper.evaluate_resident_batch(view, count, lower, true); };
+        serial(); full(); compact();
+        auto measure = [](auto&& action) {
+            auto start = std::chrono::steady_clock::now(); action();
+            return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now()-start).count();
+        };
+        for (int repeat = 0; repeat < 3; ++repeat) {
+            double a, b, c;
+            if (repeat % 2) { c=measure(compact); b=measure(full); a=measure(serial); }
+            else { a=measure(serial); b=measure(full); c=measure(compact); }
+            std::cout << "F023C2_HEAD,{\"m\":" << count << ",\"repeat\":" << repeat
+                      << ",\"serial_ms\":" << a << ",\"full_ms\":" << b
+                      << ",\"compact_ms\":" << c << "}\n";
+        }
+    }
+
     std::vector<float> zero(4 * hidden);
     const auto uploaded = device_residual.upload(zero);
     std::vector<bool> mask(vocab);
@@ -99,6 +175,11 @@ int main(int argc, char** argv) try {
     auto tied = upper.evaluate_resident(uploaded, lower, true);
     require(tied.best && tied.best->id == 1 && tied.best->logit == 0.0f,
             "resident global tie did not choose the first public ID");
+    std::vector<float> zero_batch(2 * width);
+    auto batch_tie = upper.evaluate_resident_batch(device_batch.upload(zero_batch), 2, lower, true);
+    for (const auto& row : batch_tie)
+        require(row.best && row.best->id == 1 && row.best->logit == 0.0f,
+                "batch global tie did not choose the first public ID");
     mask[1] = false;
     lower.set_public_ids(mask);
     tied = upper.evaluate_resident(uploaded, lower, true);
@@ -113,6 +194,10 @@ int main(int argc, char** argv) try {
         empty_rejected = true;
     }
     require(empty_rejected, "resident greedy accepted empty public vocabulary");
+    empty_rejected = false;
+    try { upper.evaluate_resident_batch(device_batch.upload(zero_batch), 2, lower, true); }
+    catch (const std::logic_error&) { empty_rejected = true; }
+    require(empty_rejected, "batch greedy accepted empty public vocabulary");
 
     zero.front() = std::numeric_limits<float>::quiet_NaN();
     for (const bool greedy : {false, true}) {
@@ -123,6 +208,13 @@ int main(int argc, char** argv) try {
             invalid_rejected = std::string_view(error.what()) == "invalid Qwen4 head residual";
         }
         require(invalid_rejected, "resident head failed to reject nonfinite residual");
+    }
+    for (float invalid : {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity()}) {
+        zero_batch[width] = invalid;
+        bool rejected = false;
+        try { upper.evaluate_resident_batch(device_batch.upload(zero_batch), 2, lower, false); }
+        catch (const std::runtime_error&) { rejected = true; }
+        require(rejected, "batch head accepted nonfinite residual");
     }
     std::cout << "resident HC bits, Q6 logits, masks, ties, EOS and invalid residual PASS\n";
 } catch (const std::exception& error) {

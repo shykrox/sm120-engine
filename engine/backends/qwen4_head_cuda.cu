@@ -42,11 +42,16 @@ constexpr int values_per_lane = 8;
 constexpr int group_width = 64;
 constexpr int hc_threads = 128;
 constexpr int hc_streams = 4;
+constexpr size_t head_batch_capacity = 8;
 
 __global__ void head_normalize(const float* residual, const float* norm, float* normalized,
                                float* down_input, int* invalid, size_t hidden, float epsilon) {
     extern __shared__ float squared[];
     __shared__ float inverse_rms;
+    const size_t token_offset = size_t(blockIdx.y) * hc_streams * hidden;
+    residual += token_offset;
+    normalized += token_offset;
+    down_input += token_offset;
     const size_t start = size_t(blockIdx.x) * hidden;
     bool finite = true;
     for (size_t h = threadIdx.x; h < hidden; h += blockDim.x) {
@@ -88,6 +93,8 @@ __device__ float head_dot(const float* weights, const float* input, size_t row,
 
 __global__ void head_down(const float* down, const float* input, float* lowrank,
                           size_t width, size_t rank) {
+    input += size_t(blockIdx.y) * width;
+    lowrank += size_t(blockIdx.y) * rank;
     const size_t row = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
     if (row < rank) {
         const float value = __fdiv_rn(head_dot(down, input, row, rank, width), float(hc_streams));
@@ -97,6 +104,9 @@ __global__ void head_down(const float* down, const float* input, float* lowrank,
 
 __global__ void head_up(const float* up, const float* lowrank, const float* normalized,
                         float* activation, size_t hidden, size_t rank) {
+    lowrank += size_t(blockIdx.y) * rank;
+    normalized += size_t(blockIdx.y) * hc_streams * hidden;
+    activation += size_t(blockIdx.y) * hidden;
     const size_t h = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
     if (h >= hidden)
         return;
@@ -118,14 +128,17 @@ void upload_matrix(float* target, std::span<const float> source, size_t rows, si
           "upload CUDA head HC projection");
 }
 
-__global__ void q6_vocabulary(const float* activation, const uint32_t* low_codes,
-                              const uint16_t* high_codes, const __half* scales,
-                              float* logits, size_t rows, size_t columns) {
+template<size_t Tokens>
+__global__ void q6_vocabulary(const float* __restrict__ activation,
+                              const uint32_t* __restrict__ low_codes,
+                              const uint16_t* __restrict__ high_codes,
+                              const __half* __restrict__ scales,
+                              float* __restrict__ logits, size_t rows, size_t columns) {
     const unsigned lane = threadIdx.x % warp_size;
     const size_t row = size_t(blockIdx.x) * warps + threadIdx.x / warp_size;
     if (row >= rows)
         return;
-    float sum = 0;
+    float sum[Tokens]{};
     for (size_t column = lane * values_per_lane; column < columns;
          column += warp_size * values_per_lane) {
         const size_t index = row * columns + column;
@@ -136,13 +149,19 @@ __global__ void q6_vocabulary(const float* activation, const uint32_t* low_codes
         for (int i = 0; i < values_per_lane; ++i) {
             const int bits = ((low >> (4 * i)) & 15) | (((high >> (2 * i)) & 3) << 4);
             const float weight = ((bits ^ 32) - 32) * scale;
-            sum = fmaf(weight, activation[column + i], sum);
+            // Each token uses the scalar path's coordinate and reduction order.
+#pragma unroll
+            for (size_t t = 0; t < Tokens; ++t)
+                sum[t] = fmaf(weight, activation[t * columns + column + i], sum[t]);
         }
     }
-    for (int offset = warp_size / 2; offset; offset /= 2)
-        sum += __shfl_down_sync(0xffffffffu, sum, offset);
-    if (lane == 0)
-        logits[row] = __bfloat162float(__float2bfloat16_rn(sum));
+#pragma unroll
+    for (size_t t = 0; t < Tokens; ++t) {
+        for (int offset = warp_size / 2; offset; offset /= 2)
+            sum[t] += __shfl_down_sync(0xffffffffu, sum[t], offset);
+        if (lane == 0)
+            logits[t * rows + row] = __bfloat162float(__float2bfloat16_rn(sum[t]));
+    }
 }
 
 constexpr unsigned missing_row = 0xffffffffu;
@@ -203,13 +222,23 @@ struct Qwen4CudaHead::Storage {
     Candidate* best_read = nullptr;
     int* invalid_read = nullptr;
 
+    float* batch_input = nullptr;
+    float* batch_output = nullptr;
+    float* batch_mixer = nullptr;
+    float* batch_logits_read = nullptr;
+    Candidate* batch_best = nullptr;
+    Candidate* batch_best_read = nullptr;
+
     explicit Storage(int gpu) : device(gpu) {}
 
-    void launch_projection() const {
-        q6_vocabulary<<<(rows + warps - 1) / warps, warp_size * warps, 0, stream>>>(
-            input, low, high, scales, output, rows, columns);
+    template<size_t Tokens>
+    void launch_projection(const float* activation, float* logits) const {
+        q6_vocabulary<Tokens><<<(rows + warps - 1) / warps, warp_size * warps, 0, stream>>>(
+            activation, low, high, scales, logits, rows, columns);
         check(cudaGetLastError(), "launch Qwen4 Q6 vocabulary projection");
     }
+
+    void launch_projection() const { launch_projection<1>(input, output); }
 
     void launch_projection(std::span<const float> collapsed) const {
         check(cudaMemcpyAsync(input, collapsed.data(), collapsed.size_bytes(),
@@ -217,12 +246,14 @@ struct Qwen4CudaHead::Storage {
         launch_projection();
     }
 
-    void reduce(void* scratch, size_t& bytes) const {
+    void reduce(const float* logits, Candidate* destination, void* scratch, size_t& bytes) const {
         const auto candidates = thrust::make_transform_iterator(thrust::make_counting_iterator(0u),
-                                                                ReadCandidate{output, public_ids});
-        check(cub::DeviceReduce::Reduce(scratch, bytes, candidates, best, rows, ChooseBest{}, Candidate{}, stream),
+                                                                ReadCandidate{logits, public_ids});
+        check(cub::DeviceReduce::Reduce(scratch, bytes, candidates, destination, rows, ChooseBest{}, Candidate{}, stream),
               "reduce CUDA Q6 vocabulary shard");
     }
+
+    void reduce(void* scratch, size_t& bytes) const { reduce(output, best, scratch, bytes); }
 
     std::optional<Qwen4CudaHeadBest> candidate(Candidate result) const {
         if (result.nonfinite)
@@ -230,6 +261,17 @@ struct Qwen4CudaHead::Storage {
         if (result.row == missing_row)
             return std::nullopt;
         return Qwen4CudaHeadBest{first_row + result.row, result.logit};
+    }
+
+    Qwen4CudaHeadBest merge_best(const Storage& peer, Candidate left, Candidate right) const {
+        const auto local = candidate(left);
+        const auto remote = peer.candidate(right);
+        if (!local && !remote)
+            throw std::logic_error("empty public vocabulary on CUDA");
+        if (!remote || (local && (local->logit > remote->logit ||
+                                 (local->logit == remote->logit && local->id < remote->id))))
+            return *local;
+        return *remote;
     }
 
     void prepare_resident_output() {
@@ -251,6 +293,78 @@ struct Qwen4CudaHead::Storage {
             check(cudaMemcpyAsync(logits_read, output, rows * sizeof(float), cudaMemcpyDeviceToHost, stream),
                   "read CUDA Q6 logits");
         }
+    }
+
+    void prepare_batch(bool greedy) {
+        const DeviceScope current(device);
+        if (!batch_input)
+            check(cudaMalloc(&batch_input, head_batch_capacity * columns * sizeof(float)),
+                  "allocate Qwen4 head batch activations");
+        if (!batch_output)
+            check(cudaMalloc(&batch_output, head_batch_capacity * rows * sizeof(float)),
+                  "allocate Qwen4 head batch logits");
+        if (greedy) {
+            if (!batch_best)
+                check(cudaMalloc(&batch_best, head_batch_capacity * sizeof(Candidate)),
+                      "allocate Qwen4 head batch best candidates");
+            if (!batch_best_read)
+                check(cudaMallocHost(&batch_best_read, head_batch_capacity * sizeof(Candidate)),
+                      "allocate pinned Qwen4 head batch best candidates");
+        } else if (!batch_logits_read) {
+            check(cudaMallocHost(&batch_logits_read, head_batch_capacity * rows * sizeof(float)),
+                  "allocate pinned Qwen4 head batch logits");
+        }
+    }
+
+    void launch_batch(size_t count) const {
+        switch (count) {
+        case 1: launch_projection<1>(batch_input, batch_output); break;
+        case 2: launch_projection<2>(batch_input, batch_output); break;
+        case 3: launch_projection<3>(batch_input, batch_output); break;
+        case 4: launch_projection<4>(batch_input, batch_output); break;
+        case 5: launch_projection<5>(batch_input, batch_output); break;
+        case 6: launch_projection<6>(batch_input, batch_output); break;
+        case 7: launch_projection<7>(batch_input, batch_output); break;
+        case 8: launch_projection<8>(batch_input, batch_output); break;
+        default: throw std::logic_error("invalid Qwen4 head batch size");
+        }
+    }
+
+    void read_batch_output(size_t count, bool greedy) const {
+        const DeviceScope current(device);
+        if (greedy) {
+            for (size_t t = 0; t < count; ++t) {
+                size_t bytes = reduce_bytes;
+                reduce(batch_output + t * rows, batch_best + t, reduce_scratch, bytes);
+            }
+            check(cudaMemcpyAsync(batch_best_read, batch_best, count * sizeof(Candidate),
+                                  cudaMemcpyDeviceToHost, stream), "read Qwen4 head batch best candidates");
+        } else {
+            check(cudaMemcpyAsync(batch_logits_read, batch_output, count * rows * sizeof(float),
+                                  cudaMemcpyDeviceToHost, stream), "read Qwen4 head batch logits");
+        }
+    }
+
+    void launch_collapse(Qwen4DeviceActivation residual, size_t count, float* scratch, float* activation) const {
+        const size_t width = hc_streams * columns;
+        const float* norm = mixer_arena;
+        const float* down = norm + width;
+        const float* up = down + width * rank;
+        float* normalized = scratch;
+        float* down_input = normalized + count * width;
+        float* lowrank = down_input + count * width;
+        check(cudaStreamWaitEvent(stream, static_cast<cudaEvent_t>(residual.ready), 0), "wait for Qwen4 head residual");
+        check(cudaMemsetAsync(invalid_residual, 0, sizeof(int), stream), "reset CUDA head residual status");
+        head_normalize<<<dim3(hc_streams, count), hc_threads, columns * sizeof(float), stream>>>(
+            residual.data, norm, normalized, down_input, invalid_residual, columns, epsilon);
+        check(cudaGetLastError(), "launch CUDA head RMSNorm");
+        head_down<<<dim3((rank + hc_threads - 1) / hc_threads, count), hc_threads, 0, stream>>>(
+            down, down_input, lowrank, width, rank);
+        check(cudaGetLastError(), "launch CUDA head HC Down");
+        head_up<<<dim3((columns + hc_threads - 1) / hc_threads, count), hc_threads, 0, stream>>>(
+            up, lowrank, normalized, activation, columns, rank);
+        check(cudaGetLastError(), "launch CUDA head HC Up and collapse");
+        check(cudaEventRecord(collapse_ready, stream), "publish CUDA head activation");
     }
 
     cudaError_t synchronize() const {
@@ -276,6 +390,18 @@ struct Qwen4CudaHead::Storage {
             cudaFreeHost(best_read);
         if (invalid_read)
             cudaFreeHost(invalid_read);
+        if (batch_best_read)
+            cudaFreeHost(batch_best_read);
+        if (batch_logits_read)
+            cudaFreeHost(batch_logits_read);
+        if (batch_best)
+            cudaFree(batch_best);
+        if (batch_mixer)
+            cudaFree(batch_mixer);
+        if (batch_output)
+            cudaFree(batch_output);
+        if (batch_input)
+            cudaFree(batch_input);
         cudaFree(invalid_residual);
         cudaFree(mixer_arena);
         cudaFree(reduce_scratch);
@@ -455,25 +581,7 @@ Qwen4DeviceActivation Qwen4CudaHead::collapse_device(Qwen4DeviceActivation resid
         !residual.data || !residual.ready)
         throw std::invalid_argument("invalid Qwen4 device head residual");
     const DeviceScope current(w.device);
-    const float* norm = w.mixer_arena;
-    const float* down = norm + width;
-    const float* up = down + width * w.rank;
-    float* normalized = w.mixer_arena + width * (1 + 2 * w.rank);
-    float* down_input = normalized + width;
-    float* lowrank = down_input + width;
-    check(cudaStreamWaitEvent(w.stream, static_cast<cudaEvent_t>(residual.ready), 0),
-          "wait for Qwen4 head residual");
-    check(cudaMemsetAsync(w.invalid_residual, 0, sizeof(int), w.stream), "reset CUDA head residual status");
-    head_normalize<<<hc_streams, hc_threads, w.columns * sizeof(float), w.stream>>>(
-        residual.data, norm, normalized, down_input, w.invalid_residual, w.columns, w.epsilon);
-    check(cudaGetLastError(), "launch CUDA head RMSNorm");
-    head_down<<<(w.rank + hc_threads - 1) / hc_threads, hc_threads, 0, w.stream>>>(
-        down, down_input, lowrank, width, w.rank);
-    check(cudaGetLastError(), "launch CUDA head HC Down");
-    head_up<<<(w.columns + hc_threads - 1) / hc_threads, hc_threads, 0, w.stream>>>(
-        up, lowrank, normalized, w.input, w.columns, w.rank);
-    check(cudaGetLastError(), "launch CUDA head HC Up and collapse");
-    check(cudaEventRecord(w.collapse_ready, w.stream), "publish CUDA head activation");
+    w.launch_collapse(residual, 1, w.mixer_arena + width * (1 + 2 * w.rank), w.input);
     return {w.input, w.columns, w.device, w.collapse_ready};
 }
 
@@ -511,12 +619,7 @@ Qwen4CudaHeadResult Qwen4CudaHead::evaluate_resident(Qwen4DeviceActivation resid
         if (*w.invalid_read)
             throw std::runtime_error("invalid Qwen4 head residual");
         if (greedy) {
-            const auto local = w.candidate(*w.best_read);
-            const auto remote = other.candidate(*other.best_read);
-            if (!local && !remote)
-                throw std::logic_error("empty public vocabulary on CUDA");
-            result.best = !remote || (local && (local->logit > remote->logit ||
-                           (local->logit == remote->logit && local->id < remote->id))) ? local : remote;
+            result.best = w.merge_best(other, *w.best_read, *other.best_read);
             if (std::ranges::find(stop_ids, result.best->id) == stop_ids.end())
                 return result;
             w.read_resident_output(false);
@@ -528,6 +631,69 @@ Qwen4CudaHeadResult Qwen4CudaHead::evaluate_resident(Qwen4DeviceActivation resid
         std::copy_n(other.logits_read, other.rows, result.logits.begin() + other.first_row);
     } catch (...) {
         // Drain both streams before a retried head can reuse either shard's buffers.
+        cudaStreamSynchronize(w.stream);
+        try {
+            other.synchronize();
+        } catch (...) {}
+        throw;
+    }
+    return result;
+}
+
+std::vector<Qwen4CudaHeadResult> Qwen4CudaHead::evaluate_resident_batch(Qwen4DeviceActivation residuals,
+                                                                     size_t count, Qwen4CudaHead& peer,
+                                                                     bool greedy) {
+    auto& w = *weights_;
+    auto& other = *peer.weights_;
+    const size_t width = hc_streams * w.columns;
+    if (w.resident_peer != &other)
+        throw std::logic_error("Qwen4 resident head was not prepared with these shards");
+    if (!count || count > head_batch_capacity || residuals.size != count * width ||
+        residuals.device != w.device || !residuals.data || !residuals.ready)
+        throw std::invalid_argument("invalid Qwen4 device head residual batch");
+    if (greedy && (!w.mask_ready || !other.mask_ready))
+        throw std::logic_error("CUDA Q6 greedy requires a public vocabulary mask");
+
+    const DeviceScope current(w.device);
+    w.prepare_batch(greedy);
+    other.prepare_batch(greedy);
+    if (!w.batch_mixer)
+        check(cudaMalloc(&w.batch_mixer, head_batch_capacity * (2 * width + w.rank) * sizeof(float)),
+              "allocate Qwen4 head batch HC scratch");
+    std::vector<Qwen4CudaHeadResult> result(count);
+    try {
+        w.launch_collapse(residuals, count, w.batch_mixer, w.batch_input);
+        check(cudaMemcpyAsync(w.invalid_read, w.invalid_residual, sizeof(int), cudaMemcpyDeviceToHost, w.stream),
+              "read CUDA head residual status");
+        w.launch_batch(count);
+        {
+            const DeviceScope receiving(other.device);
+            check(cudaStreamWaitEvent(other.stream, w.collapse_ready, 0), "wait for Qwen4 peer head activations");
+            check(cudaMemcpyPeerAsync(other.batch_input, other.device, w.batch_input, w.device,
+                                      count * w.columns * sizeof(float), other.stream),
+                  "copy Qwen4 head batch activations to peer");
+            other.launch_batch(count);
+        }
+        w.read_batch_output(count, greedy);
+        other.read_batch_output(count, greedy);
+        const auto local_status = w.synchronize();
+        const auto peer_status = other.synchronize();
+        check(local_status, "finish local Qwen4 batch head");
+        check(peer_status, "finish peer Qwen4 batch head");
+        if (*w.invalid_read)
+            throw std::runtime_error("invalid Qwen4 head residual");
+        for (size_t t = 0; t < count; ++t) {
+            if (greedy) {
+                result[t].best = w.merge_best(other, w.batch_best_read[t], other.batch_best_read[t]);
+            } else {
+                auto& logits = result[t].logits;
+                logits.resize(w.rows + other.rows);
+                std::copy_n(w.batch_logits_read + t * w.rows, w.rows, logits.begin() + w.first_row);
+                std::copy_n(other.batch_logits_read + t * other.rows, other.rows, logits.begin() + other.first_row);
+            }
+        }
+    } catch (...) {
+        // A failed submission may leave the peer copy or local reads in flight.
         cudaStreamSynchronize(w.stream);
         try {
             other.synchronize();

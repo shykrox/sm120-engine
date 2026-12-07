@@ -15,6 +15,7 @@ def main():
     parser.add_argument("manifest", type=Path)
     parser.add_argument("--test-arg", action="append", default=[], help="append an argument after the pack path")
     parser.add_argument("--timeout", type=int, default=120)
+    parser.add_argument("--memcheck", action="store_true", help="run under Compute Sanitizer")
     args = parser.parse_args()
     if args.timeout <= 0:
         parser.error("timeout must be positive")
@@ -22,12 +23,19 @@ def main():
     if args.manifest.exists():
         parser.error("manifest already exists")
     name = "m13-check-" + uuid4().hex[:8]
-    return run_guarded([
+    command = [
         "podman", "run", "--rm", "--name", name, "--network=none", "--pull=never",
         "--read-only", "--cap-drop=ALL", "--device", "nvidia.com/gpu=all",
         "-v", f"{binary.parent}:/binary:ro,z", "-v", f"{pack.parent}:/models:ro,z",
-        "--entrypoint", f"/binary/{binary.name}", guard.IMAGE, f"/models/{pack.name}", *args.test_arg,
-    ], name, args.manifest.resolve(), timeout_seconds=args.timeout)
+    ]
+    if args.memcheck:
+        command += ["--entrypoint", "/usr/local/cuda/bin/compute-sanitizer", guard.IMAGE,
+                    "--tool", "memcheck", "--report-api-errors", "no", "--error-exitcode", "42",
+                    f"/binary/{binary.name}"]
+    else:
+        command += ["--entrypoint", f"/binary/{binary.name}", guard.IMAGE]
+    command += [f"/models/{pack.name}", *args.test_arg]
+    return run_guarded(command, name, args.manifest.resolve(), timeout_seconds=args.timeout)
 
 
 if __name__ == "__main__":

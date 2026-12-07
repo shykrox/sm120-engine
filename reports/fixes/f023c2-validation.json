@@ -1,0 +1,100 @@
+{
+  "head-final.log": {
+    "sha256": "1cafd1c0f2215ccb945d0290130dec9ab5795687b325e7985d863b7a8bd8175f",
+    "lines": [
+      "F023C2_HEAD,{\"m\":1,\"repeat\":0,\"serial_ms\":0.810766,\"full_ms\":0.811378,\"compact_ms\":0.774878}",
+      "F023C2_HEAD,{\"m\":1,\"repeat\":1,\"serial_ms\":0.823901,\"full_ms\":0.815474,\"compact_ms\":0.780568}",
+      "F023C2_HEAD,{\"m\":1,\"repeat\":2,\"serial_ms\":0.825665,\"full_ms\":0.827317,\"compact_ms\":0.77609}",
+      "F023C2_HEAD,{\"m\":2,\"repeat\":0,\"serial_ms\":1.63651,\"full_ms\":1.12679,\"compact_ms\":1.04462}",
+      "F023C2_HEAD,{\"m\":2,\"repeat\":1,\"serial_ms\":1.64987,\"full_ms\":1.12788,\"compact_ms\":1.04174}",
+      "F023C2_HEAD,{\"m\":2,\"repeat\":2,\"serial_ms\":1.64871,\"full_ms\":1.12702,\"compact_ms\":1.04326}",
+      "F023C2_HEAD,{\"m\":4,\"repeat\":0,\"serial_ms\":3.27915,\"full_ms\":1.78754,\"compact_ms\":1.59217}",
+      "F023C2_HEAD,{\"m\":4,\"repeat\":1,\"serial_ms\":3.31378,\"full_ms\":1.75974,\"compact_ms\":1.58391}",
+      "F023C2_HEAD,{\"m\":4,\"repeat\":2,\"serial_ms\":3.30598,\"full_ms\":1.77405,\"compact_ms\":1.59482}",
+      "F023C2_HEAD,{\"m\":8,\"repeat\":0,\"serial_ms\":6.5895,\"full_ms\":3.04414,\"compact_ms\":2.68829}",
+      "F023C2_HEAD,{\"m\":8,\"repeat\":1,\"serial_ms\":6.58772,\"full_ms\":3.02175,\"compact_ms\":2.67691}",
+      "F023C2_HEAD,{\"m\":8,\"repeat\":2,\"serial_ms\":6.59467,\"full_ms\":3.0341,\"compact_ms\":2.69899}",
+      "resident HC bits, Q6 logits, masks, ties, EOS and invalid residual PASS"
+    ]
+  },
+  "head-memcheck.log": {
+    "sha256": "22b1758b6d3f0a3bef226088cf4a309a173015b82cb618d59dd5dc1be1de0f82",
+    "lines": [
+      "========= COMPUTE-SANITIZER",
+      "resident batch sanitizer cases PASS",
+      "========= ERROR SUMMARY: 0 errors"
+    ]
+  },
+  "head-recovery.log": {
+    "sha256": "9cfb46fc334af063cc08cef899ba0545f0613bc1ff861ea775132e17a47e0ee8",
+    "lines": [
+      "device=0 greedy=0 P2P API failure recovery PASS",
+      "device=0 greedy=1 P2P API failure recovery PASS",
+      "device=0 greedy=0 batch P2P API failure recovery PASS",
+      "device=0 greedy=1 batch P2P API failure recovery PASS",
+      "device=1 greedy=0 P2P API failure recovery PASS",
+      "device=1 greedy=1 P2P API failure recovery PASS",
+      "device=1 greedy=0 batch P2P API failure recovery PASS",
+      "device=1 greedy=1 batch P2P API failure recovery PASS"
+    ]
+  },
+  "generate-final.log": {
+    "sha256": "28435587499c819915ae2ebcae330c61fc7c8debad32e37b14638c3230eebcda",
+    "lines": [
+      "DFlash generation order=greedy-first prefix=1 ids=11,4606,34454,644,35986,293,21372,185586,401,56406,401,43879,1724,2450,13,604, cycles=4 proposed=28 accepted=1 direct=4 replay=0 draft_ms=28.4469 verify_ms=319.859 transaction_ms=3.46122 maintenance_ms=0.002828 decode_ms=495.409 greedy_ms=207.423 logits=16 conditional_tree_nodes=16 resident_batches=4 continuation_residual_bitwise=1 PASS"
+    ]
+  },
+  "errors.log": {
+    "sha256": "ff1ee32f2f960db755e464b2449d351cc1eec64bd2a8e626a81374cc0e96a8b5",
+    "lines": [
+      "DFlash error stage=1 capture=0 gpu=0 kind=1 resident=0 resident_batches=0 detected=invalid grouped Qwen4 MoE route or output PASS",
+      "DFlash error stage=2 capture=0 gpu=0 kind=1 resident=0 resident_batches=0 detected=invalid Qwen4 device routing or expert output PASS",
+      "DFlash error stage=1 capture=0 gpu=0 kind=2 resident=0 resident_batches=0 detected=invalid grouped Qwen4 MoE route or output PASS",
+      "DFlash error stage=2 capture=0 gpu=0 kind=2 resident=0 resident_batches=0 detected=non-finite Qwen4 PLE residual PASS",
+      "DFlash error stage=1 capture=0 gpu=0 kind=3 resident=0 resident_batches=0 detected=invalid grouped Qwen4 MoE route or output PASS",
+      "DFlash error stage=2 capture=0 gpu=0 kind=3 resident=0 resident_batches=0 detected=non-finite Qwen4 PLE residual PASS",
+      "DFlash error stage=1 capture=0 gpu=1 kind=1 resident=0 resident_batches=0 detected=invalid grouped Qwen4 MoE route or output PASS",
+      "DFlash error stage=2 capture=0 gpu=1 kind=1 resident=0 resident_batches=0 detected=invalid Qwen4 device routing or expert output PASS",
+      "DFlash error stage=1 capture=0 gpu=1 kind=2 resident=0 resident_batches=0 detected=invalid grouped Qwen4 MoE route or output PASS",
+      "DFlash error stage=2 capture=0 gpu=1 kind=2 resident=0 resident_batches=0 detected=invalid Qwen4 device routing or expert output PASS",
+      "DFlash error stage=1 capture=0 gpu=1 kind=3 resident=0 resident_batches=0 detected=invalid grouped Qwen4 MoE route or output PASS",
+      "DFlash error stage=2 capture=0 gpu=1 kind=3 resident=0 resident_batches=0 detected=invalid Qwen4 device routing or expert output PASS",
+      "DFlash error stage=1 capture=0 gpu=0 kind=1 resident=1 resident_batches=0 detected=invalid grouped Qwen4 MoE route or output PASS",
+      "DFlash error stage=2 capture=0 gpu=0 kind=1 resident=1 resident_batches=1 detected=invalid Qwen4 device routing or expert output PASS",
+      "DFlash error stage=1 capture=0 gpu=0 kind=2 resident=1 resident_batches=0 detected=invalid grouped Qwen4 MoE route or output PASS",
+      "DFlash error stage=2 capture=0 gpu=0 kind=2 resident=1 resident_batches=1 detected=non-finite Qwen4 PLE residual PASS",
+      "DFlash error stage=1 capture=0 gpu=0 kind=3 resident=1 resident_batches=0 detected=invalid grouped Qwen4 MoE route or output PASS",
+      "DFlash error stage=2 capture=0 gpu=0 kind=3 resident=1 resident_batches=1 detected=non-finite Qwen4 PLE residual PASS",
+      "DFlash error stage=1 capture=0 gpu=1 kind=1 resident=1 resident_batches=0 detected=invalid grouped Qwen4 MoE route or output PASS",
+      "DFlash error stage=2 capture=0 gpu=1 kind=1 resident=1 resident_batches=1 detected=invalid Qwen4 device routing or expert output PASS",
+      "DFlash error stage=1 capture=0 gpu=1 kind=2 resident=1 resident_batches=0 detected=invalid grouped Qwen4 MoE route or output PASS",
+      "DFlash error stage=2 capture=0 gpu=1 kind=2 resident=1 resident_batches=1 detected=invalid Qwen4 device routing or expert output PASS",
+      "DFlash error stage=1 capture=0 gpu=1 kind=3 resident=1 resident_batches=0 detected=invalid grouped Qwen4 MoE route or output PASS",
+      "DFlash error stage=2 capture=0 gpu=1 kind=3 resident=1 resident_batches=1 detected=invalid Qwen4 device routing or expert output PASS",
+      "DFlash error stage=1 capture=1 gpu=0 kind=1 resident=0 resident_batches=0 detected=invalid grouped Qwen4 MoE route or output PASS",
+      "DFlash error stage=2 capture=1 gpu=0 kind=1 resident=0 resident_batches=0 detected=invalid Qwen4 device routing or expert output PASS",
+      "DFlash error stage=1 capture=1 gpu=0 kind=2 resident=0 resident_batches=0 detected=invalid grouped Qwen4 MoE route or output PASS",
+      "DFlash error stage=2 capture=1 gpu=0 kind=2 resident=0 resident_batches=0 detected=non-finite Qwen4 PLE residual PASS",
+      "DFlash error stage=1 capture=1 gpu=0 kind=3 resident=0 resident_batches=0 detected=invalid grouped Qwen4 MoE route or output PASS",
+      "DFlash error stage=2 capture=1 gpu=0 kind=3 resident=0 resident_batches=0 detected=non-finite Qwen4 PLE residual PASS",
+      "DFlash error stage=1 capture=1 gpu=1 kind=1 resident=0 resident_batches=0 detected=invalid grouped Qwen4 MoE route or output PASS",
+      "DFlash error stage=2 capture=1 gpu=1 kind=1 resident=0 resident_batches=0 detected=invalid Qwen4 device routing or expert output PASS",
+      "DFlash error stage=1 capture=1 gpu=1 kind=2 resident=0 resident_batches=0 detected=invalid grouped Qwen4 MoE route or output PASS",
+      "DFlash error stage=2 capture=1 gpu=1 kind=2 resident=0 resident_batches=0 detected=invalid Qwen4 device routing or expert output PASS",
+      "DFlash error stage=1 capture=1 gpu=1 kind=3 resident=0 resident_batches=0 detected=invalid grouped Qwen4 MoE route or output PASS",
+      "DFlash error stage=2 capture=1 gpu=1 kind=3 resident=0 resident_batches=0 detected=invalid Qwen4 device routing or expert output PASS",
+      "DFlash error stage=1 capture=1 gpu=0 kind=1 resident=1 resident_batches=0 detected=invalid grouped Qwen4 MoE route or output PASS",
+      "DFlash error stage=2 capture=1 gpu=0 kind=1 resident=1 resident_batches=1 detected=invalid Qwen4 device routing or expert output PASS",
+      "DFlash error stage=1 capture=1 gpu=0 kind=2 resident=1 resident_batches=0 detected=invalid grouped Qwen4 MoE route or output PASS",
+      "DFlash error stage=2 capture=1 gpu=0 kind=2 resident=1 resident_batches=1 detected=non-finite Qwen4 PLE residual PASS",
+      "DFlash error stage=1 capture=1 gpu=0 kind=3 resident=1 resident_batches=0 detected=invalid grouped Qwen4 MoE route or output PASS",
+      "DFlash error stage=2 capture=1 gpu=0 kind=3 resident=1 resident_batches=1 detected=non-finite Qwen4 PLE residual PASS",
+      "DFlash error stage=1 capture=1 gpu=1 kind=1 resident=1 resident_batches=0 detected=invalid grouped Qwen4 MoE route or output PASS",
+      "DFlash error stage=2 capture=1 gpu=1 kind=1 resident=1 resident_batches=1 detected=invalid Qwen4 device routing or expert output PASS",
+      "DFlash error stage=1 capture=1 gpu=1 kind=2 resident=1 resident_batches=0 detected=invalid grouped Qwen4 MoE route or output PASS",
+      "DFlash error stage=2 capture=1 gpu=1 kind=2 resident=1 resident_batches=1 detected=invalid Qwen4 device routing or expert output PASS",
+      "DFlash error stage=1 capture=1 gpu=1 kind=3 resident=1 resident_batches=0 detected=invalid grouped Qwen4 MoE route or output PASS",
+      "DFlash error stage=2 capture=1 gpu=1 kind=3 resident=1 resident_batches=1 detected=invalid Qwen4 device routing or expert output PASS"
+    ]
+  }
+}

@@ -448,6 +448,42 @@ public:
     bool wants(size_t layer) const override { return layer==20 || layer==24 || layer==28 || layer==32 || layer==36; }
     void capture(size_t position,size_t layer,sm120::Qwen4DeviceActivation input) override { draft_.capture(layer,position,input); }
 };
+struct F023c2Logits {
+    std::vector<float> full;
+    std::optional<uint64_t> best;
+    bool empty() const { return full.empty() && !best; }
+    // Diagnostic consumers must not silently mistake a compact result for logits.
+    operator std::vector<float>() const {
+        if (full.empty()) throw std::logic_error("full Qwen4 logits were not requested");
+        return full;
+    }
+};
+struct F023c2TargetProjector {
+    sm120::Qwen4Head& head;
+    sm120::Qwen4CudaHead& left;
+    sm120::Qwen4CudaHead& right;
+    sm120::Qwen4CudaHead& owner;
+    sm120::Qwen4CudaHead& peer;
+    size_t& resident_batches;
+    bool enabled;
+    F023c2Logits operator()(const std::vector<float>& residual) const {
+        auto x=head.collapse(residual); auto a=left.project(x), b=right.project(x);
+        a.insert(a.end(),b.begin(),b.end()); return {std::move(a),std::nullopt};
+    }
+#ifdef SM120_F019C_DEVICE_CHAIN
+    bool resident_enabled() const { return enabled; }
+    std::vector<F023c2Logits> resident_batch(sm120::Qwen4DeviceActivation view, size_t count) const {
+        auto values=owner.evaluate_resident_batch(view,count,peer,true);
+        std::vector<F023c2Logits> result; result.reserve(values.size());
+        for (auto& value : values) {
+            if (!value.best) throw std::logic_error("missing Qwen4 head candidate");
+            result.push_back({{},value.best->id});
+        }
+        ++resident_batches;
+        return result;
+    }
+#endif
+};
 static int run_f023c_dflash2(int argc,char** argv) {
     if(argc<7) throw std::invalid_argument("generate-f023c-dflash2 requires TARGET BASALT CONFIG COUNT TOKEN_ID...");
     const size_t count=natural(argv[5]); if(!count) throw std::invalid_argument("DFlash2 generation count must be positive");
@@ -468,17 +504,31 @@ static int run_f023c_dflash2(int argc,char** argv) {
     sm120::Qwen4CudaHead left(head,0,0,rows/2),right(head,1,rows/2,rows-rows/2);
     sm120::Qwen4CudaDflash2 draft(pack,weights,dc,left,right,input.size()+count+8,0);
     F023cTap tap(draft);graph.set_attention_tap(&tap);
-    auto project=[&](const std::vector<float>& residual) {auto x=head.collapse(residual);auto a=left.project(x),b=right.project(x);a.insert(a.end(),b.begin(),b.end());return a;};
-    auto greedy=[&](const std::vector<float>& logits){return uint64_t(policy.greedy(logits));};
+    const bool resident_head=std::getenv("SM120_F023C2_RESIDENT_HEAD") != nullptr;
+#ifndef SM120_F019C_DEVICE_CHAIN
+    if (resident_head) throw std::logic_error("F023C2 requires the resident multi-token chain");
+#endif
+    auto& head_owner=(depth-1)%2 ? right : left;
+    auto& head_peer=(depth-1)%2 ? left : right;
+    size_t resident_batches=0;
+    if (resident_head) {
+        left.set_public_ids(policy.public_ids); right.set_public_ids(policy.public_ids);
+        head_owner.enable_resident(head_peer);
+    }
+    F023c2TargetProjector project{head,left,right,head_owner,head_peer,resident_batches,resident_head};
+    auto greedy=[&](const F023c2Logits& logits){return logits.best ? *logits.best : uint64_t(policy.greedy(logits.full));};
     auto stop=[&](uint64_t id){return std::ranges::find(policy.stop_ids,id)!=policy.stop_ids.end();};
     auto out=sm120::qwen4_generate_dflash2(graph,draft,input,count,project,greedy,stop);
+    if (resident_head && resident_batches != out.cycles)
+        throw std::runtime_error("F023C2 resident verification head fell back to the host");
     std::cout << "{\"backend\":\"f023c-experimental-dflash2\",\"token_ids\":";array(input);
     std::cout << ",\"generated_ids\":";array(out.ids);
     std::cout << ",\"cycles\":" << out.cycles << ",\"proposed\":" << out.proposed << ",\"accepted\":" << out.accepted
               << ",\"direct_restores\":" << out.direct_restores << ",\"replay_rollbacks\":" << out.replay_rollbacks
               << ",\"prefill_ms\":" << out.prefill_ms << ",\"draft_ms\":" << out.draft_ms
               << ",\"verify_ms\":" << out.verification_ms << ",\"transaction_ms\":" << out.transaction_ms
-              << ",\"maintenance_ms\":" << out.maintenance_ms << ",\"decode_ms\":" << out.decode_ms << "}\n";
+              << ",\"maintenance_ms\":" << out.maintenance_ms << ",\"decode_ms\":" << out.decode_ms
+              << ",\"resident_head_batches\":" << resident_batches << "}\n";
     return 0;
 }
 #endif

@@ -46,6 +46,11 @@ public:
     // Full logits are returned on request or when the greedy ID is a stop token.
     Qwen4CudaHeadResult evaluate_resident(Qwen4DeviceActivation residual, Qwen4CudaHead& peer,
                                          bool greedy, std::span<const uint64_t> stop_ids = {});
+    // One to eight contiguous token-major residuals. The view size is count * 4 * hidden.
+    // Returns one result per token. Greedy returns only best; full mode returns global logits.
+    std::vector<Qwen4CudaHeadResult> evaluate_resident_batch(Qwen4DeviceActivation residuals,
+                                                            size_t count, Qwen4CudaHead& peer,
+                                                            bool greedy);
 };
 
 } // namespace sm120

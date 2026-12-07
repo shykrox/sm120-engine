@@ -5,9 +5,20 @@
 
 struct FakeGraph {
     size_t cursor = 0;
-    struct Checkpoint { size_t cursor; };
-    Checkpoint checkpoint() const { return {cursor}; }
-    void restore(const Checkpoint& saved) { cursor = saved.cursor; }
+    size_t revision = 0;
+    struct Checkpoint { size_t cursor, revision; };
+    Checkpoint checkpoint() const { return {cursor, revision}; }
+    void restore(const Checkpoint& saved) {
+        if (saved.revision != revision) throw std::invalid_argument("stale Qwen4 checkpoint");
+        cursor = saved.cursor;
+        ++revision;
+    }
+    void restore_preserving_ancestor(const Checkpoint& saved, Checkpoint& ancestor) {
+        if (ancestor.revision != revision || ancestor.cursor > saved.cursor)
+            throw std::invalid_argument("invalid enclosing Qwen4 transaction");
+        restore(saved);
+        ancestor.revision = revision;
+    }
     std::vector<std::vector<float>> step_chunk(std::span<const uint64_t> ids) {
         std::vector<std::vector<float>> out;
         for (auto id : ids) out.push_back(step(id));
@@ -56,4 +67,20 @@ int main() {
         sm120::qwen4_verify_greedy(graph, std::vector<float>{1}, std::vector<uint64_t>{1,2}, broken, greedy, eos);
     } catch (const std::runtime_error&) { caught = true; }
     assert(caught && graph.cursor == 0);
+
+    struct ReplayHeadError {};
+    auto ancestor = graph.checkpoint();
+    graph.step(0);
+    caught = false;
+    const auto fail_during_replay = [&](const std::vector<float>& residual) {
+        if (graph.cursor == 2) throw ReplayHeadError{};
+        return project(residual);
+    };
+    try {
+        sm120::qwen4_verify_greedy(graph, std::vector<float>{1}, std::vector<uint64_t>{1,9},
+                                   fail_during_replay, greedy, eos, &ancestor);
+    } catch (const ReplayHeadError&) { caught = true; }
+    assert(caught && graph.cursor == 1);
+    graph.restore(ancestor);
+    assert(graph.cursor == 0);
 }

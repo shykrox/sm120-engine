@@ -9,6 +9,7 @@
 #endif
 
 #include <chrono>
+#include <functional>
 #include <memory>
 #include <type_traits>
 #include <utility>
@@ -75,6 +76,10 @@ class Qwen4Graph {
     bool failed_ = false;
 #ifdef SM120_QWEN4_CUDA
     Qwen4AttentionTap* attention_tap_ = nullptr;
+#ifdef SM120_F019C_DEVICE_CHAIN
+    const std::function<void(Qwen4DeviceActivation)>* final_batch_consumer_ = nullptr;
+    bool final_batch_consumed_ = false;
+#endif
     size_t transaction_revision_ = 0;
     bool cuda_dense_ = false;
     bool device_route_ = false, route_graph_ = false, resident_residual_ = false, gdn_aligned_ = false;
@@ -354,6 +359,26 @@ public:
             throw;
         }
     }
+#ifdef SM120_F019C_DEVICE_CHAIN
+    // The consumer must finish using the view before returning: the final HC
+    // layer owns its storage and can reuse it on the next step or restore.
+    std::vector<std::vector<float>> step_chunk_with_prefixes_device(
+        std::span<const uint64_t> tokens, std::vector<Checkpoint>& prefixes,
+        const std::function<void(Qwen4DeviceActivation)>& consume, bool& consumed) {
+        if (final_batch_consumer_) throw std::logic_error("nested Qwen4 final batch consumer");
+        final_batch_consumer_ = &consume;
+        final_batch_consumed_ = false;
+        try {
+            auto states = step_chunk_with_prefixes(tokens, prefixes);
+            consumed = final_batch_consumed_;
+            final_batch_consumer_ = nullptr;
+            return states;
+        } catch (...) {
+            final_batch_consumer_ = nullptr;
+            throw;
+        }
+    }
+#endif
 #endif
 
     // Reference transaction. K/V and pooled keys are append-only until a restore.
@@ -1053,7 +1078,12 @@ public:
 #endif
         }
 #ifdef SM120_F019C_DEVICE_CHAIN
-        if (resident_owner) residuals = resident_owner->download_resident_batch(resident_chunk);
+        if (resident_owner) {
+            if (final_batch_consumer_) {
+                (*final_batch_consumer_)(resident_chunk);
+                final_batch_consumed_ = true;
+            } else residuals = resident_owner->download_resident_batch(resident_chunk);
+        }
 #endif
         qwen4_profile::at_layer(-1);
         position_ += tokens.size();

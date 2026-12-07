@@ -35,9 +35,10 @@ int main(int argc, char** argv) try {
     for (int device : {0, 1}) {
         check(cudaSetDevice(device));
         float* input = nullptr; cudaEvent_t ready = nullptr;
-        check(cudaMalloc(&input, residual.size() * sizeof(float)));
+        check(cudaMalloc(&input, 2 * residual.size() * sizeof(float)));
         check(cudaEventCreateWithFlags(&ready, cudaEventDisableTiming));
         check(cudaMemcpy(input, residual.data(), residual.size() * sizeof(float), cudaMemcpyHostToDevice));
+        check(cudaMemcpy(input + width, residual.data(), residual.size() * sizeof(float), cudaMemcpyHostToDevice));
         check(cudaEventRecord(ready));
         const sm120::Qwen4DeviceActivation view{input, width, device, ready};
         auto& current = device == 0 ? low : high;
@@ -55,6 +56,21 @@ int main(int argc, char** argv) try {
             require(next.best && expected_greedy.best && next.best->id == expected_greedy.best->id &&
                     next.best->logit == expected_greedy.best->logit, "greedy differs after failed peer submission");
             std::cout << "device=" << device << " greedy=" << greedy << " P2P API failure recovery PASS\n";
+        }
+        const sm120::Qwen4DeviceActivation batch{input, 2 * width, device, ready};
+        for (bool greedy : {false, true}) {
+            inject = true; bool rejected = false;
+            try { (void)current.evaluate_resident_batch(batch, 2, peer, greedy); }
+            catch (const std::runtime_error&) { rejected = true; }
+            require(rejected && !inject, "batch peer transfer failure was not rejected");
+            const auto retry = current.evaluate_resident_batch(batch, 2, peer, greedy);
+            for (const auto& row : retry) {
+                if (greedy) require(row.best && expected_greedy.best && row.best->id == expected_greedy.best->id &&
+                                    row.best->logit == expected_greedy.best->logit,
+                                    "batch greedy differs after failed peer submission");
+                else require(same(row.logits, expected.logits), "batch logits differ after failed peer submission");
+            }
+            std::cout << "device=" << device << " greedy=" << greedy << " batch P2P API failure recovery PASS\n";
         }
         check(cudaEventDestroy(ready)); check(cudaFree(input));
     }

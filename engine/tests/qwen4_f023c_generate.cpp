@@ -14,6 +14,31 @@ struct DraftTap final : Qwen4AttentionTap {
     bool wants(size_t l) const override { return l==20 || l==24 || l==28 || l==32 || l==36; }
     void capture(size_t position,size_t layer,Qwen4DeviceActivation x) override { draft.capture(layer,position,x); }
 };
+struct TargetProjector {
+    const Qwen4Head& head;
+    Qwen4CudaHead& left;
+    Qwen4CudaHead& right;
+    size_t& resident_batches;
+
+    std::vector<float> operator()(const std::vector<float>& residual) const {
+        const auto activation = head.collapse(residual);
+        auto logits = left.project(activation);
+        const auto tail = right.project(activation);
+        logits.insert(logits.end(), tail.begin(), tail.end());
+        return logits;
+    }
+#ifdef SM120_F019C_DEVICE_CHAIN
+    bool resident_enabled() const { return true; }
+    std::vector<std::vector<float>> resident_batch(Qwen4DeviceActivation view, size_t count) const {
+        auto projected = right.evaluate_resident_batch(view, count, left, false);
+        std::vector<std::vector<float>> logits;
+        logits.reserve(projected.size());
+        for (auto& row : projected) logits.push_back(std::move(row.logits));
+        ++resident_batches;
+        return logits;
+    }
+#endif
+};
 static bool equal_bits(const std::vector<float>& a,const std::vector<float>& b) {
     if(a.size()!=b.size()) return false;
     for(size_t i=0;i<a.size();++i) if(std::bit_cast<uint32_t>(a[i])!=std::bit_cast<uint32_t>(b[i])) return false;
@@ -37,7 +62,11 @@ int main(int argc,char** argv) {
         Qwen4Head head(pack); Qwen4TokenPolicy policy(pack);
         auto rows=head.projection().rows;
         Qwen4CudaHead left(head,0,0,rows/2),right(head,1,rows/2,rows-rows/2);
-        auto project=[&](const std::vector<float>& residual) { auto x=head.collapse(residual); auto a=left.project(x), b=right.project(x);a.insert(a.end(),b.begin(),b.end());return a; };
+#ifdef SM120_F019C_DEVICE_CHAIN
+        right.enable_resident(left);
+#endif
+        size_t resident_batches = 0;
+        const TargetProjector project{head, left, right, resident_batches};
         auto greedy=[&](const std::vector<float>& logits) {return uint64_t(policy.greedy(logits));};
         auto stop=[&](uint64_t id) {return std::ranges::find(policy.stop_ids,id)!=policy.stop_ids.end();};
         std::vector<uint64_t> input(prefix,78768), expected; std::vector<std::vector<float>> expected_logits;
@@ -47,9 +76,16 @@ int main(int argc,char** argv) {
         graph.restore_preserving_ancestor(root,root); draft.rewind(0); graph.set_attention_tap(nullptr);
         double greedy_ms=0; std::vector<float> logits; Qwen4Dflash2Generation out;
         std::optional<Qwen4CpuGraph::Checkpoint> expected_state, actual_state;
+        std::vector<float> expected_continuation, actual_continuation;
 #ifdef SM120_F019_CACHE_TRACE
         std::vector<std::vector<unsigned char>> expected_qsa, actual_qsa;
 #endif
+        const auto continuation = [&](const Qwen4CpuGraph::Checkpoint& state) {
+            graph.set_attention_tap(nullptr);
+            auto residual = graph.step(42);
+            graph.restore(state);
+            return residual;
+        };
         auto baseline=[&] {
             graph.set_attention_tap(nullptr); std::vector<float> wide;
             for(auto id:input) wide=graph.step(id);
@@ -60,6 +96,7 @@ int main(int argc,char** argv) {
 #ifdef SM120_F019_CACHE_TRACE
             expected_qsa=graph.read_valid_qsa_caches();
 #endif
+            expected_continuation = continuation(*expected_state);
         };
         auto speculative=[&] {
             graph.set_attention_tap(&tap);
@@ -68,6 +105,7 @@ int main(int argc,char** argv) {
 #ifdef SM120_F019_CACHE_TRACE
             actual_qsa=graph.read_valid_qsa_caches();
 #endif
+            actual_continuation = continuation(*actual_state);
         };
         if(reverse) speculative(); else baseline();
         graph.restore_benchmark_prefix(root);
@@ -75,10 +113,14 @@ int main(int argc,char** argv) {
         if(out.ids!=expected || out.emitted_logits.size()!=expected_logits.size()) throw std::runtime_error("DFlash generated IDs differ from greedy");
         for(size_t i=0;i<expected_logits.size();++i) if(!equal_bits(out.emitted_logits[i],expected_logits[i])) throw std::runtime_error("DFlash emitted logits differ from greedy");
         if(!actual_state->bitwise_equivalent(*expected_state)) throw std::runtime_error("DFlash target state differs from greedy");
+        if(!equal_bits(actual_continuation, expected_continuation)) throw std::runtime_error("DFlash continuation residual differs from greedy");
 #ifdef SM120_F019_CACHE_TRACE
         if(actual_qsa!=expected_qsa) throw std::runtime_error("DFlash target QSA differs from greedy");
 #endif
         if(!out.cycles) throw std::runtime_error("DFlash did not run a real speculative cycle");
+#ifdef SM120_F019C_DEVICE_CHAIN
+        if(resident_batches != out.cycles) throw std::runtime_error("DFlash did not project every verification block on the resident head");
+#endif
         const int next_anchor=int(greedy(logits));
         const auto next_proposals=draft.propose(next_anchor,graph.position());
         int previous=next_anchor;
@@ -102,6 +144,7 @@ int main(int argc,char** argv) {
                   << " direct=" << out.direct_restores << " replay=" << out.replay_rollbacks << " draft_ms=" << out.draft_ms
                   << " verify_ms=" << out.verification_ms << " transaction_ms=" << out.transaction_ms
                   << " maintenance_ms=" << out.maintenance_ms << " decode_ms=" << out.decode_ms << " greedy_ms=" << greedy_ms
-                  << " logits=" << out.emitted_logits.size() << " conditional_tree_nodes=" << tree.size() << " PASS\n";
+                  << " logits=" << out.emitted_logits.size() << " conditional_tree_nodes=" << tree.size()
+                  << " resident_batches=" << resident_batches << " continuation_residual_bitwise=1 PASS\n";
     } catch(const std::exception& e){std::cerr << e.what() << '\n';return 1;}
 }

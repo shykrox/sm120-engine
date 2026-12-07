@@ -2,6 +2,8 @@
 
 Démarrage local du 5 décembre 2026 sur Godzilla. Le dépôt Git est à `/srv/ai/research/sm120-engine`.
 
+F023C2 : tête Q6 groupée résidente expérimentale intégrée au vérificateur, parité des états sur préfixes courts, 4K et 8K et mesures appariées disponibles. Le draft DFlash2 conserve sa divergence Basalt F023C1B et reste non qualifié ; la décomposition complète du chemin critique et les warmups de génération restent à approfondir. [Rapport](reports/fixes/f023c2.md).
+
 | Phase | État du livrable | Reprise |
 |---|---|---|
 | 0 | Six exécutions natives et catalogue confirmés, vingt profils TOML définis et contrôlés. [Rapport](agents/reports/phase-00-codex.md). | Work a utilisé des overrides explicites. Le chargement de chaque rôle par le CLI dans ce projet reste à tester si cette surface devient la voie de reprise. |

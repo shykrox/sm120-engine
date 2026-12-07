@@ -1,0 +1,89 @@
+{
+  "method": "three alternating measurements after warmup, real Feyd89 Q6; wall time includes collapse, projection, copies and synchronization",
+  "samples": [
+    {
+      "m": 1,
+      "repeat": 0,
+      "serial_ms": 0.810766,
+      "full_ms": 0.811378,
+      "compact_ms": 0.774878
+    },
+    {
+      "m": 1,
+      "repeat": 1,
+      "serial_ms": 0.823901,
+      "full_ms": 0.815474,
+      "compact_ms": 0.780568
+    },
+    {
+      "m": 1,
+      "repeat": 2,
+      "serial_ms": 0.825665,
+      "full_ms": 0.827317,
+      "compact_ms": 0.77609
+    },
+    {
+      "m": 2,
+      "repeat": 0,
+      "serial_ms": 1.63651,
+      "full_ms": 1.12679,
+      "compact_ms": 1.04462
+    },
+    {
+      "m": 2,
+      "repeat": 1,
+      "serial_ms": 1.64987,
+      "full_ms": 1.12788,
+      "compact_ms": 1.04174
+    },
+    {
+      "m": 2,
+      "repeat": 2,
+      "serial_ms": 1.64871,
+      "full_ms": 1.12702,
+      "compact_ms": 1.04326
+    },
+    {
+      "m": 4,
+      "repeat": 0,
+      "serial_ms": 3.27915,
+      "full_ms": 1.78754,
+      "compact_ms": 1.59217
+    },
+    {
+      "m": 4,
+      "repeat": 1,
+      "serial_ms": 3.31378,
+      "full_ms": 1.75974,
+      "compact_ms": 1.58391
+    },
+    {
+      "m": 4,
+      "repeat": 2,
+      "serial_ms": 3.30598,
+      "full_ms": 1.77405,
+      "compact_ms": 1.59482
+    },
+    {
+      "m": 8,
+      "repeat": 0,
+      "serial_ms": 6.5895,
+      "full_ms": 3.04414,
+      "compact_ms": 2.68829
+    },
+    {
+      "m": 8,
+      "repeat": 1,
+      "serial_ms": 6.58772,
+      "full_ms": 3.02175,
+      "compact_ms": 2.67691
+    },
+    {
+      "m": 8,
+      "repeat": 2,
+      "serial_ms": 6.59467,
+      "full_ms": 3.0341,
+      "compact_ms": 2.69899
+    }
+  ]
+}

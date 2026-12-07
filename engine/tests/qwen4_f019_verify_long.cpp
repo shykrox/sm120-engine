@@ -49,6 +49,33 @@ int main(int argc, char** argv) {
             a.insert(a.end(),b.begin(),b.end());
             return a;
         };
+        struct VerificationProjector {
+            decltype(project)& project_host;
+            Qwen4CudaHead& left;
+            Qwen4CudaHead& right;
+            std::vector<std::vector<float>>& residuals;
+            size_t& resident_batches;
+
+            std::vector<float> operator()(const std::vector<float>& residual) const {
+                residuals.push_back(residual);
+                return project_host(residual);
+            }
+#ifdef SM120_F019C_DEVICE_CHAIN
+            bool resident_enabled() const { return true; }
+            std::vector<std::vector<float>> resident_batch(Qwen4DeviceActivation view, size_t count) const {
+                auto projected = right.evaluate_resident_batch(view, count, left, false);
+                const auto batch = qwen4_download_activation(view);
+                const size_t width = batch.size() / count;
+                std::vector<std::vector<float>> logits;
+                logits.reserve(projected.size());
+                for (auto& row : projected) logits.push_back(std::move(row.logits));
+                for (size_t i = 0; i < count; ++i)
+                    residuals.emplace_back(batch.data() + i * width, batch.data() + (i + 1) * width);
+                ++resident_batches;
+                return logits;
+            }
+#endif
+        };
         const auto greedy = [&](const std::vector<float>& x) { return uint64_t(policy.greedy(x)); };
         const auto no_stop = [](uint64_t) { return false; };
         std::vector<float> logits;
@@ -149,6 +176,9 @@ int main(int argc, char** argv) {
             }
             unsetenv("SM120_F021B_REPLAY");
         }
+#ifdef SM120_F019C_DEVICE_CHAIN
+        right.enable_resident(left);
+#endif
         for (size_t n : {2,4,8}) for (size_t expected_accept = 0; expected_accept <= n; ++expected_accept) {
             const size_t start = graph.position();
             auto base = graph.checkpoint();
@@ -177,11 +207,13 @@ int main(int argc, char** argv) {
             graph.restore(verification_base);
             if (expected_accept<n) proposals[expected_accept] = (proposals[expected_accept]+1)%rows;
             std::vector<std::vector<float>> verified_residuals;
-            const auto capture_project = [&](const std::vector<float>& residual) {
-                verified_residuals.push_back(residual);
-                return project(residual);
-            };
-            const auto result = qwen4_verify_greedy(graph,logits,proposals,capture_project,greedy,no_stop);
+            size_t resident_batches = 0;
+            VerificationProjector verify_project{project, left, right, verified_residuals, resident_batches};
+            const auto result = qwen4_verify_greedy(graph, logits, proposals, verify_project, greedy, no_stop);
+#ifdef SM120_F019C_DEVICE_CHAIN
+            if (resident_batches != 1)
+                throw std::runtime_error("verification block did not use the resident head");
+#endif
             for (size_t i = 0; i < expected_accept; ++i)
                 if (!equal_bits(verified_residuals.at(i), sequential_residuals.at(i)))
                     throw std::runtime_error("accepted residual differs from sequential execution");
@@ -195,9 +227,13 @@ int main(int argc, char** argv) {
             if (!exact_state)
                 throw std::runtime_error("rollback state differs from sequential accepted prefix");
             size_t accepted_unequal = 0, rejected_unequal = 0;
-            for (size_t i=0;i<n;++i) for (size_t j=0;j<rows;++j) {
-                const bool different = std::bit_cast<uint32_t>(result.logits[i][j]) != std::bit_cast<uint32_t>(sequential_logits[i][j]);
-                (i <= expected_accept ? accepted_unequal : rejected_unequal) += different;
+            for (size_t i = 0; i < n; ++i) {
+                if (result.logits.at(i).size() != rows)
+                    throw std::runtime_error("verification did not return full vocabulary logits");
+                for (size_t j = 0; j < rows; ++j) {
+                    const bool different = std::bit_cast<uint32_t>(result.logits[i][j]) != std::bit_cast<uint32_t>(sequential_logits[i][j]);
+                    (i <= expected_accept ? accepted_unequal : rejected_unequal) += different;
+                }
             }
             if (accepted_unequal || !equal_bits(result.next_logits, sequential_logits[expected_accept]))
                 throw std::runtime_error("accepted prefix logits differ");
@@ -213,7 +249,8 @@ int main(int argc, char** argv) {
                 throw std::runtime_error("continuation differs from sequential replay");
             graph.restore(verified_checkpoint);
             std::cout << "prefix=" << prefix << " n=" << n << " accepted=" << expected_accept << " state_bitwise=" << exact_state
-                      << " continuation_exact=1 accepted_prefix_logit_values_differ=" << accepted_unequal
+                      << " continuation_exact=1 resident_batches=" << resident_batches
+                      << " accepted_prefix_logit_values_differ=" << accepted_unequal
                       << " rejected_suffix_logit_values_differ=" << rejected_unequal << " checkpoint_ms=" << result.checkpoint_ms
                       << " verification_ms=" << result.verification_ms << " snapshots_enqueue_ms=" << result.prefix_snapshots_ms
                       << " rollback_ms=" << result.rollback_ms << " replay_ms=" << result.replay_ms << '\n';
@@ -226,16 +263,26 @@ int main(int argc, char** argv) {
         forced_logits[eos_id] = 1.0f;
         auto base = graph.checkpoint();
         const auto start = graph.position();
-        graph.step(eos_id);
+        const auto eos_residual = graph.step(eos_id);
+        const auto eos_logits = project(eos_residual);
         auto expected_eos = graph.checkpoint();
         graph.restore(base);
         const std::array<uint64_t,2> eos_proposals{eos_id, 42};
         const auto stop = [eos_id](uint64_t id) { return id == eos_id; };
-        const auto eos_result = qwen4_verify_greedy(graph, forced_logits, eos_proposals, project, greedy, stop);
+        std::vector<std::vector<float>> eos_residuals;
+        size_t eos_resident_batches = 0;
+        VerificationProjector eos_project{project, left, right, eos_residuals, eos_resident_batches};
+        const auto eos_result = qwen4_verify_greedy(graph, forced_logits, eos_proposals, eos_project, greedy, stop);
+#ifdef SM120_F019C_DEVICE_CHAIN
+        if (eos_resident_batches != 1)
+            throw std::runtime_error("forced EOS block did not use the resident head");
+#endif
         if (!eos_result.stopped || eos_result.accepted != 1 || !eos_result.used_prefix_snapshot || eos_result.correction ||
+            !equal_bits(eos_result.next_logits, eos_logits) || !equal_bits(eos_residuals.at(0), eos_residual) ||
             graph.position() != start+1 || !graph.checkpoint().bitwise_equivalent(expected_eos))
             throw std::runtime_error("forced real EOS did not restore the accepted state");
-        std::cout << "forced_real_eos=" << eos_id << " accepted=1 state_bitwise=1 PASS\n";
+        std::cout << "forced_real_eos=" << eos_id << " accepted=1 state_bitwise=1 resident_batches="
+                  << eos_resident_batches << " PASS\n";
         if (prefix == 32) {
             // Exceed the bounded VRAM pool while retaining every image. Later
             // checkpoints must fall back to host storage without corrupting any.
