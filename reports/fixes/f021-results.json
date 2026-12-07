@@ -1,0 +1,112 @@
+{
+  "base": "949be20566a9b80fc1f81b3dcf73c0a48519e183",
+  "prefix_ids": 32,
+  "warmup": true,
+  "timings": [
+    {
+      "pair": 0,
+      "mode": "host",
+      "checkpoint_ms": 5.72286,
+      "restore_ms": 4.72063
+    },
+    {
+      "pair": 0,
+      "mode": "device",
+      "checkpoint_ms": 0.231428,
+      "restore_ms": 0.149674
+    },
+    {
+      "pair": 1,
+      "mode": "device",
+      "checkpoint_ms": 0.15832,
+      "restore_ms": 0.151147
+    },
+    {
+      "pair": 1,
+      "mode": "host",
+      "checkpoint_ms": 5.38725,
+      "restore_ms": 4.2286
+    },
+    {
+      "pair": 2,
+      "mode": "host",
+      "checkpoint_ms": 5.39975,
+      "restore_ms": 4.29273
+    },
+    {
+      "pair": 2,
+      "mode": "device",
+      "checkpoint_ms": 0.239373,
+      "restore_ms": 0.155805
+    }
+  ],
+  "median_ms": {
+    "host": {
+      "checkpoint_ms": 5.39975,
+      "restore_ms": 4.29273
+    },
+    "device": {
+      "checkpoint_ms": 0.231428,
+      "restore_ms": 0.151147
+    }
+  },
+  "tests": {
+    "final": {
+      "returncode": 0,
+      "container_removed": true,
+      "gpu_peak_mib": {
+        "0": 12657,
+        "1": 12196
+      },
+      "samples": 25
+    },
+    "long4096": {
+      "returncode": 0,
+      "container_removed": true,
+      "gpu_peak_mib": {
+        "0": 12657,
+        "1": 12362
+      },
+      "samples": 109
+    },
+    "final8192": {
+      "returncode": 0,
+      "container_removed": true,
+      "gpu_peak_mib": {
+        "0": 12657,
+        "1": 12464
+      },
+      "samples": 198
+    },
+    "transaction": {
+      "returncode": 0,
+      "container_removed": true,
+      "gpu_peak_mib": {
+        "0": 12299,
+        "1": 11922
+      },
+      "samples": 58
+    },
+    "errors": {
+      "returncode": 0,
+      "container_removed": true,
+      "gpu_peak_mib": {
+        "0": 12385,
+        "1": 11962
+      },
+      "samples": 40
+    },
+    "memcheck": {
+      "returncode": 0,
+      "container_removed": true,
+      "gpu_peak_mib": {
+        "0": 1975,
+        "1": 1724
+      },
+      "samples": 9
+    }
+  },
+  "state_bytes_per_snapshot": 65863680,
+  "recurrent_bytes_per_snapshot": 62914560,
+  "note": "Long tests used earlier binaries of the same snapshot implementation; 4K predates pool-overflow fallback change. Timings include completion barriers, not replay."
+}

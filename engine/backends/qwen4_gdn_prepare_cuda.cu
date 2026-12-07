@@ -1,4 +1,5 @@
 #include "qwen4_gdn_prepare_cuda.hpp"
+#include "qwen4_device_snapshot.cuh"
 
 #include <cuda_runtime.h>
 
@@ -121,6 +122,7 @@ struct Qwen4CudaGdnPrepare::Storage {
 #ifdef SM120_F007_GDN_ALPHA_TRACE
     Qwen4GdnAlphaTrace* alpha_trace = nullptr;
 #endif
+    Qwen4SnapshotPool snapshots;
     cudaStream_t stream = nullptr;
     cudaEvent_t ready = nullptr;
 
@@ -280,6 +282,15 @@ void Qwen4CudaGdnPrepare::synchronize() noexcept {
         return;
     cudaStreamSynchronize(w.stream);
     cudaSetDevice(previous);
+}
+
+Qwen4DeviceSnapshotPtr Qwen4CudaGdnPrepare::checkpoint_device() const {
+    auto& w = *storage_; DeviceScope scope(w.device);
+    return w.snapshots.save(w.device, w.history, w.history_size() * sizeof(float), w.stream);
+}
+void Qwen4CudaGdnPrepare::restore_device(const Qwen4DeviceSnapshotPtr& snapshot) {
+    auto& w = *storage_; DeviceScope scope(w.device);
+    Qwen4SnapshotPool::restore(w.device, w.history, w.history_size() * sizeof(float), w.stream, snapshot);
 }
 
 std::vector<float> Qwen4CudaGdnPrepare::checkpoint() const {

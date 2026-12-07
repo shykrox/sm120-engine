@@ -430,6 +430,8 @@ public:
         if (cuda_gdn_) cuda_gdn_->synchronize();
     }
 
+    Qwen4CudaGdnPrepare* cuda_gdn_prepare() const noexcept { return cuda_prepare_.get(); }
+
     void download_convolution_state() {
         if (cuda_prepare_) {
             const auto saved = cuda_prepare_->checkpoint();

@@ -1,5 +1,6 @@
 #include "../runtime/qwen4_inference.hpp"
 #include <array>
+#include <chrono>
 #include <bit>
 #include <iostream>
 #include <stdexcept>
@@ -14,7 +15,7 @@ static bool equal_bits(const std::vector<float>& a, const std::vector<float>& b)
 int main(int argc, char** argv) {
     if (argc != 3) return 2;
     const size_t prefix = std::stoull(argv[2]);
-    if (prefix != 4096 && prefix != 8192) return 2;
+    if (prefix != 32 && prefix != 4096 && prefix != 8192) return 2;
     try {
         Qwen4Weights pack(argv[1], Qwen4Weights::Tensor::embedding);
         std::array<std::vector<size_t>,2> placement;
@@ -42,6 +43,43 @@ int main(int argc, char** argv) {
             for (size_t i=0;i<32;++i) ids.push_back(pattern[(start+i)%pattern.size()]);
             auto residuals = graph.step_chunk(ids);
             if (start+32==prefix) logits=project(residuals.back());
+        }
+        // F021: compare simultaneously live snapshots from the reference and
+        // device implementations before running the existing verifier checks.
+        setenv("SM120_F021_HOST_CHECKPOINT", "1", 1);
+        auto host_snapshot = graph.checkpoint();
+        unsetenv("SM120_F021_HOST_CHECKPOINT");
+        auto device_snapshot = graph.checkpoint();
+        if (!host_snapshot.bitwise_equivalent(device_snapshot))
+            throw std::runtime_error("host/device checkpoint differs: " + host_snapshot.first_difference(device_snapshot));
+        std::cout << "prefix=" << prefix << " host_device_checkpoint_bitwise=1 bytes="
+                  << device_snapshot.device_bytes() << std::endl;
+        if (prefix == 32) {
+            Qwen4CpuGraph foreign(pack, 1);
+            bool rejected = false;
+            try { foreign.restore(device_snapshot); } catch (const std::invalid_argument&) { rejected = true; }
+            if (!rejected) throw std::runtime_error("foreign checkpoint accepted");
+            std::cout << "foreign checkpoint rejected PASS" << std::endl;
+            using clock = std::chrono::steady_clock;
+            const auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b-a).count(); };
+            { auto warm = graph.checkpoint(); warm.wait_for_images(); }
+            // Alternating order across pairs; completion barriers are included in
+            // both checkpoint and restore timings, rather than only enqueue time.
+            for (int pair = 0; pair < 3; ++pair) for (int turn = 0; turn < 2; ++turn) {
+                const bool host = ((pair + turn) % 2 == 0);
+                if (host) setenv("SM120_F021_HOST_CHECKPOINT", "1", 1);
+                else unsetenv("SM120_F021_HOST_CHECKPOINT");
+                const auto t0 = clock::now();
+                auto image = graph.checkpoint();
+                image.wait_for_images();
+                const auto t1 = clock::now();
+                graph.restore(image);
+                graph.synchronize_transaction_streams();
+                const auto t2 = clock::now();
+                std::cout << "F021_TIMING pair=" << pair << " mode=" << (host ? "host" : "device")
+                          << " checkpoint_ms=" << ms(t0,t1) << " restore_ms=" << ms(t1,t2) << std::endl;
+            }
+            unsetenv("SM120_F021_HOST_CHECKPOINT");
         }
         std::cout << "prefix=" << prefix << " ready" << std::endl;
         for (size_t n : {2,4,8}) for (size_t mode : {0,1,2}) {
@@ -119,6 +157,19 @@ int main(int argc, char** argv) {
             graph.position() != start+1 || !graph.checkpoint().bitwise_equivalent(expected_eos))
             throw std::runtime_error("forced real EOS did not restore the accepted state");
         std::cout << "forced_real_eos=" << eos_id << " accepted=1 state_bitwise=1 PASS\n";
+        if (prefix == 32) {
+            // Exceed the bounded VRAM pool while retaining every image. Later
+            // checkpoints must fall back to host storage without corrupting any.
+            std::vector<Qwen4CpuGraph::Checkpoint> live;
+            for (int i = 0; i < 18; ++i) live.emplace_back(graph.checkpoint());
+            if (!live.front().bitwise_equivalent(live.back()))
+                throw std::runtime_error("live checkpoint pool overflow changed state");
+            graph.step(42);
+            graph.restore(live.back());
+            if (!graph.checkpoint().bitwise_equivalent(live.front()))
+                throw std::runtime_error("overflow checkpoint restore changed state");
+            std::cout << "18 simultaneous checkpoints including bounded-pool fallback PASS\n";
+        }
         return 0;
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "qwen4_hc_cuda.hpp"
+#include "qwen4_device_snapshot.hpp"
 #ifdef SM120_F007_GDN_ALPHA_TRACE
 #include "qwen4_gdn_alpha_trace.hpp"
 #endif
@@ -38,6 +39,8 @@ public:
     void synchronize() noexcept;
 
     // Snapshots match the CPU representation: oldest tap first, Q then K then V.
+    Qwen4DeviceSnapshotPtr checkpoint_device() const;
+    void restore_device(const Qwen4DeviceSnapshotPtr& snapshot);
     std::vector<float> checkpoint() const;
     void restore(std::span<const float> history);
 };

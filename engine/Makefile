@@ -110,7 +110,7 @@ $(BUILD)/qwen4-f011-head-recovery-test.o: tests/qwen4_f011_head_recovery.cu $(wi
 $(BUILD)/test-qwen4-f011-head-recovery: $(BUILD)/qwen4-f011-head-recovery-test.o $(BUILD)/qwen4-head-cuda.o
 	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -Xlinker=--wrap=cudaMemcpyPeerAsync -o $@
 
-$(BUILD)/qwen4-gdn-cuda.o: backends/qwen4_gdn_cuda.cu backends/qwen4_gdn_cuda.hpp backends/qwen4_hc_cuda.hpp profiling/qwen4_cuda_events.cuh
+$(BUILD)/qwen4-gdn-cuda.o: backends/qwen4_gdn_cuda.cu backends/qwen4_gdn_cuda.hpp backends/qwen4_hc_cuda.hpp profiling/qwen4_cuda_events.cuh backends/qwen4_device_snapshot.hpp backends/qwen4_device_snapshot.cuh
 	mkdir -p $(BUILD)
 	$(NVCC) $(QWEN4_PROFILE_FLAGS) -std=c++20 -O3 -arch=sm_120 -c $< -o $@
 
@@ -128,7 +128,7 @@ $(BUILD)/qwen4-gdn-device-test.o: tests/qwen4_gdn_device.cu backends/qwen4_gdn_c
 $(BUILD)/test-qwen4-gdn-device: $(BUILD)/qwen4-gdn-device-test.o $(BUILD)/qwen4-gdn-cuda.o
 	$(NVCC) -arch=sm_120 $^ -o $@
 
-$(BUILD)/qwen4-gdn-prepare-cuda.o: backends/qwen4_gdn_prepare_cuda.cu backends/qwen4_gdn_prepare_cuda.hpp backends/qwen4_gdn_alpha_trace.hpp backends/qwen4_hc_cuda.hpp
+$(BUILD)/qwen4-gdn-prepare-cuda.o: backends/qwen4_gdn_prepare_cuda.cu backends/qwen4_gdn_prepare_cuda.hpp backends/qwen4_gdn_alpha_trace.hpp backends/qwen4_hc_cuda.hpp backends/qwen4_device_snapshot.hpp backends/qwen4_device_snapshot.cuh
 	mkdir -p $(BUILD)
 	$(NVCC) $(QWEN4_PROFILE_FLAGS) -std=c++20 -O3 -arch=sm_120 --fmad=false -c $< -o $@
 

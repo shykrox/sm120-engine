@@ -1,4 +1,5 @@
 #include "qwen4_gdn_cuda.hpp"
+#include "qwen4_device_snapshot.cuh"
 
 #include "../profiling/qwen4_cuda_events.cuh"
 #include <cuda_bf16.h>
@@ -131,6 +132,7 @@ struct Qwen4CudaGdn::Storage {
     float* gate_buffer = nullptr;
     float epsilon = 0;
     size_t reserved = 0;
+    Qwen4SnapshotPool snapshots;
     cudaStream_t stream = nullptr;
     cudaEvent_t recurrent_ready = nullptr, gated_ready = nullptr;
     qwen4_profile::CudaEvents events;
@@ -331,6 +333,29 @@ void Qwen4CudaGdn::synchronize() noexcept {
     if (previous != w.device)
         cudaSetDevice(previous);
 }
+
+Qwen4DeviceSnapshotPtr Qwen4CudaGdn::checkpoint_device() const {
+    auto& w = *storage_; DeviceScope scope(w.device);
+    return w.snapshots.save(w.device, w.state, w.rows() * w.key_width * sizeof(float), w.stream);
+}
+void Qwen4CudaGdn::restore_device(const Qwen4DeviceSnapshotPtr& snapshot) {
+    auto& w = *storage_; DeviceScope scope(w.device);
+    Qwen4SnapshotPool::restore(w.device, w.state, w.rows() * w.key_width * sizeof(float), w.stream, snapshot);
+}
+void qwen4_snapshot_wait(const Qwen4DeviceSnapshotPtr& snapshot) {
+    if (!snapshot) return;
+    DeviceScope scope(snapshot->device);
+    snapshot_check(cudaEventSynchronize(snapshot->ready), "wait for device checkpoint");
+}
+std::vector<float> qwen4_snapshot_read(const Qwen4DeviceSnapshotPtr& snapshot) {
+    if (!snapshot) return {};
+    DeviceScope scope(snapshot->device);
+    snapshot_check(cudaEventSynchronize(snapshot->ready), "wait for checkpoint read");
+    std::vector<float> result(snapshot->bytes / sizeof(float));
+    snapshot_check(cudaMemcpy(result.data(), snapshot->data, snapshot->bytes, cudaMemcpyDeviceToHost), "read device checkpoint");
+    return result;
+}
+size_t qwen4_snapshot_bytes(const Qwen4DeviceSnapshotPtr& snapshot) noexcept { return snapshot ? snapshot->bytes : 0; }
 
 std::vector<float> Qwen4CudaGdn::checkpoint() const {
     const auto& w = *storage_;

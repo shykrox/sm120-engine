@@ -1,6 +1,7 @@
 #pragma once
 
 #include "qwen4_hc_cuda.hpp"
+#include "qwen4_device_snapshot.hpp"
 #include <cstddef>
 #include <memory>
 #include <span>
@@ -19,6 +20,8 @@ public:
 #endif
     Qwen4CudaGdn(int device, size_t key_heads, size_t value_heads, size_t key_width, size_t value_width);
     ~Qwen4CudaGdn();
+    Qwen4DeviceSnapshotPtr checkpoint_device() const;
+    void restore_device(const Qwen4DeviceSnapshotPtr& snapshot);
     std::vector<float> checkpoint() const;
     void restore(std::span<const float> state);
     std::vector<float> step(std::span<const float> q, std::span<const float> k, std::span<const float> v,

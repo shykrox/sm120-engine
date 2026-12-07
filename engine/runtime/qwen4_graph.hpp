@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdlib>
 
 #include "qwen4_block.hpp"
 #include "../profiling/qwen4_profile.hpp"
@@ -185,6 +186,12 @@ public:
         struct DeviceState {
             Qwen4CudaGdn* state;
             std::vector<float> saved;
+            Qwen4DeviceSnapshotPtr image;
+            Qwen4CudaGdnPrepare* prepare = nullptr;
+            std::vector<float> convolution;
+            Qwen4DeviceSnapshotPtr convolution_image;
+            std::vector<float> recurrent_values() const { return image ? qwen4_snapshot_read(image) : saved; }
+            std::vector<float> convolution_values() const { return convolution_image ? qwen4_snapshot_read(convolution_image) : convolution; }
         };
 
         const Qwen4Graph* owner_;
@@ -214,12 +221,13 @@ public:
                         return "host state " + std::to_string(i) + " byte " + std::to_string(j);
             }
             for (size_t i = 0; i < device_.size(); ++i) {
-                if (device_[i].saved.size() != other.device_[i].saved.size()) return "device size " + std::to_string(i);
-                for (size_t j = 0; j < device_[i].saved.size(); ++j)
-                    if (device_[i].saved[j] != other.device_[i].saved[j])
-                        return "device GDN " + std::to_string(i) + " element " + std::to_string(j) +
-                               " bits " + std::to_string(std::bit_cast<uint32_t>(device_[i].saved[j])) + "," +
-                               std::to_string(std::bit_cast<uint32_t>(other.device_[i].saved[j]));
+                const auto a = device_[i].recurrent_values(), b = other.device_[i].recurrent_values();
+                if (a.size() != b.size()) return "device size " + std::to_string(i);
+                for (size_t j = 0; j < a.size(); ++j)
+                    if (std::bit_cast<uint32_t>(a[j]) != std::bit_cast<uint32_t>(b[j]))
+                        return "device GDN " + std::to_string(i) + " element " + std::to_string(j);
+                if (device_[i].convolution_values() != other.device_[i].convolution_values())
+                    return "convolution " + std::to_string(i);
             }
             return "none";
         }
@@ -230,9 +238,13 @@ public:
                 host_.size() != other.host_.size() || device_.size() != other.device_.size()) return false;
             for (size_t i = 0; i < host_.size(); ++i) if (host_[i].saved != other.host_[i].saved) return false;
             for (size_t i = 0; i < device_.size(); ++i) {
-                if (device_[i].saved.size() != other.device_[i].saved.size()) return false;
-                for (size_t j = 0; j < device_[i].saved.size(); ++j)
-                    if (std::bit_cast<uint32_t>(device_[i].saved[j]) != std::bit_cast<uint32_t>(other.device_[i].saved[j])) return false;
+                const auto a = device_[i].recurrent_values(), b = other.device_[i].recurrent_values();
+                const auto c = device_[i].convolution_values(), d = other.device_[i].convolution_values();
+                if (a.size() != b.size() || c.size() != d.size()) return false;
+                for (size_t j = 0; j < a.size(); ++j)
+                    if (std::bit_cast<uint32_t>(a[j]) != std::bit_cast<uint32_t>(b[j])) return false;
+                for (size_t j = 0; j < c.size(); ++j)
+                    if (std::bit_cast<uint32_t>(c[j]) != std::bit_cast<uint32_t>(d[j])) return false;
             }
             return true;
         }
@@ -245,22 +257,31 @@ public:
                 if (host_[i].saved != other.host_[i].saved)
                     return false;
             for (size_t i = 0; i < device_.size(); ++i)
-                if (device_[i].saved != other.device_[i].saved)
+                if (device_[i].recurrent_values() != other.device_[i].recurrent_values() ||
+                    device_[i].convolution_values() != other.device_[i].convolution_values())
                     return false;
             return true;
         }
 
 #endif
+        // Diagnostic barrier: not used by the asynchronous inference path.
+        void wait_for_images() const {
+            for (const auto& state : device_) {
+                qwen4_snapshot_wait(state.image);
+                qwen4_snapshot_wait(state.convolution_image);
+            }
+        }
         size_t device_bytes() const noexcept {
             size_t result = 0;
             for (const auto& state : device_)
-                result += state.saved.size() * sizeof(float);
+                result += state.saved.size() * sizeof(float) + qwen4_snapshot_bytes(state.image);
             return result;
         }
     };
 
     // Reference transaction. K/V and pooled keys are append-only until a restore.
-    // Device delta images are staged in host memory only when this method is called.
+    // Resident GDN images are copied on their producer streams. Set the environment
+    // variable SM120_F021_HOST_CHECKPOINT to retain the host reference path.
     Checkpoint checkpoint() {
         validate_cache_position();
         Checkpoint result(this, position_, transaction_revision_);
@@ -274,9 +295,21 @@ public:
             if (layer->qsa) {
                 save(layer->qsa->transaction_state());
             } else if (auto* device = layer->block.cuda_recurrence()) {
-                result.device_.push_back({device, device->checkpoint()});
-                layer->block.download_convolution_state();
-                save(layer->block.convolution_state());
+                typename Checkpoint::DeviceState state{};
+                state.state = device;
+                state.prepare = layer->block.cuda_gdn_prepare();
+                if (state.prepare && !std::getenv("SM120_F021_HOST_CHECKPOINT")) {
+                    state.image = device->checkpoint_device();
+                    if (state.image) state.convolution_image = state.prepare->checkpoint_device();
+                }
+                if (!state.image || (state.prepare && !state.convolution_image)) {
+                    state.image.reset();
+                    state.convolution_image.reset();
+                    state.saved = device->checkpoint();
+                    if (state.prepare) state.convolution = state.prepare->checkpoint();
+                    else save(layer->block.convolution_state());
+                }
+                result.device_.push_back(std::move(state));
             } else {
                 for (auto state : layer->block.transaction_state())
                     save(state);
@@ -285,6 +318,11 @@ public:
         return result;
     }
 
+#ifdef SM120_F007_TEST
+    void synchronize_transaction_streams() {
+        for (auto& layer : layers_) layer->block.synchronize_gdn_device();
+    }
+#endif
     void restore(const Checkpoint& saved) {
         if (saved.owner_ != this || saved.revision_ != transaction_revision_ || saved.position_ > position_)
             throw std::invalid_argument("stale or foreign Qwen4 checkpoint");
@@ -299,12 +337,18 @@ public:
                     layer->qsa->synchronize_device();
             }
         failed_ = true;
-        for (const auto& item : saved.device_)
-            item.state->restore(item.saved);
+        for (const auto& item : saved.device_) {
+            if (item.image) item.state->restore_device(item.image);
+            else item.state->restore(item.saved);
+            if (item.prepare) {
+                if (item.convolution_image) item.prepare->restore_device(item.convolution_image);
+                else item.prepare->restore(item.convolution);
+            }
+        }
         for (const auto& item : saved.host_)
             std::ranges::copy(item.saved, item.state.begin());
         for (auto& layer : layers_)
-            if (layer->block.is_gdn())
+            if (layer->block.is_gdn() && !layer->block.cuda_gdn_prepare())
                 layer->block.upload_convolution_state();
         truncate(saved.position_);
     }
