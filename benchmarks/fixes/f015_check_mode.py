@@ -10,7 +10,7 @@ p.add_argument('candidate', type=Path)
 p.add_argument('stderr', type=Path)
 a = p.parse_args()
 def read(path):
-    return json.loads(path.read_text(), parse_int=lambda s: -0.0 if s == '-0' else int(s))
+    return json.loads(path.read_text().splitlines()[0], parse_int=lambda s: -0.0 if s == '-0' else int(s))
 x, y = read(a.baseline), read(a.candidate)
 if y['backend'] != 'f015-layer' or y['layers_executed'] != 40:
     raise SystemExit('F015 layer mode did not execute all layers')

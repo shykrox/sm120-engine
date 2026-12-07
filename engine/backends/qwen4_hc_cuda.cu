@@ -325,13 +325,11 @@ struct Qwen4CudaHc::Storage {
         if (cudaGetDevice(&previous) != cudaSuccess ||
             (previous != device && cudaSetDevice(device) != cudaSuccess))
             return;
-        if (residual_ready) {
-            cudaStreamSynchronize(stream);
-            cudaEventDestroy(residual_ready);
-        }
+        if (stream) cudaStreamSynchronize(stream);
 #ifdef SM120_F015_LAYER_GRAPH
         if (layer_graph) cudaGraphExecDestroy(layer_graph);
 #endif
+        if (residual_ready) cudaEventDestroy(residual_ready);
         if (pinned_output)
             cudaFreeHost(pinned_output);
         if (blas)

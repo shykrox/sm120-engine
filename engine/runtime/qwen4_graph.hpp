@@ -244,7 +244,7 @@ public:
 
 #ifdef SM120_F015_LAYER_GRAPH
     void use_cuda_layer0_graph() {
-        if (position_ || failed_ || !resident_residual_ || !layers_.front()->block.uses_cuda_gdn_device())
+        if (position_ || failed_ || !resident_residual_ || layers_.empty() || !layers_.front()->block.uses_cuda_gdn_device())
             throw std::logic_error("F015 requires resident GDN layer zero");
         layer0_graph_ = true;
     }
