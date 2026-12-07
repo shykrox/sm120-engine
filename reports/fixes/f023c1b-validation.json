@@ -1,0 +1,6 @@
+{
+  "controlled_acceptance_cases": 16,
+  "injected_error_cases": 24,
+  "memcheck_zero_errors": true,
+  "qwen3_final": 24
+}

@@ -155,3 +155,7 @@ Le draft DFlash2 est relié au vérificateur cible avec captures multi-token et 
 ## Correctif F023C1 — alignement Basalt expérimental
 
 Les frontières Qwen4 des résidus, projections, convolutions, caches FP16 et sélecteur ont été rapprochées de Basalt. Les quatre prompts de 128 émissions concordent avec le greedy sur les témoins exécutés. L'oracle CPU approximant Basalt dépasse toujours la garde de 2 % aux trois dernières couches ; l'exécution Basalt instrumentée et la qualification complète restent ouvertes. [Rapport](reports/fixes/f023c1.md)
+
+## Correctif F023C1B — référence Basalt réelle
+
+Le draft Basalt épinglé a été exécuté à poids et captures identiques : quatre prompts naturels passent la garde de 2 % sur les couches et logits, mais le témoin court de référence atteint 6,50 % en norme finale. Les tests à cache imposé, l'attention et le sélecteur isolés, ainsi que l'ablation cuBLAS, localisent une partie de la divergence à la projection de conditionnement. La qualification générale reste ouverte. [Rapport](reports/fixes/f023c1b.md)

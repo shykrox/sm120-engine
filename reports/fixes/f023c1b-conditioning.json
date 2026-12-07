@@ -1,0 +1,7 @@
+{
+  "stage": "conditioned_norm_bf16",
+  "elements": 2048,
+  "different_bits": 5,
+  "relative_l2": 1.8561297223563406e-05,
+  "max_abs": 0.00048828125
+}

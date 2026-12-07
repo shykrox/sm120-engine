@@ -37,7 +37,8 @@ SOFTWARE.
 +++ b/include/basalt/models/qwen4exp/decode/dflash2.hpp
 @@ -34,6 +34,8 @@
  #include <cuda_runtime.h>
- 
+-
++
  #include <cstdint>
 +#include <functional>
 +#include <span>
@@ -47,7 +48,8 @@ SOFTWARE.
 @@ -53,6 +55,15 @@
                            std::string& err);
  };
- 
+-
++
 +// Standalone diagnostic inputs and same-stream snapshots of the real draft kernels.
 +struct Dflash2Fixture {
 +    std::span<const float> embeddings;
@@ -61,7 +63,8 @@ SOFTWARE.
  public:
      Dflash2Drafter() = default;
 @@ -95,7 +106,8 @@
- 
+-
++
      /// Context: tap rows [row0, row0 + n) of `lane` are positions pos .. pos + n - 1 of session `sess`.  Lane 1 runs on the
      /// drafter's own stream and returns once it has run.
 -    bool commit(int lane, int sess, int row0, int n, int64_t pos, cudaStream_t s, std::string& err);
@@ -85,7 +88,8 @@ SOFTWARE.
 @@ -550,7 +550,8 @@
      return true;
  }
- 
+-
++
 -bool Dflash2Drafter::commit(int lane, int sess, int row0, int n, int64_t pos, cudaStream_t s, std::string& err) {
 +bool Dflash2Drafter::commit(int lane, int sess, int row0, int n, int64_t pos, cudaStream_t s, std::string& err,
 +                              const Dflash2Fixture* fixture) {
@@ -135,7 +139,8 @@ SOFTWARE.
 @@ -662,8 +677,9 @@
      return true;
  }
- 
+-
++
 -bool Dflash2Drafter::draft(int sess, int32_t anchor, int64_t pos, cudaStream_t s, std::string& err) {
 -    if (sess < 0 || (size_t) sess >= rings_.size() || head_ == nullptr) {
 +bool Dflash2Drafter::draft(int sess, int32_t anchor, int64_t pos, cudaStream_t s, std::string& err,

@@ -1,0 +1,14 @@
+{
+  "anchor": {
+    "elements": 2048,
+    "different_values": 1994,
+    "relative_l2": 0.0008424231944700208,
+    "max_abs": 2.2411346250000852e-05
+  },
+  "mask": {
+    "elements": 2048,
+    "different_values": 2031,
+    "relative_l2": 0.0015435764049191133,
+    "max_abs": 6.055827500000069e-05
+  }
+}

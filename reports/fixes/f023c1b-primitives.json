@@ -1,0 +1,202 @@
+{
+  "basalt_revision": "4b9700c3a438f5de12df57c228c42c9e7a12bd21",
+  "records": [
+    {
+      "fixture": "f023c_archived_input",
+      "stage": "conv_delta_basalt_workspace",
+      "matching_packed_bf16_words": 16384,
+      "partial_floats": 262144,
+      "tickets": 8
+    },
+    {
+      "fixture": "f023c_archived_input",
+      "stage": "conv_delta_cublas_vs_basalt_fp32",
+      "rows": 8,
+      "width": 512,
+      "relative_l2": 6.169806948e-08,
+      "max_abs": 1.907348633e-06,
+      "different_bits": 1889,
+      "different_bits_per_row": [
+        363,
+        218,
+        218,
+        218,
+        218,
+        218,
+        218,
+        218
+      ]
+    },
+    {
+      "fixture": "f023c_archived_input",
+      "stage": "conv_delta_basalt_vs_cpu_fp32",
+      "rows": 8,
+      "width": 512,
+      "relative_l2": 2.088197199e-07,
+      "max_abs": 5.722045898e-06,
+      "different_bits": 4005,
+      "different_bits_per_row": [
+        498,
+        501,
+        501,
+        501,
+        501,
+        501,
+        501,
+        501
+      ]
+    },
+    {
+      "fixture": "f023c_archived_input",
+      "stage": "conv_delta_cublas_vs_cpu_fp32",
+      "rows": 8,
+      "width": 512,
+      "relative_l2": 2.12983431e-07,
+      "max_abs": 5.722045898e-06,
+      "different_bits": 4023,
+      "different_bits_per_row": [
+        495,
+        504,
+        504,
+        504,
+        504,
+        504,
+        504,
+        504
+      ]
+    },
+    {
+      "fixture": "f023c_archived_input",
+      "stage": "convolve_pack_bf16",
+      "rows": 8,
+      "width": 2048,
+      "relative_l2": 0,
+      "max_abs": 0,
+      "different_bits": 0,
+      "different_bits_per_row": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "fixture": "f023c_archived_input",
+      "stage": "basalt_convolve_vs_archived_bf16",
+      "rows": 8,
+      "width": 2048,
+      "relative_l2": 0.002594327439,
+      "max_abs": 0.0625,
+      "different_bits": 6090,
+      "different_bits_per_row": [
+        453,
+        663,
+        829,
+        829,
+        829,
+        829,
+        829,
+        829
+      ]
+    },
+    {
+      "fixture": "synthetic",
+      "stage": "normalize_f32",
+      "rows": 8,
+      "width": 2048,
+      "relative_l2": 0,
+      "max_abs": 0,
+      "different_bits": 0,
+      "different_bits_per_row": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "fixture": "synthetic",
+      "stage": "normalize_bf16",
+      "rows": 8,
+      "width": 2048,
+      "relative_l2": 0,
+      "max_abs": 0,
+      "different_bits": 0,
+      "different_bits_per_row": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "fixture": "synthetic",
+      "stage": "convolve_pack_bf16",
+      "rows": 8,
+      "width": 2048,
+      "relative_l2": 0,
+      "max_abs": 0,
+      "different_bits": 0,
+      "different_bits_per_row": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "fixture": "synthetic",
+      "stage": "convolve_add_f32",
+      "rows": 8,
+      "width": 2048,
+      "relative_l2": 0,
+      "max_abs": 0,
+      "different_bits": 0,
+      "different_bits_per_row": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "fixture": "synthetic",
+      "stage": "swiglu_bf16",
+      "rows": 8,
+      "width": 6144,
+      "relative_l2": 0,
+      "max_abs": 0,
+      "different_bits": 0,
+      "different_bits_per_row": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  ]
+}

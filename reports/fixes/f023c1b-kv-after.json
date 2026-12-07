@@ -1,0 +1,432 @@
+{
+  "witness": {
+    "position": 1,
+    "rows": 9,
+    "records": [
+      {
+        "layer": 0,
+        "kind": "k",
+        "different_bits": 15,
+        "elements": 2304,
+        "relative_l2": 2.3745662106323738e-05,
+        "max_abs": 0.0009765625
+      },
+      {
+        "layer": 0,
+        "kind": "v",
+        "different_bits": 31,
+        "elements": 2304,
+        "relative_l2": 2.244004926899117e-05,
+        "max_abs": 0.001953125
+      },
+      {
+        "layer": 1,
+        "kind": "k",
+        "different_bits": 1949,
+        "elements": 2304,
+        "relative_l2": 0.005260900425901552,
+        "max_abs": 0.0546875
+      },
+      {
+        "layer": 1,
+        "kind": "v",
+        "different_bits": 1979,
+        "elements": 2304,
+        "relative_l2": 0.008652762109149554,
+        "max_abs": 0.78125
+      },
+      {
+        "layer": 2,
+        "kind": "k",
+        "different_bits": 1953,
+        "elements": 2304,
+        "relative_l2": 0.015125628235472944,
+        "max_abs": 0.2578125
+      },
+      {
+        "layer": 2,
+        "kind": "v",
+        "different_bits": 1978,
+        "elements": 2304,
+        "relative_l2": 0.03300050591946619,
+        "max_abs": 4.75
+      },
+      {
+        "layer": 3,
+        "kind": "k",
+        "different_bits": 2008,
+        "elements": 2304,
+        "relative_l2": 0.057155702262308344,
+        "max_abs": 0.9169921875
+      },
+      {
+        "layer": 3,
+        "kind": "v",
+        "different_bits": 2031,
+        "elements": 2304,
+        "relative_l2": 0.12005290633170594,
+        "max_abs": 29.142578125
+      },
+      {
+        "layer": 4,
+        "kind": "k",
+        "different_bits": 2011,
+        "elements": 2304,
+        "relative_l2": 0.06836522773064145,
+        "max_abs": 1.056640625
+      },
+      {
+        "layer": 4,
+        "kind": "v",
+        "different_bits": 2054,
+        "elements": 2304,
+        "relative_l2": 0.128505173080681,
+        "max_abs": 16.09375
+      }
+    ]
+  },
+  "code": {
+    "position": 14,
+    "rows": 22,
+    "records": [
+      {
+        "layer": 0,
+        "kind": "k",
+        "different_bits": 105,
+        "elements": 5632,
+        "relative_l2": 5.958327994642874e-05,
+        "max_abs": 0.001953125
+      },
+      {
+        "layer": 0,
+        "kind": "v",
+        "different_bits": 192,
+        "elements": 5632,
+        "relative_l2": 5.6141542834081074e-05,
+        "max_abs": 0.00390625
+      },
+      {
+        "layer": 1,
+        "kind": "k",
+        "different_bits": 1841,
+        "elements": 5632,
+        "relative_l2": 0.0011561892315356543,
+        "max_abs": 0.017578125
+      },
+      {
+        "layer": 1,
+        "kind": "v",
+        "different_bits": 2076,
+        "elements": 5632,
+        "relative_l2": 0.0005896924992448044,
+        "max_abs": 0.0107421875
+      },
+      {
+        "layer": 2,
+        "kind": "k",
+        "different_bits": 1964,
+        "elements": 5632,
+        "relative_l2": 0.0014293892951327083,
+        "max_abs": 0.0234375
+      },
+      {
+        "layer": 2,
+        "kind": "v",
+        "different_bits": 2081,
+        "elements": 5632,
+        "relative_l2": 0.0014906398588978448,
+        "max_abs": 0.0390625
+      },
+      {
+        "layer": 3,
+        "kind": "k",
+        "different_bits": 2021,
+        "elements": 5632,
+        "relative_l2": 0.0019286007423452794,
+        "max_abs": 0.0302734375
+      },
+      {
+        "layer": 3,
+        "kind": "v",
+        "different_bits": 2174,
+        "elements": 5632,
+        "relative_l2": 0.004105469567505672,
+        "max_abs": 0.2109375
+      },
+      {
+        "layer": 4,
+        "kind": "k",
+        "different_bits": 1988,
+        "elements": 5632,
+        "relative_l2": 0.0016930588780698463,
+        "max_abs": 0.033203125
+      },
+      {
+        "layer": 4,
+        "kind": "v",
+        "different_bits": 2111,
+        "elements": 5632,
+        "relative_l2": 0.003611250937429205,
+        "max_abs": 0.171875
+      }
+    ]
+  },
+  "conversation": {
+    "position": 13,
+    "rows": 21,
+    "records": [
+      {
+        "layer": 0,
+        "kind": "k",
+        "different_bits": 240,
+        "elements": 5376,
+        "relative_l2": 6.57666835886441e-05,
+        "max_abs": 0.001953125
+      },
+      {
+        "layer": 0,
+        "kind": "v",
+        "different_bits": 431,
+        "elements": 5376,
+        "relative_l2": 0.0001137074664222341,
+        "max_abs": 0.0078125
+      },
+      {
+        "layer": 1,
+        "kind": "k",
+        "different_bits": 2011,
+        "elements": 5376,
+        "relative_l2": 0.0010607943246256635,
+        "max_abs": 0.013671875
+      },
+      {
+        "layer": 1,
+        "kind": "v",
+        "different_bits": 2252,
+        "elements": 5376,
+        "relative_l2": 0.0005092460310429377,
+        "max_abs": 0.0078125
+      },
+      {
+        "layer": 2,
+        "kind": "k",
+        "different_bits": 2112,
+        "elements": 5376,
+        "relative_l2": 0.0014651592706566195,
+        "max_abs": 0.0244140625
+      },
+      {
+        "layer": 2,
+        "kind": "v",
+        "different_bits": 2297,
+        "elements": 5376,
+        "relative_l2": 0.0014698873883779663,
+        "max_abs": 0.0390625
+      },
+      {
+        "layer": 3,
+        "kind": "k",
+        "different_bits": 2122,
+        "elements": 5376,
+        "relative_l2": 0.0018405789557588972,
+        "max_abs": 0.03125
+      },
+      {
+        "layer": 3,
+        "kind": "v",
+        "different_bits": 2386,
+        "elements": 5376,
+        "relative_l2": 0.0038245847835830776,
+        "max_abs": 0.140625
+      },
+      {
+        "layer": 4,
+        "kind": "k",
+        "different_bits": 2145,
+        "elements": 5376,
+        "relative_l2": 0.001593041963030301,
+        "max_abs": 0.025390625
+      },
+      {
+        "layer": 4,
+        "kind": "v",
+        "different_bits": 2420,
+        "elements": 5376,
+        "relative_l2": 0.00332359626324947,
+        "max_abs": 0.109375
+      }
+    ]
+  },
+  "reasoning": {
+    "position": 26,
+    "rows": 34,
+    "records": [
+      {
+        "layer": 0,
+        "kind": "k",
+        "different_bits": 197,
+        "elements": 8704,
+        "relative_l2": 4.3586538365764044e-05,
+        "max_abs": 0.001953125
+      },
+      {
+        "layer": 0,
+        "kind": "v",
+        "different_bits": 308,
+        "elements": 8704,
+        "relative_l2": 5.679792238861964e-05,
+        "max_abs": 0.00390625
+      },
+      {
+        "layer": 1,
+        "kind": "k",
+        "different_bits": 1938,
+        "elements": 8704,
+        "relative_l2": 0.0008724213595182329,
+        "max_abs": 0.017578125
+      },
+      {
+        "layer": 1,
+        "kind": "v",
+        "different_bits": 2164,
+        "elements": 8704,
+        "relative_l2": 0.0003725957730550559,
+        "max_abs": 0.00885009765625
+      },
+      {
+        "layer": 2,
+        "kind": "k",
+        "different_bits": 2021,
+        "elements": 8704,
+        "relative_l2": 0.000991207273374138,
+        "max_abs": 0.01617431640625
+      },
+      {
+        "layer": 2,
+        "kind": "v",
+        "different_bits": 2179,
+        "elements": 8704,
+        "relative_l2": 0.0009873030305879956,
+        "max_abs": 0.0361328125
+      },
+      {
+        "layer": 3,
+        "kind": "k",
+        "different_bits": 2101,
+        "elements": 8704,
+        "relative_l2": 0.0017625349779499797,
+        "max_abs": 0.0517578125
+      },
+      {
+        "layer": 3,
+        "kind": "v",
+        "different_bits": 2314,
+        "elements": 8704,
+        "relative_l2": 0.0037484205485542967,
+        "max_abs": 0.21875
+      },
+      {
+        "layer": 4,
+        "kind": "k",
+        "different_bits": 2125,
+        "elements": 8704,
+        "relative_l2": 0.0012516318762427945,
+        "max_abs": 0.0234375
+      },
+      {
+        "layer": 4,
+        "kind": "v",
+        "different_bits": 2368,
+        "elements": 8704,
+        "relative_l2": 0.0034256904891528817,
+        "max_abs": 0.125
+      }
+    ]
+  },
+  "json": {
+    "position": 18,
+    "rows": 26,
+    "records": [
+      {
+        "layer": 0,
+        "kind": "k",
+        "different_bits": 193,
+        "elements": 6656,
+        "relative_l2": 5.7135942805388225e-05,
+        "max_abs": 0.001953125
+      },
+      {
+        "layer": 0,
+        "kind": "v",
+        "different_bits": 290,
+        "elements": 6656,
+        "relative_l2": 8.297010533670752e-05,
+        "max_abs": 0.0078125
+      },
+      {
+        "layer": 1,
+        "kind": "k",
+        "different_bits": 1915,
+        "elements": 6656,
+        "relative_l2": 0.0007909055501499288,
+        "max_abs": 0.0126953125
+      },
+      {
+        "layer": 1,
+        "kind": "v",
+        "different_bits": 2131,
+        "elements": 6656,
+        "relative_l2": 0.00040071367026130167,
+        "max_abs": 0.0087890625
+      },
+      {
+        "layer": 2,
+        "kind": "k",
+        "different_bits": 2020,
+        "elements": 6656,
+        "relative_l2": 0.0010436766098716327,
+        "max_abs": 0.01953125
+      },
+      {
+        "layer": 2,
+        "kind": "v",
+        "different_bits": 2194,
+        "elements": 6656,
+        "relative_l2": 0.0010189720530633635,
+        "max_abs": 0.033203125
+      },
+      {
+        "layer": 3,
+        "kind": "k",
+        "different_bits": 2052,
+        "elements": 6656,
+        "relative_l2": 0.0015472315323721765,
+        "max_abs": 0.03125
+      },
+      {
+        "layer": 3,
+        "kind": "v",
+        "different_bits": 2273,
+        "elements": 6656,
+        "relative_l2": 0.002899422790382019,
+        "max_abs": 0.109375
+      },
+      {
+        "layer": 4,
+        "kind": "k",
+        "different_bits": 2119,
+        "elements": 6656,
+        "relative_l2": 0.0014697904586217518,
+        "max_abs": 0.0262451171875
+      },
+      {
+        "layer": 4,
+        "kind": "v",
+        "different_bits": 2276,
+        "elements": 6656,
+        "relative_l2": 0.0034471604355719066,
+        "max_abs": 0.140625
+      }
+    ]
+  }
+}

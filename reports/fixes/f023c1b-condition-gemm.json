@@ -1,0 +1,20 @@
+{
+  "projection_fp32": {
+    "elements": 2048,
+    "different_bits": 2035,
+    "relative_l2": 2.12535e-06,
+    "max_abs": 0.00164795
+  },
+  "normalized_bf16": {
+    "elements": 2048,
+    "different_bits": 5,
+    "relative_l2": 1.85613e-05,
+    "max_abs": 0.000488281
+  },
+  "fp64_oracle": {
+    "basalt_relative_l2": 2.1335e-06,
+    "cublas_relative_l2": 6.13999e-08,
+    "basalt_max_abs": 0.00165876,
+    "cublas_max_abs": 1.08063e-05
+  }
+}

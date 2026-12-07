@@ -1,0 +1,7 @@
+{
+  "experiment": "Basalt alone; same taps and KV, BF16-widened versus Feyd89 Q8 FP32 embeddings",
+  "different_bits": 13423,
+  "elements": 14336,
+  "relative_l2": 0.0779732504255787,
+  "max_abs": 2.75
+}

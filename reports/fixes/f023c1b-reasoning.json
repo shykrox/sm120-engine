@@ -1,0 +1,368 @@
+{
+  "anchor": 271,
+  "position": 26,
+  "basalt_commit": "4b9700c3a438f5de12df57c228c42c9e7a12bd21",
+  "comparison": "both observations in BF16, relative L2 denominator is Basalt",
+  "stages": [
+    {
+      "layer": 0,
+      "stage": "attn_norm_packed.bf16",
+      "file": "layer0_attn_norm_packed.bf16",
+      "bit_equal": 16384,
+      "elements": 16384,
+      "max_abs": 0.0,
+      "relative_l2": 0.0
+    },
+    {
+      "layer": 0,
+      "stage": "attn_conv.bf16",
+      "file": "layer0_attn_conv.bf16",
+      "bit_equal": 16384,
+      "elements": 16384,
+      "max_abs": 0.0,
+      "relative_l2": 0.0
+    },
+    {
+      "layer": 0,
+      "stage": "q.f32",
+      "file": "layer0_q.f32",
+      "bit_equal": 16375,
+      "elements": 16384,
+      "max_abs": 6.103515625e-05,
+      "relative_l2": 1.6058554280882215e-08
+    },
+    {
+      "layer": 0,
+      "stage": "attention.bf16",
+      "file": "layer0_attention.bf16",
+      "bit_equal": 16261,
+      "elements": 16384,
+      "max_abs": 0.03125,
+      "relative_l2": 0.00026590222967118923
+    },
+    {
+      "layer": 0,
+      "stage": "mlp_norm_packed.bf16",
+      "file": "layer0_mlp_norm_packed.bf16",
+      "bit_equal": 13838,
+      "elements": 16384,
+      "max_abs": 0.0078125,
+      "relative_l2": 0.00029840394244671137
+    },
+    {
+      "layer": 0,
+      "stage": "mlp_conv.bf16",
+      "file": "layer0_mlp_conv.bf16",
+      "bit_equal": 12774,
+      "elements": 16384,
+      "max_abs": 0.00390625,
+      "relative_l2": 0.0011064840997217149
+    },
+    {
+      "layer": 0,
+      "stage": "mlp_output.f32",
+      "file": "layer0_mlp_output.f32",
+      "bit_equal": 9491,
+      "elements": 16384,
+      "max_abs": 0.5,
+      "relative_l2": 0.0021750564173506183
+    },
+    {
+      "layer": 0,
+      "stage": "next_attention_or_final_norm",
+      "file": "layer1_attn_norm_packed.bf16",
+      "bit_equal": 11142,
+      "elements": 16384,
+      "max_abs": 0.00390625,
+      "relative_l2": 0.0005269939790651186
+    },
+    {
+      "layer": 1,
+      "stage": "attn_norm_packed.bf16",
+      "file": "layer1_attn_norm_packed.bf16",
+      "bit_equal": 11142,
+      "elements": 16384,
+      "max_abs": 0.00390625,
+      "relative_l2": 0.0005269939790651186
+    },
+    {
+      "layer": 1,
+      "stage": "attn_conv.bf16",
+      "file": "layer1_attn_conv.bf16",
+      "bit_equal": 9392,
+      "elements": 16384,
+      "max_abs": 0.0078125,
+      "relative_l2": 0.002234107135416235
+    },
+    {
+      "layer": 1,
+      "stage": "q.f32",
+      "file": "layer1_q.f32",
+      "bit_equal": 10514,
+      "elements": 16384,
+      "max_abs": 0.125,
+      "relative_l2": 0.0016147356599637763
+    },
+    {
+      "layer": 1,
+      "stage": "attention.bf16",
+      "file": "layer1_attention.bf16",
+      "bit_equal": 11524,
+      "elements": 16384,
+      "max_abs": 0.03125,
+      "relative_l2": 0.001727236037023828
+    },
+    {
+      "layer": 1,
+      "stage": "mlp_norm_packed.bf16",
+      "file": "layer1_mlp_norm_packed.bf16",
+      "bit_equal": 10367,
+      "elements": 16384,
+      "max_abs": 0.0078125,
+      "relative_l2": 0.0005710490566028609
+    },
+    {
+      "layer": 1,
+      "stage": "mlp_conv.bf16",
+      "file": "layer1_mlp_conv.bf16",
+      "bit_equal": 9033,
+      "elements": 16384,
+      "max_abs": 0.00390625,
+      "relative_l2": 0.0024758310130326205
+    },
+    {
+      "layer": 1,
+      "stage": "mlp_output.f32",
+      "file": "layer1_mlp_output.f32",
+      "bit_equal": 6702,
+      "elements": 16384,
+      "max_abs": 0.5,
+      "relative_l2": 0.003377471948035466
+    },
+    {
+      "layer": 1,
+      "stage": "next_attention_or_final_norm",
+      "file": "layer2_attn_norm_packed.bf16",
+      "bit_equal": 8305,
+      "elements": 16384,
+      "max_abs": 0.0078125,
+      "relative_l2": 0.0011409278346513946
+    },
+    {
+      "layer": 2,
+      "stage": "attn_norm_packed.bf16",
+      "file": "layer2_attn_norm_packed.bf16",
+      "bit_equal": 8305,
+      "elements": 16384,
+      "max_abs": 0.0078125,
+      "relative_l2": 0.0011409278346513946
+    },
+    {
+      "layer": 2,
+      "stage": "attn_conv.bf16",
+      "file": "layer2_attn_conv.bf16",
+      "bit_equal": 6953,
+      "elements": 16384,
+      "max_abs": 0.015625,
+      "relative_l2": 0.003420403442707607
+    },
+    {
+      "layer": 2,
+      "stage": "q.f32",
+      "file": "layer2_q.f32",
+      "bit_equal": 8492,
+      "elements": 16384,
+      "max_abs": 0.25,
+      "relative_l2": 0.002172414649505172
+    },
+    {
+      "layer": 2,
+      "stage": "attention.bf16",
+      "file": "layer2_attention.bf16",
+      "bit_equal": 9743,
+      "elements": 16384,
+      "max_abs": 0.0625,
+      "relative_l2": 0.0025646165756680844
+    },
+    {
+      "layer": 2,
+      "stage": "mlp_norm_packed.bf16",
+      "file": "layer2_mlp_norm_packed.bf16",
+      "bit_equal": 8214,
+      "elements": 16384,
+      "max_abs": 0.0078125,
+      "relative_l2": 0.0007276067979204673
+    },
+    {
+      "layer": 2,
+      "stage": "mlp_conv.bf16",
+      "file": "layer2_mlp_conv.bf16",
+      "bit_equal": 7038,
+      "elements": 16384,
+      "max_abs": 0.015625,
+      "relative_l2": 0.003528217518308618
+    },
+    {
+      "layer": 2,
+      "stage": "mlp_output.f32",
+      "file": "layer2_mlp_output.f32",
+      "bit_equal": 5933,
+      "elements": 16384,
+      "max_abs": 1.0,
+      "relative_l2": 0.004298151821771051
+    },
+    {
+      "layer": 2,
+      "stage": "next_attention_or_final_norm",
+      "file": "layer3_attn_norm_packed.bf16",
+      "bit_equal": 6824,
+      "elements": 16384,
+      "max_abs": 0.015625,
+      "relative_l2": 0.0018210286761354568
+    },
+    {
+      "layer": 3,
+      "stage": "attn_norm_packed.bf16",
+      "file": "layer3_attn_norm_packed.bf16",
+      "bit_equal": 6824,
+      "elements": 16384,
+      "max_abs": 0.015625,
+      "relative_l2": 0.0018210286761354568
+    },
+    {
+      "layer": 3,
+      "stage": "attn_conv.bf16",
+      "file": "layer3_attn_conv.bf16",
+      "bit_equal": 5456,
+      "elements": 16384,
+      "max_abs": 0.125,
+      "relative_l2": 0.004793050993788861
+    },
+    {
+      "layer": 3,
+      "stage": "q.f32",
+      "file": "layer3_q.f32",
+      "bit_equal": 7131,
+      "elements": 16384,
+      "max_abs": 2.0,
+      "relative_l2": 0.0028525436357682075
+    },
+    {
+      "layer": 3,
+      "stage": "attention.bf16",
+      "file": "layer3_attention.bf16",
+      "bit_equal": 9547,
+      "elements": 16384,
+      "max_abs": 0.0625,
+      "relative_l2": 0.0031064309396258345
+    },
+    {
+      "layer": 3,
+      "stage": "mlp_norm_packed.bf16",
+      "file": "layer3_mlp_norm_packed.bf16",
+      "bit_equal": 7333,
+      "elements": 16384,
+      "max_abs": 0.0078125,
+      "relative_l2": 0.0007765495602631223
+    },
+    {
+      "layer": 3,
+      "stage": "mlp_conv.bf16",
+      "file": "layer3_mlp_conv.bf16",
+      "bit_equal": 6729,
+      "elements": 16384,
+      "max_abs": 0.01171875,
+      "relative_l2": 0.004116771226402604
+    },
+    {
+      "layer": 3,
+      "stage": "mlp_output.f32",
+      "file": "layer3_mlp_output.f32",
+      "bit_equal": 5453,
+      "elements": 16384,
+      "max_abs": 2.0,
+      "relative_l2": 0.004902314169227422
+    },
+    {
+      "layer": 3,
+      "stage": "next_attention_or_final_norm",
+      "file": "layer4_attn_norm_packed.bf16",
+      "bit_equal": 6644,
+      "elements": 16384,
+      "max_abs": 0.03125,
+      "relative_l2": 0.0016255634412282417
+    },
+    {
+      "layer": 4,
+      "stage": "attn_norm_packed.bf16",
+      "file": "layer4_attn_norm_packed.bf16",
+      "bit_equal": 6644,
+      "elements": 16384,
+      "max_abs": 0.03125,
+      "relative_l2": 0.0016255634412282417
+    },
+    {
+      "layer": 4,
+      "stage": "attn_conv.bf16",
+      "file": "layer4_attn_conv.bf16",
+      "bit_equal": 5876,
+      "elements": 16384,
+      "max_abs": 0.125,
+      "relative_l2": 0.004620953552712453
+    },
+    {
+      "layer": 4,
+      "stage": "q.f32",
+      "file": "layer4_q.f32",
+      "bit_equal": 7161,
+      "elements": 16384,
+      "max_abs": 2.0,
+      "relative_l2": 0.0029215575234374787
+    },
+    {
+      "layer": 4,
+      "stage": "attention.bf16",
+      "file": "layer4_attention.bf16",
+      "bit_equal": 10260,
+      "elements": 16384,
+      "max_abs": 0.125,
+      "relative_l2": 0.0029608896297197507
+    },
+    {
+      "layer": 4,
+      "stage": "mlp_norm_packed.bf16",
+      "file": "layer4_mlp_norm_packed.bf16",
+      "bit_equal": 7366,
+      "elements": 16384,
+      "max_abs": 0.015625,
+      "relative_l2": 0.0006520257397719467
+    },
+    {
+      "layer": 4,
+      "stage": "mlp_conv.bf16",
+      "file": "layer4_mlp_conv.bf16",
+      "bit_equal": 7013,
+      "elements": 16384,
+      "max_abs": 0.015625,
+      "relative_l2": 0.0037311510501735396
+    },
+    {
+      "layer": 4,
+      "stage": "mlp_output.f32",
+      "file": "layer4_mlp_output.f32",
+      "bit_equal": 6937,
+      "elements": 16384,
+      "max_abs": 16.0,
+      "relative_l2": 0.0035361327793339632
+    },
+    {
+      "layer": 4,
+      "stage": "next_attention_or_final_norm",
+      "file": "final_norm_packed.bf16",
+      "bit_equal": 6759,
+      "elements": 14336,
+      "max_abs": 0.25,
+      "relative_l2": 0.0023327673594180703
+    }
+  ]
+}

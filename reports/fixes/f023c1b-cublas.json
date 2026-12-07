@@ -1,0 +1,40 @@
+{
+  "results": [
+    {
+      "mode": 0,
+      "different_from_archived": 0,
+      "total": 16384,
+      "relative_l2": 0,
+      "max_abs": 0
+    },
+    {
+      "mode": 1,
+      "different_from_archived": 2730,
+      "total": 16384,
+      "relative_l2": 0.00245726,
+      "max_abs": 0.0625
+    },
+    {
+      "mode": 2,
+      "different_from_archived": 2730,
+      "total": 16384,
+      "relative_l2": 0.00245726,
+      "max_abs": 0.0625
+    }
+  ],
+  "delta_diff_default_vs_disallow": 673,
+  "delta_diff_default_vs_fp32_output": 673,
+  "total_delta": 4096,
+  "modes": {
+    "0": "BF16 C, default math",
+    "1": "BF16 C, reduced-precision reduction disallowed",
+    "2": "FP32 C then BF16 cast"
+  },
+  "fixture_sha256": {
+    "observed.bf16": "5193a7680e0b7d4f411f8bc7404e1785e31f29f348a60f8701c54b920fea2445",
+    "base.bf16": "7b17b2f71d8b6678b05e4e512471d2f01a75472a7468d1062403dccc3dc9e8c5",
+    "weight.bf16": "25c593065e4b80e2fb3ceedc6f4a48bb08d29cd7511fb9794ae9640aa8106954",
+    "input.bf16": "443f345e462120593295d6fadf2bc501f1bd33ed5e854499a3188267d390f069"
+  },
+  "scope": "actual SM120 cublas GEMM (512,8,2048), same BF16 inputs and F023C archived convolution"
+}
