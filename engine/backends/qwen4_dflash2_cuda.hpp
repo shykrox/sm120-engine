@@ -7,10 +7,11 @@ namespace sm120 {
 struct Qwen4Dflash2Traffic {
     uint64_t weights_h2d=0, embedding_h2d=0, head_hidden_d2h=0, head_logits_h2d=0, captures=0;
 };
+struct Qwen4Dflash2Candidate { int token; double log_probability; };
 struct Qwen4Dflash2Trace {
     std::vector<int> tokens, candidates;
     std::vector<float> unary;
-    std::vector<uint16_t> selector_hidden, conditioning_input, conditioned, full_logits, head_input;
+    std::vector<uint16_t> selector_hidden, conditioning_input, conditioned, full_logits, head_input, layer_norms, first_layer_stages;
 };
 class Qwen4Weights;
 class Qwen4CudaHead;
@@ -28,7 +29,13 @@ public:
     std::vector<int> propose(int anchor, size_t position);
     // Discard later taps and rebuild draft KV from the retained sliding window.
     void rewind(size_t position);
+    // Publish a verified prefix, invalidating captures after it.
+    void commit_prefix(size_t position);
+    // Establish a prefetched prefix before the first speculative cycle.
+    void synchronize_prefix(size_t position);
+    void discard_uncommitted(size_t position);
     Qwen4Dflash2Trace propose_trace(int anchor, size_t position);
+    std::vector<Qwen4Dflash2Candidate> conditional_candidates(size_t slot, int predecessor);
     Qwen4Dflash2Traffic traffic() const;
     std::vector<uint16_t> prefix_cache(size_t position) const;
 };

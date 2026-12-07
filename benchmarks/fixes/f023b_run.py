@@ -8,7 +8,7 @@ from run_sglang import guard,run_guarded
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('binary',type=Path); p.add_argument('target',type=Path); p.add_argument('draft_pack',type=Path)
 p.add_argument('config',type=Path); p.add_argument('manifest',type=Path)
-p.add_argument('--prefix',type=int); p.add_argument('--memcheck',action='store_true'); p.add_argument('--timeout',type=int,default=1200)
+p.add_argument('--prefix',type=int); p.add_argument('--oracle-dump',action='store_true'); p.add_argument('--reverse',action='store_true'); p.add_argument('--memcheck',action='store_true'); p.add_argument('--timeout',type=int,default=1200)
 a=p.parse_args()
 if a.timeout<=0 or a.manifest.exists(): p.error('invalid timeout or manifest exists')
 binary,target,draft,config=(x.resolve(strict=True) for x in (a.binary,a.target,a.draft_pack,a.config))
@@ -23,4 +23,10 @@ if a.memcheck:
 else: cmd+=['--entrypoint',f'/binary/{binary.name}',guard.IMAGE]
 cmd += [f'/target/{target.name}',f'/draft/{draft.name}',f'/config/{config.name}']
 if a.prefix is not None: cmd.append(str(a.prefix))
+if a.oracle_dump:
+    if a.prefix is None: p.error('--oracle-dump requires --prefix')
+    cmd.append('--oracle-dump')
+if a.reverse:
+    if a.prefix is None: p.error('--reverse requires --prefix')
+    cmd.append('--reverse')
 raise SystemExit(run_guarded(cmd,name,a.manifest.resolve(),timeout_seconds=a.timeout))

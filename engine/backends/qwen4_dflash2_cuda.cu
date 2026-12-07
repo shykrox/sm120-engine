@@ -93,6 +93,7 @@ struct Rank {
 struct Qwen4CudaDflash2::Storage {
     speculative::DFlash2Config config;
     size_t capacity, ring, last_position = 0;
+    bool proposal_valid = false;
     std::vector<size_t> positions;
     std::vector<unsigned> masks;
     Rank rank;
@@ -141,20 +142,55 @@ std::vector<int> Qwen4CudaDflash2::propose(int anchor,size_t position) {
     if(position<state.last_position) throw std::logic_error("DFlash proposal requires rewind");
     if (anchor<0 || size_t(anchor)>=state.config.vocab) throw std::invalid_argument("invalid DFlash anchor");
     auto result=state.draft.propose(anchor,position,false).tokens;
-    state.last_position=position;
+    state.last_position=position; state.proposal_valid=true;
     return result;
 }
 Qwen4Dflash2Trace Qwen4CudaDflash2::propose_trace(int anchor,size_t position) {
     auto& state=*storage_; state.validate_prefix(position);
     if(position<state.last_position) throw std::logic_error("DFlash proposal requires rewind");
     if(anchor<0 || size_t(anchor)>=state.config.vocab) throw std::invalid_argument("invalid DFlash anchor");
-    auto result=state.draft.propose(anchor,position,true); state.last_position=position;
-    return {std::move(result.tokens),std::move(result.candidates),std::move(result.unary),std::move(result.selector_hidden),std::move(result.conditioning_input),std::move(result.conditioned),std::move(result.full_logits),std::move(result.head_input)};
+    auto result=state.draft.propose(anchor,position,true); state.last_position=position; state.proposal_valid=true;
+    return {std::move(result.tokens),std::move(result.candidates),std::move(result.unary),std::move(result.selector_hidden),std::move(result.conditioning_input),std::move(result.conditioned),std::move(result.full_logits),std::move(result.head_input),std::move(result.layer_norms),std::move(result.first_layer_stages)};
 }
 Qwen4Dflash2Traffic Qwen4CudaDflash2::traffic() const { return storage_->rank.traffic; }
 std::vector<uint16_t> Qwen4CudaDflash2::prefix_cache(size_t position) const {
     storage_->validate_prefix(position);
     return storage_->draft.prefix_cache(position);
+}
+std::vector<Qwen4Dflash2Candidate> Qwen4CudaDflash2::conditional_candidates(size_t slot,int predecessor) {
+    auto& state=*storage_;
+    if(!state.proposal_valid) throw std::logic_error("DFlash2 conditional candidates require a current proposal");
+    auto source=state.draft.conditional_candidates(slot,predecessor);
+    std::vector<Qwen4Dflash2Candidate> result; result.reserve(source.size());
+    for(auto x:source) result.push_back({x.token,x.log_probability});
+    return result;
+}
+void Qwen4CudaDflash2::discard_uncommitted(size_t position) {
+    auto& state=*storage_;
+    if(position<state.last_position || position>state.capacity)
+        throw std::invalid_argument("invalid DFlash uncommitted boundary");
+    for(size_t i=0;i<state.ring;++i)
+        if(state.positions[i]!=std::numeric_limits<size_t>::max() && state.positions[i]>=position) {
+            state.positions[i]=std::numeric_limits<size_t>::max(); state.masks[i]=0;
+        }
+}
+void Qwen4CudaDflash2::synchronize_prefix(size_t position) {
+    auto& state=*storage_;
+    if(state.last_position != 0) throw std::logic_error("DFlash prefix already synchronized");
+    state.validate_prefix(position);
+    discard_uncommitted(position);
+    state.draft.reset_conditioning(); state.last_position=position; state.proposal_valid=false;
+}
+void Qwen4CudaDflash2::commit_prefix(size_t position) {
+    auto& state=*storage_;
+    if(position<state.last_position || position-state.last_position>state.config.block_size)
+        throw std::invalid_argument("invalid DFlash commit prefix");
+    state.validate_prefix(position);
+    for(size_t i=0;i<state.ring;++i)
+        if(state.positions[i]!=std::numeric_limits<size_t>::max() && state.positions[i]>=position) {
+            state.positions[i]=std::numeric_limits<size_t>::max(); state.masks[i]=0;
+        }
+    state.last_position=position; state.proposal_valid=false;
 }
 void Qwen4CudaDflash2::rewind(size_t position) {
     auto& state=*storage_;
@@ -164,6 +200,6 @@ void Qwen4CudaDflash2::rewind(size_t position) {
         if(state.positions[i]!=std::numeric_limits<size_t>::max() && state.positions[i]>=position) {
             state.positions[i]=std::numeric_limits<size_t>::max(); state.masks[i]=0;
         }
-    state.draft.reset_conditioning(); state.last_position=position;
+    state.draft.reset_conditioning(); state.last_position=position; state.proposal_valid=false;
 }
 }

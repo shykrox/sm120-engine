@@ -1,6 +1,9 @@
 #include "qwen4_inference.hpp"
 #ifdef SM120_QWEN4_CUDA
 #include "qwen4_mtp_generation.hpp"
+#include "qwen4_dflash2_generation.hpp"
+#include "../backends/qwen4_dflash2_cuda.hpp"
+#include "../speculative/dflash2_config.hpp"
 #endif
 
 #include <bit>
@@ -438,12 +441,53 @@ static int run_f022_mtp(int argc, char** argv, bool resident_mtp = false) {
               << ",\"prefill_ms\":" << result.prefill_ms << ",\"decode_ms\":" << result.decode_ms << "}\n";
     return 0;
 }
+class F023cTap final : public sm120::Qwen4AttentionTap {
+    sm120::Qwen4CudaDflash2& draft_;
+public:
+    explicit F023cTap(sm120::Qwen4CudaDflash2& draft):draft_(draft) {}
+    bool wants(size_t layer) const override { return layer==20 || layer==24 || layer==28 || layer==32 || layer==36; }
+    void capture(size_t position,size_t layer,sm120::Qwen4DeviceActivation input) override { draft_.capture(layer,position,input); }
+};
+static int run_f023c_dflash2(int argc,char** argv) {
+    if(argc<7) throw std::invalid_argument("generate-f023c-dflash2 requires TARGET BASALT CONFIG COUNT TOKEN_ID...");
+    const size_t count=natural(argv[5]); if(!count) throw std::invalid_argument("DFlash2 generation count must be positive");
+    std::vector<uint64_t> input; for(int i=6;i<argc;++i) input.push_back(natural(argv[i]));
+    sm120::Qwen4Weights pack(argv[2],sm120::Qwen4Weights::Tensor::embedding);
+    const size_t depth=pack.configuration().at("num_hidden_layers").integer();
+    const size_t maximum=pack.configuration().at("max_position_embeddings").integer();
+    if(input.size()>maximum || count>maximum-input.size()) throw std::out_of_range("DFlash2 request exceeds model context");
+    auto config=sm120::detail::parse(sm120::detail::read_text(argv[4]));
+    auto dc=sm120::speculative::DFlash2Config::read_qwen4(config,pack.hidden_size(),pack.vocab_size(),depth);
+    sm120::Model weights(argv[3],45359300608ULL,790326352ULL,config);
+    std::array<std::vector<size_t>,2> placement; for(size_t i=0;i<depth;++i) placement[i%2].push_back(i);
+    sm120::Qwen4CudaExperts rank0(pack,0,placement[0],true),rank1(pack,1,placement[1],true);
+    sm120::Qwen4CpuGraph graph(pack,depth,&rank0,&rank1,true,true,true,true);
+    graph.use_cuda_recurrence_tp2(true); graph.use_cuda_hc_tp2(true); graph.use_cuda_device_route(true,true);
+    graph.use_cuda_residuals(); graph.use_cuda_gdn_device(); graph.use_cuda_qsa_tp2(input.size()+count+8,true);
+    sm120::Qwen4Head head(pack); sm120::Qwen4TokenPolicy policy(pack); const size_t rows=head.projection().rows;
+    sm120::Qwen4CudaHead left(head,0,0,rows/2),right(head,1,rows/2,rows-rows/2);
+    sm120::Qwen4CudaDflash2 draft(pack,weights,dc,left,right,input.size()+count+8,0);
+    F023cTap tap(draft);graph.set_attention_tap(&tap);
+    auto project=[&](const std::vector<float>& residual) {auto x=head.collapse(residual);auto a=left.project(x),b=right.project(x);a.insert(a.end(),b.begin(),b.end());return a;};
+    auto greedy=[&](const std::vector<float>& logits){return uint64_t(policy.greedy(logits));};
+    auto stop=[&](uint64_t id){return std::ranges::find(policy.stop_ids,id)!=policy.stop_ids.end();};
+    auto out=sm120::qwen4_generate_dflash2(graph,draft,input,count,project,greedy,stop);
+    std::cout << "{\"backend\":\"f023c-experimental-dflash2\",\"token_ids\":";array(input);
+    std::cout << ",\"generated_ids\":";array(out.ids);
+    std::cout << ",\"cycles\":" << out.cycles << ",\"proposed\":" << out.proposed << ",\"accepted\":" << out.accepted
+              << ",\"direct_restores\":" << out.direct_restores << ",\"replay_rollbacks\":" << out.replay_rollbacks
+              << ",\"prefill_ms\":" << out.prefill_ms << ",\"draft_ms\":" << out.draft_ms
+              << ",\"verify_ms\":" << out.verification_ms << ",\"transaction_ms\":" << out.transaction_ms
+              << ",\"maintenance_ms\":" << out.maintenance_ms << ",\"decode_ms\":" << out.decode_ms << "}\n";
+    return 0;
+}
 #endif
 
 int main(int argc, char** argv) try {
     using Weights = sm120::Qwen4Weights;
     const std::string_view operation = argc > 1 ? argv[1] : "";
 #ifdef SM120_QWEN4_CUDA
+    if (operation == "generate-f023c-dflash2") return run_f023c_dflash2(argc, argv);
     if (operation == "generate-f022-mtp") return run_f022_mtp(argc, argv);
     if (operation == "generate-f022b-mtp") return run_f022_mtp(argc, argv, true);
 #endif

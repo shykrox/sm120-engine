@@ -111,9 +111,10 @@ static double check_conditioner(const Model& model, const Qwen4Dflash2Trace& tra
     return relative;
 }
 int main(int argc,char** argv) {
-    if(argc!=4 && argc!=5) return 2;
+    if(argc<4 || argc>6) return 2;
     try {
-        const size_t prefix=argc==5 ? std::stoull(argv[4]) : 1;
+        const size_t prefix=argc>=5 ? std::stoull(argv[4]) : 1;
+        const bool dump=argc==6 && std::string_view(argv[5])=="--oracle-dump";
         if(!prefix || prefix>2050) throw std::invalid_argument("invalid test prefix");
         Qwen4Weights pack(argv[1],Qwen4Weights::Tensor::embedding);
         auto config=detail::parse(detail::read_text(argv[3]));
@@ -147,6 +148,7 @@ int main(int argc,char** argv) {
         const auto end=std::chrono::steady_clock::now();
         const auto cache_before=draft.prefix_cache(graph.position());
         graph.step(size_t(first.front()));
+        draft.commit_prefix(graph.position());
         (void)draft.propose(first.front(),graph.position());
         bool stale=false;
         try { (void)draft.propose(anchor,graph.position()-1); } catch(const std::logic_error&) { stale=true; }
@@ -163,6 +165,18 @@ int main(int argc,char** argv) {
         std::cout << "actual Qwen4 target taps DFlash2 prefix=" << prefix << " anchor=" << anchor
                   << " draft_ms=" << std::chrono::duration<double,std::milli>(end-start).count() << " ids=";
         for(int token:first) std::cout << token << ',';
+        if(dump) {
+            if(prefix!=1) throw std::invalid_argument("oracle dump requires prefix 1");
+            auto a=pack.embedding_row(size_t(anchor)), m=pack.embedding_row(draft_config.mask_token);
+            auto print16=[](const auto& values) { std::cout << '[';size_t i=0;for(auto v:values)std::cout << (i++?",":"") << v;std::cout << ']'; };
+            std::vector<uint16_t> ab(a.size()),mb(m.size());
+            for(size_t i=0;i<a.size();++i) {ab[i]=uint16_t(std::bit_cast<uint32_t>(round_bf16(a[i]))>>16);mb[i]=uint16_t(std::bit_cast<uint32_t>(round_bf16(m[i]))>>16);}
+            std::cout << "F023C_ORACLE_JSON={\"features\":";print16(trace.conditioning_input);
+            std::cout << ",\"anchor_embedding\":";print16(ab);
+            std::cout << ",\"mask_embedding\":";print16(mb);
+            std::cout << ",\"layer_norms\":";print16(trace.layer_norms);
+            std::cout << ",\"first_layer_stages\":";print16(trace.first_layer_stages);std::cout << "}\n";
+        }
         const auto traffic=draft.traffic();
         std::cout << " weights_h2d=" << traffic.weights_h2d << " embedding_h2d=" << traffic.embedding_h2d
                   << " head_hidden_d2h=" << traffic.head_hidden_d2h << " head_logits_h2d=" << traffic.head_logits_h2d

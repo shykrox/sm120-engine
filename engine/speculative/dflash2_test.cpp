@@ -13,7 +13,7 @@ int main(int argc, char** argv) {
     assert(config.prefix_start(2055) == 8);
     assert(config.window_start(32, 7) == 0);
     assert(config.window_start(2048, 7) == 8);
-    assert(!config.causal);
+    assert(!config.causal && config.conditioning_batch == 64);
     assert(config.block_size == 8);
     assert(config.mask_token == 151669);
     bool incompatible = false;

@@ -273,12 +273,30 @@ __global__ void select_path(const BF16* hidden, const BF16* predecessor, const B
     }
 }
 
+// Outgoing scores for a specific predecessor and speculative slot.
+__global__ void outgoing_scores(const BF16* hidden, const BF16* predecessor, const BF16* successor,
+                                const int* ids, const float* unary, float* output, int previous,
+                                size_t rank, int top_k, size_t slot) {
+    const int candidate=threadIdx.x/warp, lane=threadIdx.x%warp;
+    if(candidate>=top_k) return;
+    const size_t offset=slot*top_k+candidate;
+    const int id=ids[offset]; float dot=0;
+    if(id>=0) for(size_t i=lane;i<rank;i+=warp) {
+        const float interaction=rounded(__bfloat162float(predecessor[size_t(previous)*rank+i]) *
+                                        __bfloat162float(hidden[slot*rank+i]));
+        dot=fmaf(interaction,__bfloat162float(successor[size_t(id)*rank+i]),dot);
+    }
+    dot=rounded(warp_reduce(dot));
+    if(!lane) output[candidate]=id>=0 ? unary[offset]+dot : -CUDART_INF_F;
+}
+
+struct ConditionalCandidate { int token; double log_probability; };
 struct Proposal {
     std::vector<int> tokens;
     std::vector<int> candidates;
     std::vector<float> unary;
     std::vector<uint16_t> selector_hidden;
-    std::vector<uint16_t> conditioning_input, conditioned, full_logits, head_input;
+    std::vector<uint16_t> conditioning_input, conditioned, full_logits, head_input, layer_norms, first_layer_stages;
 };
 
 template<class Rank> class Runtime {
@@ -303,7 +321,7 @@ template<class Rank> class Runtime {
     Device<BF16> conditioner, hidden_norm, final_norm, projection, predecessor, successor;
     Device<BF16> captures, context, residual, norm, conv, update, delta, query, rotated, key, value;
     Device<BF16> gate, up, logits, selector_hidden;
-    Device<float> frequency, scores, unary;
+    Device<float> frequency, scores, unary, outgoing;
     Device<float2> coefficients;
     Device<int> candidate_ids, predictions, tile_ids;
 
@@ -336,7 +354,7 @@ template<class Rank> class Runtime {
         // Rows after the logical end may contain target scratch from rejected proposals.
         for (size_t start = std::max(materialized, c.prefix_start(position)); start < position;) {
             const size_t slot = start % ring;
-            const size_t count = std::min({block_rows, ring - slot, position - start});
+            const size_t count = std::min({block_rows, c.conditioning_batch, ring - slot, position - start});
             project(captures.get() + slot * feature_width, conditioner.get(), context.get(),
                     count, c.hidden, feature_width);
             normalize<<<count, block, 0, stream>>>(context.get(), hidden_norm.get(), context.get(), c.hidden, c.epsilon);
@@ -418,6 +436,7 @@ public:
         frequency = allocate<float>(c.dim / 2);
         scores = allocate<float>(c.block_size * c.heads * ring);
         unary = allocate<float>((c.block_size - 1) * c.top_k);
+        outgoing = allocate<float>(c.top_k);
         coefficients = allocate<float2>(block_rows * (c.dim / 2));
         candidate_ids = allocate<int>((c.block_size - 1) * c.top_k);
         if (candidate_tiles)
@@ -464,10 +483,38 @@ public:
         check(cudaGetLastError(), "capture DFlash2 target boundary");
     }
 
+    std::vector<ConditionalCandidate> conditional_candidates(size_t slot,int previous) {
+        if(slot>=c.block_size-1 || previous<0 || size_t(previous)>=c.vocab)
+            throw std::invalid_argument("invalid DFlash2 conditional candidate request");
+        rank.select();
+        outgoing_scores<<<1,c.top_k*warp,0,stream>>>(selector_hidden.get(),predecessor.get(),successor.get(),
+            candidate_ids.get(),unary.get(),outgoing.get(),previous,c.rank,int(c.top_k),slot);
+        check(cudaGetLastError(),"score DFlash2 outgoing candidates");
+        std::vector<float> raw(c.top_k); std::vector<int> ids(c.top_k);
+        check(cudaMemcpyAsync(raw.data(),outgoing.get(),raw.size()*sizeof(float),cudaMemcpyDeviceToHost,stream),"read conditional scores");
+        check(cudaMemcpyAsync(ids.data(),candidate_ids.get()+slot*c.top_k,ids.size()*sizeof(int),cudaMemcpyDeviceToHost,stream),"read conditional candidates");
+        check(cudaStreamSynchronize(stream),"finish conditional scoring");
+        double maximum=-std::numeric_limits<double>::infinity();
+        for(size_t i=0;i<raw.size();++i) if(ids[i]>=0 && std::isfinite(raw[i])) maximum=std::max(maximum,double(raw[i]));
+        if(!std::isfinite(maximum)) throw std::runtime_error("no finite DFlash2 candidate scores");
+        double sum=0; for(size_t i=0;i<raw.size();++i) if(ids[i]>=0 && std::isfinite(raw[i])) sum+=std::exp(double(raw[i])-maximum);
+        const double normalizer=maximum+std::log(sum);
+        std::vector<ConditionalCandidate> result;
+        for(size_t i=0;i<raw.size();++i) if(ids[i]>=0 && std::isfinite(raw[i])) result.push_back({ids[i],double(raw[i])-normalizer});
+        return result;
+    }
+
     Proposal propose(int anchor, size_t position, bool trace) {
         rank.select();
         condition(position);
         const size_t count = c.block_size, slots = count - 1;
+        std::vector<uint16_t> trace_layers;
+        if(trace) trace_layers.resize(c.layers*count*c.hidden);
+        std::vector<uint16_t> trace_stages;
+        if(trace) trace_stages.resize(8*count*c.hidden);
+        const auto stage=[&](size_t index,const BF16* source) {
+            if(trace) check(cudaMemcpyAsync(trace_stages.data()+index*count*c.hidden,source,count*c.hidden*sizeof(BF16),cudaMemcpyDeviceToHost,stream), "trace DFlash stage");
+        };
         const size_t base = c.prefix_start(position), length = position - base + count;
         if constexpr (requires { rank.embed_draft(anchor, int(c.mask_token), residual.get(), c.hidden, count); }) {
             rank.embed_draft(anchor, int(c.mask_token), residual.get(), c.hidden, count);
@@ -477,10 +524,13 @@ public:
         }
         positions(position, count);
         normalize<<<count, block, 0, stream>>>(residual.get(), layers.front().pre.get(), norm.get(), c.hidden, c.epsilon);
+        stage(0,norm.get());
         for (size_t i = 0; i < layers.size(); ++i) {
             const auto& layer = layers[i];
             apply_conv(layer.attention_conv, norm.get(), conv.get(), 0);
+            if(i==0) stage(1,conv.get());
             project(conv.get(), layer.q.get(), query.get(), count, c.hidden, c.hidden);
+            if(i==0) stage(2,query.get());
             normalize_rotate<<<dim3(c.heads, count), block, 0, stream>>>(
                 query.get(), layer.qnorm.get(), rotated.get(), coefficients.get(), c.dim, c.epsilon, 0, count);
             write_kv(layer, conv.get(), position, count);
@@ -490,18 +540,24 @@ public:
             sm120::resident::softmax<<<count * c.heads, block, 0, stream>>>(scores.get(), length);
             attention_values<<<count * c.heads, block, 0, stream>>>(
                 scores.get(), layer.values.get(), conv.get(), c.dim, c.kv_heads, c.heads / c.kv_heads, base, length, ring);
+            if(i==0) stage(3,conv.get());
             project(conv.get(), layer.o.get(), update.get(), count, c.hidden, c.hidden);
             apply_conv(layer.attention_conv, update.get(), conv.get(), 1);
             normalize<<<count, block, 0, stream>>>(
                 conv.get(), layer.post.get(), norm.get(), c.hidden, c.epsilon, residual.get());
+            if(i==0) stage(4,norm.get());
             apply_conv(layer.mlp_conv, norm.get(), conv.get(), 0);
+            if(i==0) stage(5,conv.get());
             project(conv.get(), layer.gate.get(), gate.get(), count, c.intermediate, c.hidden);
             project(conv.get(), layer.up.get(), up.get(), count, c.intermediate, c.hidden);
             swiglu<<<grid(count * c.intermediate), block, 0, stream>>>(gate.get(), up.get(), count * c.intermediate);
             project(gate.get(), layer.down.get(), update.get(), count, c.hidden, c.intermediate);
+            if(i==0) stage(6,update.get());
             apply_conv(layer.mlp_conv, update.get(), conv.get(), 1);
             const auto* weight = i + 1 == layers.size() ? final_norm.get() : layers[i + 1].pre.get();
             normalize<<<count, block, 0, stream>>>(conv.get(), weight, norm.get(), c.hidden, c.epsilon, residual.get());
+            if(i==0) stage(7,norm.get());
+            if(trace) check(cudaMemcpyAsync(trace_layers.data()+i*count*c.hidden,norm.get(),count*c.hidden*sizeof(BF16),cudaMemcpyDeviceToHost,stream), "trace DFlash layer norms");
         }
         const auto* hidden = norm.get() + c.hidden;
         if constexpr (requires { rank.project_draft_logits(hidden, logits.get(), slots, c.vocab, c.hidden); }) {
@@ -524,7 +580,7 @@ public:
             candidate_ids.get(), unary.get(), predictions.get(), anchor, c.rank, int(c.top_k), slots);
         check(cudaGetLastError(), "launch DFlash2 backbone and selector");
         check(cudaStreamSynchronize(stream), "complete DFlash2 draft proposal");
-        Proposal result{std::vector<int>(slots), {}, {}, {}, {}, {}, {}, {}};
+        Proposal result{std::vector<int>(slots), {}, {}, {}, {}, {}, {}, {}, std::move(trace_layers), std::move(trace_stages)};
         check(cudaMemcpy(result.tokens.data(), predictions.get(), slots * sizeof(int), cudaMemcpyDeviceToHost),
               "return DFlash2 proposal IDs");
         if (std::any_of(result.tokens.begin(), result.tokens.end(), [](int id) { return id < 0; }))

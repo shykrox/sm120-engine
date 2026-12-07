@@ -10,6 +10,7 @@ struct DFlash2Config {
     float epsilon, theta;
     std::vector<std::size_t> boundaries;
     bool causal = false;
+    size_t conditioning_batch = 64;
 
     static DFlash2Config read(const detail::Json& json, std::size_t target_hidden,
                               std::size_t target_vocab, std::size_t target_layers) {
@@ -93,6 +94,8 @@ struct DFlash2Config {
         const auto& causal = json.at("is_causal");
         if (causal.type != detail::Json::boolean) throw std::runtime_error("invalid Qwen4 DFlash2 causal flag");
         result.causal = causal.text == "true";
+        // Make the BF16 draft KV independent of speculative commit segmentation.
+        result.conditioning_batch = 1;
         return result;
     }
 
