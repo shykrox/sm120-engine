@@ -143,3 +143,7 @@ Le bloc MTP Feyd89 est exécuté par le moteur avec les poids d'origine, en W4A1
 ## Correctif F023 — en cours
 
 Le checkpoint RadixArk BF16 a été identifié sans duplication et le lecteur de section ainsi qu'un constructeur d'arbre conditionnel ont des tests locaux. Les captures HC, le draft Qwen4 complet et le vérificateur arborescent restent à intégrer : aucune génération DFlash2 n'est qualifiée. [État et blocages](reports/fixes/f023.md)
+
+## Correctif F023B — forward expérimental
+
+Les cinq captures HC réelles alimentent le draft RadixArk BF16 sur CUDA ; sept propositions causales sont produites avec les embeddings Q8 et la tête Q6 cibles. Le test court, la fenêtre 2050, le rejeu du cache et des contrôles CPU ciblés passent. La comparaison indépendante couche par couche et la qualification générale restent ouvertes. [Rapport](reports/fixes/f023b.md)

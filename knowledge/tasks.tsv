@@ -138,3 +138,4 @@ F019B-MOE	cuda_kernel_specialist	Review	reports/fixes/f019b.md	Chemin HC-MoE dev
 F019C-PIPELINE	cuda_kernel_specialist	Review	reports/fixes/f019c.md	Pipeline multi-token résident expérimental sur 40 couches ; poursuivre qualification de prompts et états en contexte étendu
 F022-MTP	speculative_decoding_specialist	Review	reports/fixes/f022.md	Draft MTP W4A16 expérimental à une proposition intégré ; parité MTP de référence et profondeurs 2/4 restent ouvertes
 F023-DFLASH2	speculative_decoding_specialist	Review	reports/fixes/f023.md	Section BF16 RadixArk vérifiée et lue sans copie ; captures HC, exécution draft Qwen4 et vérificateur arborescent non intégrés
+F023B-DFLASH2	speculative_decoding_specialist	Review	reports/fixes/f023b.md	Forward réel expérimental sur captures HC, tête Q6 et embeddings Q8 ; oracle complet cinq couches et qualification fenêtre restent ouverts

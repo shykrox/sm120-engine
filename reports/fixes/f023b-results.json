@@ -1,0 +1,209 @@
+{
+  "base": "7edad54db2dce8d747ca50ff69413d60bb3ae80c",
+  "note": "Manifest HEAD refers to the worktree parent; tests were built from uncommitted F023B source.",
+  "runs": {
+    "final3-short": {
+      "log_sha256": "3f8c599e924b5f85cc0b2c41c9e362d1a1cd8a2d187dc16fe2d4ec8eaaf22196",
+      "output": [
+        "actual Qwen4 target taps DFlash2 prefix=1 anchor=11 draft_ms=39.8202 ids=328,65,11,874,1716,8302,2569, weights_h2d=790317568 embedding_h2d=24576 head_hidden_d2h=86016 head_logits_h2d=10429440 captures=10 conditioner_rel_l2=0 candidate_logit_max_abs=0 candidate_logit_rms=0 valid_kv_exact replay independent_selector PASS"
+      ],
+      "command": [
+        "podman",
+        "run",
+        "--rm",
+        "--name",
+        "f023b-3b711039",
+        "--network=none",
+        "--pull=never",
+        "--read-only",
+        "--cap-drop=ALL",
+        "--device",
+        "nvidia.com/gpu=all",
+        "-v",
+        "/srv/ai/research/sm120-engine/engine/build/f023b:/binary:ro,z",
+        "-v",
+        "/srv/ai/models/qwen4-35b-a3b-capy-flash-9b2eaac5:/target:ro,z",
+        "-v",
+        "/srv/ai/models/qwen4-35b-a3b-shockem-basalt-637d4340:/draft:ro,z",
+        "-v",
+        "/srv/ai/research/sm120-engine/engine/speculative:/config:ro,z",
+        "--entrypoint",
+        "/binary/test-qwen4-f023b-forward",
+        "711046230a9bffebb05cffe74b3b2d83f33ff16dc40e61e1d83ba1e71bc1ff60",
+        "/target/qwen4_35b_a3b_nvfp4_a16_vision.ninfer",
+        "/draft/Qwen4-35B-A3B-Uncensored-NVFP4.basalt",
+        "/config/qwen4_dflash2_config.json"
+      ],
+      "git_head": "67b08d6961409884b48d526ebf9cf514eaf809ec",
+      "returncode": 0,
+      "container_removed": true,
+      "timeout_seconds": 1200,
+      "peak_gpu_mib": [
+        13175,
+        12006
+      ]
+    },
+    "final4-window": {
+      "log_sha256": "02c7b623c43a70eb7a17d14d9de21b308a2bc14091f44715b7714bcf4944d2e0",
+      "output": [
+        "actual Qwen4 target taps DFlash2 prefix=2050 anchor=78768 draft_ms=44.5339 ids=178499,78768,78768,78768,78768,178499,178499, weights_h2d=790317568 embedding_h2d=24576 head_hidden_d2h=86016 head_logits_h2d=10429440 captures=10255 conditioner_rel_l2=-1 candidate_logit_max_abs=0 candidate_logit_rms=0 valid_kv_exact replay independent_selector PASS"
+      ],
+      "command": [
+        "podman",
+        "run",
+        "--rm",
+        "--name",
+        "f023b-df24376a",
+        "--network=none",
+        "--pull=never",
+        "--read-only",
+        "--cap-drop=ALL",
+        "--device",
+        "nvidia.com/gpu=all",
+        "-v",
+        "/srv/ai/research/sm120-engine/engine/build/f023b:/binary:ro,z",
+        "-v",
+        "/srv/ai/models/qwen4-35b-a3b-capy-flash-9b2eaac5:/target:ro,z",
+        "-v",
+        "/srv/ai/models/qwen4-35b-a3b-shockem-basalt-637d4340:/draft:ro,z",
+        "-v",
+        "/srv/ai/research/sm120-engine/engine/speculative:/config:ro,z",
+        "--entrypoint",
+        "/binary/test-qwen4-f023b-forward",
+        "711046230a9bffebb05cffe74b3b2d83f33ff16dc40e61e1d83ba1e71bc1ff60",
+        "/target/qwen4_35b_a3b_nvfp4_a16_vision.ninfer",
+        "/draft/Qwen4-35B-A3B-Uncensored-NVFP4.basalt",
+        "/config/qwen4_dflash2_config.json",
+        "2050"
+      ],
+      "git_head": "67b08d6961409884b48d526ebf9cf514eaf809ec",
+      "returncode": 0,
+      "container_removed": true,
+      "timeout_seconds": 1800,
+      "peak_gpu_mib": [
+        13237,
+        12124
+      ]
+    },
+    "final3-taps": {
+      "log_sha256": "a45acfcad6a79f49a7f4892a2d8812def561040a3f70b9fdc96912f0d5b52be9",
+      "output": [
+        "five actual HC taps, bitwise replay and error rollback PASS"
+      ],
+      "command": [
+        "podman",
+        "run",
+        "--rm",
+        "--name",
+        "m13-check-50e79c1a",
+        "--network=none",
+        "--pull=never",
+        "--read-only",
+        "--cap-drop=ALL",
+        "--device",
+        "nvidia.com/gpu=all",
+        "-v",
+        "/srv/ai/research/sm120-engine/engine/build/f023b:/binary:ro,z",
+        "-v",
+        "/srv/ai/models/qwen4-35b-a3b-capy-flash-9b2eaac5:/models:ro,z",
+        "--entrypoint",
+        "/binary/test-qwen4-f023b-taps",
+        "711046230a9bffebb05cffe74b3b2d83f33ff16dc40e61e1d83ba1e71bc1ff60",
+        "/models/qwen4_35b_a3b_nvfp4_a16_vision.ninfer"
+      ],
+      "git_head": "67b08d6961409884b48d526ebf9cf514eaf809ec",
+      "returncode": 0,
+      "container_removed": true,
+      "timeout_seconds": 1200,
+      "peak_gpu_mib": [
+        12243,
+        11858
+      ]
+    },
+    "mask": {
+      "log_sha256": "5e04e296423ce04ff2a34ff763adc0915acddbc4f6012e83ca62d20a87e7afb4",
+      "output": [
+        "causal and noncausal DFlash block masks PASS"
+      ],
+      "command": [
+        "podman",
+        "run",
+        "--rm",
+        "--name",
+        "m13-check-8718f3e0",
+        "--network=none",
+        "--pull=never",
+        "--read-only",
+        "--cap-drop=ALL",
+        "--device",
+        "nvidia.com/gpu=all",
+        "-v",
+        "/srv/ai/research/sm120-engine/engine/build/f023b:/binary:ro,z",
+        "-v",
+        "/srv/ai/models/qwen4-35b-a3b-capy-flash-9b2eaac5:/models:ro,z",
+        "--entrypoint",
+        "/binary/test-qwen4-f023b-mask",
+        "711046230a9bffebb05cffe74b3b2d83f33ff16dc40e61e1d83ba1e71bc1ff60",
+        "/models/qwen4_35b_a3b_nvfp4_a16_vision.ninfer"
+      ],
+      "git_head": "67b08d6961409884b48d526ebf9cf514eaf809ec",
+      "returncode": 0,
+      "container_removed": true,
+      "timeout_seconds": 1200,
+      "peak_gpu_mib": [
+        270,
+        4
+      ]
+    },
+    "final4-memcheck": {
+      "log_sha256": "b7f481b4b2f31217fddea85f9c5e1d142330c65ba6e863744877164f1d63b783",
+      "output": [
+        "========= COMPUTE-SANITIZER",
+        "actual Qwen4 target taps DFlash2 prefix=1 anchor=11 draft_ms=1025.67 ids=328,65,11,874,1716,8302,2569, weights_h2d=790317568 embedding_h2d=24576 head_hidden_d2h=86016 head_logits_h2d=10429440 captures=10 conditioner_rel_l2=0 candidate_logit_max_abs=0 candidate_logit_rms=0 valid_kv_exact replay independent_selector PASS",
+        "========= ERROR SUMMARY: 0 errors"
+      ],
+      "command": [
+        "podman",
+        "run",
+        "--rm",
+        "--name",
+        "f023b-b032f18c",
+        "--network=none",
+        "--pull=never",
+        "--read-only",
+        "--cap-drop=ALL",
+        "--device",
+        "nvidia.com/gpu=all",
+        "-v",
+        "/srv/ai/research/sm120-engine/engine/build/f023b:/binary:ro,z",
+        "-v",
+        "/srv/ai/models/qwen4-35b-a3b-capy-flash-9b2eaac5:/target:ro,z",
+        "-v",
+        "/srv/ai/models/qwen4-35b-a3b-shockem-basalt-637d4340:/draft:ro,z",
+        "-v",
+        "/srv/ai/research/sm120-engine/engine/speculative:/config:ro,z",
+        "--entrypoint",
+        "/usr/local/cuda/bin/compute-sanitizer",
+        "711046230a9bffebb05cffe74b3b2d83f33ff16dc40e61e1d83ba1e71bc1ff60",
+        "--tool",
+        "memcheck",
+        "--report-api-errors",
+        "no",
+        "--error-exitcode",
+        "42",
+        "/binary/test-qwen4-f023b-forward",
+        "/target/qwen4_35b_a3b_nvfp4_a16_vision.ninfer",
+        "/draft/Qwen4-35B-A3B-Uncensored-NVFP4.basalt",
+        "/config/qwen4_dflash2_config.json"
+      ],
+      "git_head": "67b08d6961409884b48d526ebf9cf514eaf809ec",
+      "returncode": 0,
+      "container_removed": true,
+      "timeout_seconds": 1200,
+      "peak_gpu_mib": [
+        13479,
+        12332
+      ]
+    }
+  }
+}
