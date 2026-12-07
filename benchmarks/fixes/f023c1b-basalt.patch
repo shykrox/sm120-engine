@@ -1,0 +1,475 @@
+Local diagnostic patch for Basalt 4b9700c3a438f5de12df57c228c42c9e7a12bd21
+
+MIT License
+
+Copyright (c) 2026 Jesús Gulfo
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -2841,3 +2841,9 @@
+     basalt_cpu_test(NAME direct_file_async_test COMMAND direct_file_async_test)
+   endif()
+ endif()
++
++# Pinned local diagnostic, only built when asked for as an explicit target.
++if(BUILD_TESTING AND BASALT_MODEL_QWEN4EXP)
++  add_executable(f023c1b_basalt_fixture EXCLUDE_FROM_ALL tests/models/qwen4exp/f023c1b_fixture.cpp)
++  target_link_libraries(f023c1b_basalt_fixture PRIVATE model_qwen4exp_engine ${_gpu_runtime_target})
++endif()
+--- a/include/basalt/models/qwen4exp/decode/dflash2.hpp
++++ b/include/basalt/models/qwen4exp/decode/dflash2.hpp
+@@ -34,6 +34,8 @@
+ #include <cuda_runtime.h>
+ 
+ #include <cstdint>
++#include <functional>
++#include <span>
+ #include <mutex>
+ #include <string>
+ #include <vector>
+@@ -53,6 +55,15 @@
+                           std::string& err);
+ };
+ 
++// Standalone diagnostic inputs and same-stream snapshots of the real draft kernels.
++struct Dflash2Fixture {
++    std::span<const float> embeddings;
++    std::span<const int32_t> context_pos3, draft_pos3;
++    std::span<const uint16_t> rings;
++    std::span<const float> logits;
++    std::function<void(int, const char*, const void*, size_t, const char*, cudaStream_t)> record;
++};
++
+ class Dflash2Drafter {
+ public:
+     Dflash2Drafter() = default;
+@@ -95,7 +106,8 @@
+ 
+     /// Context: tap rows [row0, row0 + n) of `lane` are positions pos .. pos + n - 1 of session `sess`.  Lane 1 runs on the
+     /// drafter's own stream and returns once it has run.
+-    bool commit(int lane, int sess, int row0, int n, int64_t pos, cudaStream_t s, std::string& err);
++    bool commit(int lane, int sess, int row0, int n, int64_t pos, cudaStream_t s, std::string& err,
++                const Dflash2Fixture* fixture = nullptr);
+     /// commit(0, sess, 0, n, ...) on the drafter's early stream once `after` has fired (a solo window's taps), and work
+     /// queued on `s` from now on waits for it.  The window's rejected rows land at positions the next draft's block
+     /// writes before it reads them (pos + kept onwards, fewer than a block), so a window's rows commit before the host
+@@ -107,7 +119,8 @@
+     bool commit_window(const int* sess, const int* row0, const int* n, const int64_t* pos, int count, cudaStream_t s,
+                        std::string& err);
+     /// A block from `anchor` at `pos` for session `sess`: its drafts land in pinned memory, read by `take` once `s` has run.
+-    bool draft(int sess, int32_t anchor, int64_t pos, cudaStream_t s, std::string& err);
++    bool draft(int sess, int32_t anchor, int64_t pos, cudaStream_t s, std::string& err,
++               const Dflash2Fixture* fixture = nullptr);
+     /// The last draft's tokens and chances (block - 1 of them, at most max_n); syncs `s`.
+     int take(cudaStream_t s, int32_t* ids, float* conf, int max_n);
+     /// Blocks for `count` sessions (count <= kBatchSlots), in passes of pass_slots() sessions: session sess[i]'s block
+--- a/src/models/qwen4exp/decode/dflash2.cpp
++++ b/src/models/qwen4exp/decode/dflash2.cpp
+@@ -550,7 +550,8 @@
+     return true;
+ }
+ 
+-bool Dflash2Drafter::commit(int lane, int sess, int row0, int n, int64_t pos, cudaStream_t s, std::string& err) {
++bool Dflash2Drafter::commit(int lane, int sess, int row0, int n, int64_t pos, cudaStream_t s, std::string& err,
++                              const Dflash2Fixture* fixture) {
+     if (n <= 0) return true;
+     if (lane < 0 || lane > 1 || sess < 0 || (size_t) sess >= rings_.size() || row0 < 0 || row0 + n > kTapRows) {
+         err = "dflash2: a commit outside the drafter's rows";
+@@ -566,16 +567,26 @@
+     int32_t* hp = ln.h_pos + (size_t) ln.at * 3;
+     ln.at += n;
+     for (int t = 0; t < n; ++t) hp[t * 3] = hp[t * 3 + 1] = hp[t * 3 + 2] = (int32_t) (pos + t);
++    if (fixture && !fixture->context_pos3.empty()) {
++        if (fixture->context_pos3.size() != (size_t) n * 3) { err = "fixture: context position shape"; return false; }
++        std::copy(fixture->context_pos3.begin(), fixture->context_pos3.end(), hp);
++    }
++    auto capture = [&](int layer, const char* name, const void* src, size_t count, const char* type) {
++        if (fixture && fixture->record) fixture->record(layer, name, src, count, type, s);
++    };
+     cudaMemcpyAsync(ln.pos3, hp, (size_t) n * 3 * 4, cudaMemcpyHostToDevice, s);
+     std::optional<kernels::PdlScope> pdl(std::in_place, true, true);
+     wg::pack(ln.taps + (size_t) row0 * K, K, K, n, ln.act, s);
++    capture(-1, "commit_taps", ln.act, (size_t) n * K, "bf16");
+     {
+         const Mat* w[1] = {&fc_};
+         const int64_t r[1] = {N};
+         float* y[1] = {ln.ctx};
+         gemm(w, r, y, 1, K, ln.act, n, ln.ws, s, kernels::q8mma::Table::Fc);
+     }
++    capture(-1, "commit_fc", ln.ctx, (size_t) n * N, "f32");
+     wg::norm_pack(ln.ctx, hidden_norm_, c_.eps, N, n, ln.act, nullptr, s);
++    capture(-1, "commit_norm", ln.act, (size_t) n * N, "bf16");
+     kernels::RopeSpec rope;
+     rope.rot = c_.head_dim;
+     rope.theta = c_.theta;
+@@ -586,7 +597,11 @@
+         for (int l = l0; l < l1; ++l) {
+             const Layer& D = L_[(size_t) l];
+             const Ring& rg = rings_[(size_t) sess][(size_t) l];
+-            kernels::attn_qk_prepare(nullptr, ln.kb + (size_t) (l - l0) * n * KV, ln.vb + (size_t) (l - l0) * n * KV, nullptr,
++            const float* k = ln.kb + (size_t) (l - l0) * n * KV;
++            const float* v = ln.vb + (size_t) (l - l0) * n * KV;
++            capture(l, "commit_k", k, (size_t) n * KV, "f32");
++            capture(l, "commit_v", v, (size_t) n * KV, "f32");
++            kernels::attn_qk_prepare(nullptr, k, v, nullptr,
+                                      D.k_norm, c_.eps, rope, ln.pos3, n, 0, c_.n_kv, nullptr, rg.k, rg.v, pos, s, c_.head_dim,
+                                      false, cap_);
+         }
+@@ -662,8 +677,9 @@
+     return true;
+ }
+ 
+-bool Dflash2Drafter::draft(int sess, int32_t anchor, int64_t pos, cudaStream_t s, std::string& err) {
+-    if (sess < 0 || (size_t) sess >= rings_.size() || head_ == nullptr) {
++bool Dflash2Drafter::draft(int sess, int32_t anchor, int64_t pos, cudaStream_t s, std::string& err,
++                             const Dflash2Fixture* fixture) {
++    if (sess < 0 || (size_t) sess >= rings_.size() || (head_ == nullptr && fixture == nullptr)) {
+         err = "dflash2: a draft for a session the drafter does not hold";
+         return false;
+     }
+@@ -674,19 +690,45 @@
+     const int groups = (int) (N / c_.conv_group);
+     h_meta_[0] = anchor;
+     for (int t = 0; t < B; ++t) h_meta_[1 + 3 * t] = h_meta_[2 + 3 * t] = h_meta_[3 + 3 * t] = (int32_t) (pos + t);
+-    if (!mask_x_set_) {   // the mask rows once: a draft gathers only its anchor
++    if (fixture && (fixture->embeddings.size() != (size_t) B * N || fixture->draft_pos3.size() != (size_t) B * 3 ||
++                    (!fixture->rings.empty() && fixture->rings.size_bytes() != ring_set_bytes()) ||
++                    (!fixture->logits.empty() && fixture->logits.size() != (size_t) D1 * sel_rows_) ||
++                    anchor < 0 || anchor >= sel_rows_)) {
++        err = "fixture: invalid draft tensor shape or anchor";
++        return false;
++    }
++    if (fixture) {
++        std::copy(fixture->draft_pos3.begin(), fixture->draft_pos3.end(), h_meta_ + 1);
++        if (!fixture->rings.empty()) {
++            // Session rings are one contiguous allocation in [layer][K/V][cell][head][channel] order.
++            if (cudaMemcpyAsync(rings_[(size_t) sess][0].k, fixture->rings.data(), fixture->rings.size_bytes(),
++                                cudaMemcpyHostToDevice, s) != cudaSuccess) {
++                err = "fixture: cache upload failed";
++                return false;
++            }
++        }
++        if (cudaMemcpyAsync(x_, fixture->embeddings.data(), fixture->embeddings.size_bytes(), cudaMemcpyHostToDevice, s) != cudaSuccess) {
++            err = "fixture: embedding upload failed";
++            return false;
++        }
++    } else if (!mask_x_set_) {
+         const std::vector<int32_t> mk((size_t) D1, c_.mask_id);
+         cudaMemcpyAsync(tok_ + 1, mk.data(), (size_t) D1 * 4, cudaMemcpyHostToDevice, s);
+         native_embed()->gather_dev(tok_ + 1, D1, mask_x_, s);
+         mask_x_set_ = true;
+     }
+-    // the anchor, then 3 positions a row, in one copy (the mask rows' ids at tok_ + 1 are used once, above)
+     cudaMemcpyAsync(tok_, h_meta_, (size_t) (1 + 3 * B) * 4, cudaMemcpyHostToDevice, s);
+     const int32_t* pos3 = tok_ + 1;
+-    // a window keeps drafts (scored tokens), then the anchor: the one kept token the rows may lack
+-    if (map_ != nullptr && !ctx_send(&anchor, 1, s, err)) return false;
+-    cudaMemcpyAsync(x_ + N, mask_x_, (size_t) D1 * N * 4, cudaMemcpyDeviceToDevice, s);
+-    native_embed()->gather_dev(tok_, 1, x_, s);
++    if (!fixture) {
++        if (map_ != nullptr && !ctx_send(&anchor, 1, s, err)) return false;
++        cudaMemcpyAsync(x_ + N, mask_x_, (size_t) D1 * N * 4, cudaMemcpyDeviceToDevice, s);
++        native_embed()->gather_dev(tok_, 1, x_, s);
++    }
++    auto capture = [&](int layer, const char* name, const void* src, size_t count, const char* type) {
++        if (fixture && fixture->record) fixture->record(layer, name, src, count, type, s);
++    };
++    capture(-1, "embeddings", x_, (size_t) B * N, "f32");
++    capture(-1, "draft_pos3", pos3, (size_t) B * 3, "i32");
+     kernels::WindowSegs segs;
+     segs.n = 1;
+     segs.row0[1] = B;
+@@ -698,23 +740,36 @@
+     for (int l = 0; l < c_.layers; ++l) {
+         const Layer& D = L_[(size_t) l];
+         const Ring& rg = rings_[(size_t) sess][(size_t) l];
++        capture(l, "input_residual", x_, (size_t) B * N, "f32");
+         // attention, between the convolution's two halves
+         wg::norm_pack(x_, D.attn_norm, c_.eps, N, B, act_, xn_, s);
++        capture(l, "attn_norm", xn_, (size_t) B * N, "f32");
++        capture(l, "attn_norm_packed", act_, (size_t) B * N, "bf16");
+         {
+             const Mat* w[1] = {&D.conv_a};
+             const int64_t r[1] = {4LL * groups};
+             float* y[1] = {dyn_};
+             gemm(w, r, y, 1, N, act_, B, lane_[0].ws, s);
+         }
++        capture(l, "attn_dynamic", dyn_, (size_t) B * 4 * groups, "f32");
+         kernels::dyn_conv2_bf16(xn_, dyn_, 4LL * groups, D.base_a, act_, B, N, c_.conv_group, s, &segs);
++        capture(l, "attn_conv", act_, (size_t) B * N, "bf16");
+         {
+             const Mat* w[3] = {&D.q, &D.k, &D.v};
+             const int64_t r[3] = {AQ, KV, KV};
+             float* y[3] = {q_, kb_, vb_};
+             gemm(w, r, y, 3, N, act_, B, lane_[0].ws, s);
+         }
++        capture(l, "q", q_, (size_t) B * AQ, "f32");
++        capture(l, "k", kb_, (size_t) B * KV, "f32");
++        capture(l, "v", vb_, (size_t) B * KV, "f32");
++        capture(l, "ring_k_before", rg.k, (size_t) cap_ * KV, "fp16");
++        capture(l, "ring_v_before", rg.v, (size_t) cap_ * KV, "fp16");
+         kernels::attn_qk_prepare(q_, kb_, vb_, D.q_norm, D.k_norm, c_.eps, rope, pos3, B, c_.n_head, c_.n_kv, qo_, rg.k, rg.v,
+                                  pos, s, c_.head_dim, false, cap_);
++        capture(l, "q_rope", qo_, (size_t) B * AQ, "f32");
++        capture(l, "ring_k_after", rg.k, (size_t) cap_ * KV, "fp16");
++        capture(l, "ring_v_after", rg.v, (size_t) cap_ * KV, "fp16");
+         kernels::GqaWindowSeg gs;
+         gs.k_cache = rg.k;
+         gs.v_cache = rg.v;
+@@ -728,40 +783,65 @@
+         // one segment: every split of the context the plain layout gives (a batch draft's many segments take the wide one)
+         kernels::gqa_window_attn_segs(qo_, c_.n_head, c_.n_kv, c_.head_dim, &gs, 1, att_scr_, att_cells_, nullptr, s, false,
+                                       static_cast<uint16_t*>(act_));
++        capture(l, "attention", act_, (size_t) B * AQ, "bf16");
+         {
+             const Mat* w[1] = {&D.o};
+             const int64_t r[1] = {N};
+             float* y[1] = {tmp_};
+             gemm(w, r, y, 1, AQ, act_, B, lane_[0].ws, s, kernels::q8mma::Table::Projection);
+         }
++        capture(l, "attn_output", tmp_, (size_t) B * N, "f32");
+         kernels::dyn_conv2_add(tmp_, dyn_ + 2 * groups, 4LL * groups, D.base_a + 2 * N, x_, B, N, c_.conv_group, s, &segs);
++        capture(l, "attn_residual", x_, (size_t) B * N, "f32");
+         // the MLP, likewise
+         wg::norm_pack(x_, D.post_norm, c_.eps, N, B, act_, xn_, s);
++        capture(l, "mlp_norm", xn_, (size_t) B * N, "f32");
++        capture(l, "mlp_norm_packed", act_, (size_t) B * N, "bf16");
+         {
+             const Mat* w[1] = {&D.conv_f};
+             const int64_t r[1] = {4LL * groups};
+             float* y[1] = {dyn_};
+             gemm(w, r, y, 1, N, act_, B, lane_[0].ws, s);
+         }
++        capture(l, "mlp_dynamic", dyn_, (size_t) B * 4 * groups, "f32");
+         kernels::dyn_conv2_bf16(xn_, dyn_, 4LL * groups, D.base_f, act_, B, N, c_.conv_group, s, &segs);
++        capture(l, "mlp_conv", act_, (size_t) B * N, "bf16");
+         {
+             const Mat* w[2] = {&D.gate, &D.up};
+             const int64_t r[2] = {c_.ff, c_.ff};
+             float* y[2] = {g_, u_};
+             gemm(w, r, y, 2, N, act_, B, lane_[0].ws, s, kernels::q8mma::Table::SwiGLU);
+         }
++        capture(l, "gate", g_, (size_t) B * c_.ff, "f32");
++        capture(l, "up", u_, (size_t) B * c_.ff, "f32");
+         kernels::swiglu_bf16(g_, u_, act_, B, c_.ff, c_.ff, s);
++        capture(l, "swiglu", act_, (size_t) B * c_.ff, "bf16");
+         {
+             const Mat* w[1] = {&D.down};
+             const int64_t r[1] = {N};
+             float* y[1] = {tmp_};
+             gemm(w, r, y, 1, c_.ff, act_, B, lane_[0].ws, s, kernels::q8mma::Table::Projection);
+         }
++        capture(l, "mlp_output", tmp_, (size_t) B * N, "f32");
+         kernels::dyn_conv2_add(tmp_, dyn_ + 2 * groups, 4LL * groups, D.base_f + 2 * N, x_, B, N, c_.conv_group, s, &segs);
++        capture(l, "output_residual", x_, (size_t) B * N, "f32");
+     }
+     // rows 1 .. B - 1: the head's candidates, the selector's projection, one path through them
+     wg::norm_pack(x_ + N, norm_, c_.eps, N, D1, act_, xn_, s);
+-    if (topk_scr_ != nullptr) {
++    capture(-1, "final_norm", xn_, (size_t) D1 * N, "f32");
++    capture(-1, "final_norm_packed", act_, (size_t) D1 * N, "bf16");
++    if (fixture) {
++        if (!fixture->logits.empty()) {
++            bool ok = true;
++            if (!logits_) logits_ = (float*) dev(fixture->logits.size_bytes(), ok);
++            if (!lp_scr_) lp_scr_ = (float*) dev(kernels::row_logprobs_scratch_floats(D1, (int) sel_rows_) * 4, ok);
++            if (!ok || cudaMemcpyAsync(logits_, fixture->logits.data(), fixture->logits.size_bytes(), cudaMemcpyHostToDevice, s) != cudaSuccess) {
++                err = "fixture: head logits upload failed";
++                return false;
++            }
++            kernels::row_logprobs(logits_, D1, (int) sel_rows_, picks_, c_.top_k, lp_, lp_scr_, s);
++        }
++    } else if (topk_scr_ != nullptr) {
+         kernels::head_topk::run(static_cast<const uint16_t*>(act_), D1, D1, D1, i8_codes_, i8_scales_, map_,
+                                 map_ != nullptr ? n_rows_ : n_vocab_, lp_, kernels::kLogprobStride, topk_scr_, s);
+     } else {
+@@ -775,9 +855,15 @@
+         float* y[1] = {selh_};
+         gemm(w, r, y, 1, N, act_, D1, lane_[0].ws, s);
+     }
++    capture(-1, "selector_hidden", selh_, (size_t) D1 * c_.rank, "f32");
++    if (fixture && fixture->logits.empty()) {
++        return cudaStreamSynchronize(s) == cudaSuccess || (err = "fixture: backbone execution failed", false);
++    }
+     kernels::CandidateDraw draw;
+     kernels::candidate_path(lp_, kernels::kLogprobStride, c_.top_k, selh_, pred_, succ_, c_.rank, tok_, D1, ids_, conf_, draw, s,
+                             nullptr, nullptr, pairs_);
++    capture(-1, "proposals", ids_, (size_t) D1, "i32");
++    capture(-1, "confidences", conf_, (size_t) D1, "f32");
+     pdl.reset();
+     cudaMemcpyAsync(h_ids_, ids_, (size_t) D1 * 4, cudaMemcpyDeviceToHost, s);
+     cudaMemcpyAsync(h_conf_, conf_, (size_t) D1 * 4, cudaMemcpyDeviceToHost, s);
+--- /dev/null
++++ b/tests/models/qwen4exp/f023c1b_fixture.cpp
+@@ -0,0 +1,154 @@
++// Standalone diagnostic of the pinned DFlash2 kernels with external tensors.
++#include "basalt/core/model_file.hpp"
++#include "basalt/models/qwen4exp/decode/dflash2.hpp"
++#include "basalt/models/qwen4exp/decode/layout.hpp"
++
++#include <bit>
++#include <charconv>
++#include <cmath>
++#include <cstring>
++#include <filesystem>
++#include <fstream>
++#include <iostream>
++#include <stdexcept>
++#include <string_view>
++#include <vector>
++
++namespace fs = std::filesystem;
++using namespace basalt::core;
++
++namespace {
++constexpr int hidden = 2048;
++constexpr int vocab = 248320;
++
++void cuda_check(cudaError_t status, const char* action) {
++    if (status != cudaSuccess) throw std::runtime_error(std::string(action) + ": " + cudaGetErrorString(status));
++}
++
++class Stream {
++public:
++    Stream() { cuda_check(cudaStreamCreateWithFlags(&value, cudaStreamNonBlocking), "create stream"); }
++    ~Stream() { cudaStreamSynchronize(value); cudaStreamDestroy(value); }
++    Stream(const Stream&) = delete;
++    Stream& operator=(const Stream&) = delete;
++    cudaStream_t value = nullptr;
++};
++
++int parse_int(std::string_view text, int limit) {
++    int value = -1;
++    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
++    if (end != text.data() + text.size() || error != std::errc{} || value < 0 || value >= limit)
++        throw std::runtime_error("invalid anchor or position");
++    return value;
++}
++
++template <class T>
++std::vector<T> load_tensor(const fs::path& path, size_t count) {
++    if (fs::file_size(path) != count * sizeof(T)) throw std::runtime_error("unexpected tensor size: " + path.string());
++    std::vector<T> data(count);
++    std::ifstream input(path, std::ios::binary);
++    if (!input.read(reinterpret_cast<char*>(data.data()), (std::streamsize) (data.size() * sizeof(T))))
++        throw std::runtime_error("cannot read tensor: " + path.string());
++    return data;
++}
++
++template <class T>
++std::vector<T> maybe_tensor(const fs::path& path, size_t count) {
++    return fs::exists(path) ? load_tensor<T>(path, count) : std::vector<T>{};
++}
++
++void require_finite(std::span<const float> data, const char* name) {
++    for (float value : data) {
++        if (!std::isfinite(value)) throw std::runtime_error(std::string("nonfinite tensor: ") + name);
++    }
++}
++
++void record_tensor(const fs::path& out, int layer, const char* name, const void* src, size_t count, const char* dtype,
++                   cudaStream_t stream) {
++    const std::string_view format(dtype);
++    const size_t width = format == "bf16" || format == "fp16" ? 2 : 4;
++    std::vector<char> bytes(count * width);
++    cuda_check(cudaMemcpyAsync(bytes.data(), src, bytes.size(), cudaMemcpyDeviceToHost, stream), name);
++    cuda_check(cudaStreamSynchronize(stream), name);
++    const std::string prefix = layer < 0 ? "" : "layer" + std::to_string(layer) + "_";
++    const fs::path path = out / (prefix + name + "." + dtype);
++    std::ofstream file(path, std::ios::binary | std::ios::trunc);
++    if (!file.write(bytes.data(), (std::streamsize) bytes.size())) throw std::runtime_error("cannot write " + path.string());
++    file.close();
++    if (!file) throw std::runtime_error("cannot close " + path.string());
++}
++}  // namespace
++
++int main(int argc, char** argv) {
++    static_assert(std::endian::native == std::endian::little);
++    try {
++        const bool validate = argc == 7 && std::string_view(argv[6]) == "--validate-only";
++        if (argc != 6 && !validate) {
++            std::cerr << "usage: f023c1b_basalt_fixture PACK INPUT_DIR NEW_OUTPUT_DIR ANCHOR POSITION [--validate-only]\n";
++            return 2;
++        }
++        const fs::path input(argv[2]), output(argv[3]);
++        const int anchor = parse_int(argv[4], vocab);
++        const int pos = parse_int(argv[5], INT32_MAX - 16);
++        std::string err;
++        ModelFile model;
++        if (!model.open(argv[1], err) || !model.load_meta(err)) throw std::runtime_error(err);
++        const FileRange draft = model.range("dflash2");
++        ModelGeometry g;
++        g.n_embd = hidden;
++        g.n_layers = 40;
++        Dflash2Config config;
++        if (draft.bytes != 790326352 || !Dflash2Config::from_meta(model.meta(), g, draft.bytes, config, err))
++            throw std::runtime_error("expected pinned BF16 RadixArk draft: " + err);
++        if (config.block != 8 || config.layers != 5 || config.targets != std::vector<int>{19, 23, 27, 31, 35} ||
++            config.n_head != 16 || config.n_kv != 2 || config.window != 2048 || config.rank != 256 || !config.causal)
++            throw std::runtime_error("unexpected pinned draft geometry");
++        const Json* tensors = model.meta().get("dflash2")->get("tensors");
++        if (tensors == nullptr || tensors->members.size() != 81) throw std::runtime_error("unexpected draft tensor count");
++        for (const auto& [name, tensor] : tensors->members) {
++            const Json* type = tensor.get("type");
++            if (type && (!type->is_string() || type->s != "BF16")) throw std::runtime_error("non-BF16 weight: " + name);
++        }
++        const size_t ring_values = (size_t) config.layers * 2 * (config.window + 64) * config.n_kv * config.head_dim;
++        const auto rings = maybe_tensor<uint16_t>(input / "kv.fp16", ring_values);
++        if (rings.empty() && pos > Dflash2Drafter::kTapRows) throw std::runtime_error("prefix exceeds tap buffer; supply a ring");
++        const auto taps = rings.empty() && pos ? load_tensor<float>(input / "taps.f32", (size_t) pos * config.targets.size() * hidden)
++                                                : std::vector<float>{};
++        const auto embeddings = load_tensor<float>(input / "embeddings.f32", (size_t) config.block * hidden);
++        const auto positions = load_tensor<int32_t>(input / "draft_pos3.i32", (size_t) config.block * 3);
++        const auto context_positions = rings.empty() ? maybe_tensor<int32_t>(input / "context_pos3.i32", (size_t) pos * 3)
++                                                     : std::vector<int32_t>{};
++        const auto logits = maybe_tensor<float>(input / "head_logits.f32", (size_t) (config.block - 1) * vocab);
++        require_finite(taps, "taps");
++        require_finite(embeddings, "embeddings");
++        require_finite(logits, "head_logits");
++        if (fs::exists(output)) throw std::runtime_error("output directory already exists");
++        if (validate) {
++            std::cout << "fixture validated without CUDA initialization\n";
++            return 0;
++        }
++        cudaDeviceProp property{};
++        cuda_check(cudaGetDeviceProperties(&property, 0), "query CUDA device");
++        if (property.major != 12 || property.minor != 0) throw std::runtime_error("fixture requires SM120");
++        if (!fs::create_directory(output)) throw std::runtime_error("cannot create output directory");
++        Dflash2Drafter drafter;
++        Stream stream;
++        const Dflash2Fixture fixture{embeddings, context_positions, positions, rings, logits,
++            [&](int layer, const char* name, const void* data, size_t count, const char* dtype, cudaStream_t s) {
++                record_tensor(output, layer, name, data, count, dtype, s);
++            }};
++        if (!drafter.load(draft, {}, model.meta(), g, 1, err)) throw std::runtime_error(err);
++        if (!taps.empty()) {
++            cuda_check(cudaMemcpyAsync(drafter.taps(0), taps.data(), taps.size() * sizeof(float), cudaMemcpyHostToDevice, stream.value),
++                       "upload taps");
++            if (!drafter.commit(0, 0, 0, pos, 0, stream.value, err, &fixture)) throw std::runtime_error(err);
++        }
++        if (!drafter.draft(0, anchor, pos, stream.value, err, &fixture)) throw std::runtime_error(err);
++        cuda_check(cudaStreamSynchronize(stream.value), "finish draft fixture");
++        std::cout << "Basalt DFlash2 fixture complete on " << property.name << " at position " << pos
++                  << (logits.empty() ? ", backbone and selector projection\n" : ", backbone, selector projection and path with imposed logits\n");
++    } catch (const std::exception& error) {
++        std::cerr << "fixture: " << error.what() << '\n';
++        return 1;
++    }
++}

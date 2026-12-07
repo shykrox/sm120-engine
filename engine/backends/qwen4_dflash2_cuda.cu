@@ -150,7 +150,7 @@ Qwen4Dflash2Trace Qwen4CudaDflash2::propose_trace(int anchor,size_t position) {
     if(position<state.last_position) throw std::logic_error("DFlash proposal requires rewind");
     if(anchor<0 || size_t(anchor)>=state.config.vocab) throw std::invalid_argument("invalid DFlash anchor");
     auto result=state.draft.propose(anchor,position,true); state.last_position=position; state.proposal_valid=true;
-    return {std::move(result.tokens),std::move(result.candidates),std::move(result.unary),std::move(result.selector_hidden),std::move(result.conditioning_input),std::move(result.conditioned),std::move(result.full_logits),std::move(result.head_input),std::move(result.layer_norms),std::move(result.first_layer_stages),std::move(result.selector_hidden_f32),std::move(result.all_layer_stages)};
+    return {std::move(result.tokens),std::move(result.candidates),std::move(result.unary),std::move(result.selector_hidden),std::move(result.conditioning_input),std::move(result.conditioned),std::move(result.full_logits),std::move(result.head_input),std::move(result.layer_norms),std::move(result.first_layer_stages),std::move(result.selector_hidden_f32),std::move(result.all_layer_stages),std::move(result.conditioning_history),std::move(result.diagnostic_kv)};
 }
 Qwen4Dflash2Traffic Qwen4CudaDflash2::traffic() const { return storage_->rank.traffic; }
 std::vector<uint16_t> Qwen4CudaDflash2::prefix_cache(size_t position) const {

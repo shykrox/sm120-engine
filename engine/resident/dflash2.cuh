@@ -359,6 +359,8 @@ struct Proposal {
     std::vector<uint16_t> conditioning_input, conditioned, full_logits, head_input, layer_norms, first_layer_stages;
     std::vector<float> selector_hidden_f32;
     std::vector<uint16_t> all_layer_stages;
+    std::vector<uint16_t> conditioning_history;
+    std::vector<uint16_t> diagnostic_kv;
 };
 
 template<class Rank> class Runtime {
@@ -592,6 +594,20 @@ public:
         return out;
     }
 
+    // Trace-only bounded view, in logical order; words are FP16 for Qwen4.
+    std::vector<uint16_t> diagnostic_cache(size_t from, size_t count) const {
+        if(!c.qwen4 || count > 64 || count > ring) throw std::invalid_argument("invalid diagnostic draft cache range");
+        rank.select(); check(cudaStreamSynchronize(stream), "synchronize diagnostic draft cache");
+        std::vector<uint16_t> out(layers.size()*2*count*kv_width); size_t dst=0;
+        for(const auto& layer:layers) for(const BF16* source:{layer.keys.get(),layer.values.get()}) {
+            for(size_t row=0;row<count;++row) {
+                check(cudaMemcpy(out.data()+dst,source+((from+row)%ring)*kv_width,kv_width*sizeof(BF16),cudaMemcpyDeviceToHost), "return diagnostic draft KV");
+                dst+=kv_width;
+            }
+        }
+        return out;
+    }
+
     void capture_boundary(size_t boundary, size_t position, const float* hidden, size_t count = 1) {
         const auto capture_slot = std::lower_bound(c.boundaries.begin(), c.boundaries.end(), boundary);
         if (capture_slot == c.boundaries.end() || *capture_slot != boundary) return;
@@ -758,12 +774,19 @@ public:
             candidate_ids.get(), unary.get(), predictions.get(), anchor, c.rank, int(c.top_k), slots);
         check(cudaGetLastError(), "launch DFlash2 backbone and selector");
         check(cudaStreamSynchronize(stream), "complete DFlash2 draft proposal");
-        Proposal result{std::vector<int>(slots), {}, {}, {}, {}, {}, {}, {}, std::move(trace_layers), std::move(trace_stages), {}, std::move(trace_all_stages)};
+        Proposal result{std::vector<int>(slots), {}, {}, {}, {}, {}, {}, {}, std::move(trace_layers), std::move(trace_stages), {}, std::move(trace_all_stages), {}, {}};
         check(cudaMemcpy(result.tokens.data(), predictions.get(), slots * sizeof(int), cudaMemcpyDeviceToHost),
               "return DFlash2 proposal IDs");
         if (std::any_of(result.tokens.begin(), result.tokens.end(), [](int id) { return id < 0; }))
             throw std::runtime_error("DFlash2 selector produced a non-finite score");
         if (trace) {
+            // Bounded diagnostic capture: ordinary inference never downloads taps.
+            if(c.qwen4 && position <= 64 && position < ring) {
+                result.conditioning_history.resize(position * feature_width);
+                check(cudaMemcpy(result.conditioning_history.data(), captures.get(), result.conditioning_history.size()*sizeof(BF16), cudaMemcpyDeviceToHost), "return DFlash2 conditioning history");
+            }
+            if(c.qwen4 && position+c.block_size<=64)
+                result.diagnostic_kv=diagnostic_cache(0,position+c.block_size);
             result.candidates.resize(slots * c.top_k);
             check(cudaMemcpy(result.candidates.data(), candidate_ids.get(), result.candidates.size() * sizeof(int),
                              cudaMemcpyDeviceToHost), "return DFlash2 candidate IDs");

@@ -9,6 +9,7 @@ p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('binary',type=Path); p.add_argument('target',type=Path); p.add_argument('draft_pack',type=Path)
 p.add_argument('config',type=Path); p.add_argument('manifest',type=Path)
 p.add_argument('--prefix',type=int); p.add_argument('--oracle-dump',action='store_true'); p.add_argument('--reverse',action='store_true'); p.add_argument('--memcheck',action='store_true'); p.add_argument('--timeout',type=int,default=1200)
+p.add_argument('--ids',type=int,nargs='+',help='append explicit input token IDs for compatible capture binaries')
 a=p.parse_args()
 if a.timeout<=0 or a.manifest.exists(): p.error('invalid timeout or manifest exists')
 binary,target,draft,config=(x.resolve(strict=True) for x in (a.binary,a.target,a.draft_pack,a.config))
@@ -29,4 +30,7 @@ if a.oracle_dump:
 if a.reverse:
     if a.prefix is None: p.error('--reverse requires --prefix')
     cmd.append('--reverse')
+if a.ids is not None:
+    if a.prefix is None or not a.oracle_dump or len(a.ids)!=a.prefix: p.error('--ids requires --oracle-dump and one ID per prefix position')
+    cmd.extend(map(str,a.ids))
 raise SystemExit(run_guarded(cmd,name,a.manifest.resolve(),timeout_seconds=a.timeout))
