@@ -200,6 +200,15 @@ Qwen4CudaGdnPrepare::Qwen4CudaGdnPrepare(int device, size_t key_heads, size_t ke
 
 Qwen4CudaGdnPrepare::~Qwen4CudaGdnPrepare() = default;
 
+#ifdef SM120_F015_LAYER_GRAPH
+void Qwen4CudaGdnPrepare::capture_join(void* root)  {
+    auto& w = *storage_;
+    DeviceScope device_scope(w.device);
+    check(cudaEventRecord(w.ready, w.stream), "record F015 capture join");
+    check(cudaStreamWaitEvent(static_cast<cudaStream_t>(root), w.ready, 0), "join F015 stream");
+}
+#endif
+
 Qwen4CudaGdnPrepared Qwen4CudaGdnPrepare::prepare(std::span<const Qwen4DeviceActivation> projections) {
     auto& w = *storage_;
     const std::array widths{w.value_heads, w.value_heads, w.keys(), w.keys(), w.value_width};

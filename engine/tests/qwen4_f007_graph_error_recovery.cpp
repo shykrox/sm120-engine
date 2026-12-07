@@ -24,6 +24,9 @@ int main(int argc, char** argv) {
         graph.use_cuda_device_route(capture, true);
         graph.use_cuda_residuals();
         graph.use_cuda_gdn_device();
+#ifdef SM120_F015_LAYER_GRAPH
+        graph.use_cuda_layer0_graph();
+#endif
         graph.use_cuda_qsa_tp2(128, true);
         for (auto id : {2229, 5631, 1725}) graph.step(id);
         sm120::Qwen4Head head(pack);

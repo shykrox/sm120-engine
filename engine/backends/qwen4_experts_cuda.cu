@@ -292,6 +292,9 @@ struct Qwen4CudaExperts::Storage {
     __nv_bfloat16* gated = nullptr;
     float* route_input = nullptr;
     cudaEvent_t output_ready = nullptr;
+#ifdef SM120_F015_LAYER_GRAPH
+    cudaEvent_t token_reset_ready = nullptr;
+#endif
 #ifdef SM120_F009_MOE_OVERLAP
     cudaStream_t shared_stream = nullptr;
     cudaEvent_t shared_input_ready = nullptr;
@@ -350,6 +353,9 @@ struct Qwen4CudaExperts::Storage {
         cudaFree(packed.factors);
         cudaFree(packed.scales);
         cudaFree(packed.codes);
+#ifdef SM120_F015_LAYER_GRAPH
+        if (token_reset_ready) cudaEventDestroy(token_reset_ready);
+#endif
         if (output_ready) cudaEventDestroy(output_ready);
         cudaFree(token_status);
         cudaFree(route_input);
@@ -501,6 +507,9 @@ void Qwen4CudaExperts::Storage::initialize_routed(std::span<const size_t> reside
         check(cudaMalloc(&packed.factors, top_k * sizeof(float)), "allocate Qwen4 W4A4 activation factors");
     }
     check(cudaEventCreateWithFlags(&output_ready, cudaEventDisableTiming), "allocate Qwen4 MoE output event");
+#ifdef SM120_F015_LAYER_GRAPH
+    check(cudaEventCreateWithFlags(&token_reset_ready, cudaEventDisableTiming), "allocate F015 token reset event");
+#endif
 #ifdef SM120_F009_MOE_OVERLAP
     check(cudaStreamCreateWithFlags(&shared_stream, cudaStreamNonBlocking), "create Qwen4 shared expert stream");
     check(cudaEventCreateWithFlags(&shared_input_ready, cudaEventDisableTiming), "allocate Qwen4 shared input event");
@@ -529,6 +538,23 @@ void Qwen4CudaExperts::Storage::initialize_routed(std::span<const size_t> reside
 }
 
 Qwen4CudaExperts::~Qwen4CudaExperts() = default;
+
+#ifdef SM120_F015_LAYER_GRAPH
+void Qwen4CudaExperts::record_layer_graph_replay() noexcept {
+    auto& w = *storage_; w.traffic.projections += 3 * w.top_k; ++w.traffic.routed_layers;
+}
+void Qwen4CudaExperts::wait_token_reset(void* root) {
+    auto& w = *storage_; const DeviceScope device(w.device);
+    if (!w.token_reset_ready) throw std::logic_error("F015 token status unavailable");
+    check(cudaStreamWaitEvent(static_cast<cudaStream_t>(root), w.token_reset_ready, 0), "wait for F015 token reset");
+}
+void Qwen4CudaExperts::capture_join(void* root)  {
+    auto& w = *storage_;
+    DeviceScope device_scope(w.device);
+    check(cudaEventRecord(w.output_ready, w.stream), "record F015 capture join");
+    check(cudaStreamWaitEvent(static_cast<cudaStream_t>(root), w.output_ready, 0), "join F015 stream");
+}
+#endif
 
 const Qwen4CudaExpertTraffic& Qwen4CudaExperts::traffic() const noexcept {
     return storage_->traffic;
@@ -648,6 +674,9 @@ void Qwen4CudaExperts::begin_device_token() {
         return;
     const DeviceScope current(w.device);
     check(cudaMemsetAsync(w.token_status, 0, sizeof(int), w.stream), "reset Qwen4 token status");
+#ifdef SM120_F015_LAYER_GRAPH
+    check(cudaEventRecord(w.token_reset_ready, w.stream), "publish F015 token reset");
+#endif
 }
 
 void Qwen4CudaExperts::verify_device_token() {

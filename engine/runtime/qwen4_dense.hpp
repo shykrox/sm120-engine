@@ -37,6 +37,9 @@ public:
     }
 
 #ifdef SM120_QWEN4_CUDA
+#ifdef SM120_F015_LAYER_GRAPH
+    void capture_join(void* root) const { if (!cuda_) throw std::logic_error("F015 requires CUDA Q8"); cuda_->capture_join(root); }
+#endif
     void wait_device_consumer(Qwen4DeviceActivation consumer) const {
         if (!cuda_)
             throw std::logic_error("Q8 consumer requires CUDA weights");

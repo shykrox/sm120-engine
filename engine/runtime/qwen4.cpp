@@ -198,7 +198,8 @@ static int run_graph(std::string_view operation, int argc, char** argv) {
 #else
     constexpr bool resident_trace = false;
 #endif
-    const bool resident_head = qsa_tp2 || resident_trace || operation == "generate-f009-head";
+    const bool layer_graph = operation == "generate-f015-layer";
+    const bool resident_head = layer_graph || qsa_tp2 || resident_trace || operation == "generate-f009-head";
     const bool qsa_device = resident_head || operation == "generate-f007-device";
     const bool gdn_device = qsa_device || operation == "generate-f006-device";
     const bool gdn_aligned = gdn_device || operation == "generate-f006-aligned";
@@ -317,7 +318,7 @@ static int run_graph(std::string_view operation, int argc, char** argv) {
              .routed = routed, .greedy = greedy, .router = router, .fast_hc = fast_hc, .ple = ple,
              .device_route = device_route, .route_graph = route_graph, .grouped_q8 = grouped_q8,
              .native_w4a4 = native_w4a4, .resident_residual = resident_residual, .gdn_aligned = gdn_aligned, .gdn_device = gdn_device, .qsa_device = qsa_device,
-             .resident_head = resident_head, .qsa_tp2 = qsa_tp2, .prefill_chunk = prefill_chunk});
+             .resident_head = resident_head, .qsa_tp2 = qsa_tp2, .layer_graph = layer_graph, .prefill_chunk = prefill_chunk});
         mode.prefill_chunk = prefill_chunk;
 #if defined(SM120_QWEN4_CUDA) && defined(SM120_F011_RESIDUAL_TRACE)
         if (resident_trace) {
@@ -403,7 +404,7 @@ int main(int argc, char** argv) try {
         operation == "generate-m12-fast" || operation == "generate-m12-ple" ||
         operation == "generate-m13-device-route" || operation == "generate-m13-route-graph" ||
         operation == "generate-m13-grouped" || operation == "generate-m13-w4a4" ||
-        operation == "generate-f011-qsa-tp2" || operation == "generate-f009-head" ||
+        operation == "generate-f011-qsa-tp2" || operation == "generate-f009-head" || operation == "generate-f015-layer" ||
         operation == "generate-f007-device" || operation == "generate-f006-device" ||
         operation == "generate-f006-aligned" || operation == "generate-f001-nograph" ||
         operation == "generate-m13-residual" || operation == "generate-m13-residual-w4a4" ||

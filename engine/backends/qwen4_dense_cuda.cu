@@ -227,6 +227,15 @@ Qwen4CudaDense::Qwen4CudaDense(int device, size_t rows, size_t columns, size_t c
 
 Qwen4CudaDense::~Qwen4CudaDense() = default;
 
+#ifdef SM120_F015_LAYER_GRAPH
+void Qwen4CudaDense::capture_join(void* root) const {
+    auto& w = *weights_;
+    DeviceScope device_scope(w.device);
+    check(cudaEventRecord(w.output_ready, w.stream), "record F015 capture join");
+    check(cudaStreamWaitEvent(static_cast<cudaStream_t>(root), w.output_ready, 0), "join F015 stream");
+}
+#endif
+
 void Qwen4CudaDense::synchronize() const noexcept {
     const auto& w = *weights_;
     int previous;

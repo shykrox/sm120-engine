@@ -25,6 +25,11 @@ class Qwen4CudaExperts final : public Qwen4Nvfp4Projection {
     Qwen4CudaExperts(const Qwen4Weights& pack, int device, bool staging);
 
 public:
+#ifdef SM120_F015_LAYER_GRAPH
+    void capture_join(void* root);
+    void wait_token_reset(void* root);
+    void record_layer_graph_replay() noexcept;
+#endif
     Qwen4CudaExperts(const Qwen4Weights& pack, int device);
     Qwen4CudaExperts(Qwen4Weights& pack, int device, std::span<const size_t> resident_layers,
                      bool device_routed = false, bool native_w4a4 = false);

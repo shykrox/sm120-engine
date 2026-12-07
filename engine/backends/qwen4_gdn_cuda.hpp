@@ -14,6 +14,9 @@ class Qwen4CudaGdn {
     std::unique_ptr<Storage> storage_;
 
 public:
+#ifdef SM120_F015_LAYER_GRAPH
+    void capture_join(void* root) ;
+#endif
     Qwen4CudaGdn(int device, size_t key_heads, size_t value_heads, size_t key_width, size_t value_width);
     ~Qwen4CudaGdn();
     std::vector<float> checkpoint() const;

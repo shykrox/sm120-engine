@@ -27,6 +27,14 @@ public:
                 Qwen4HcWeightsView attention, Qwen4HcWeightsView ffn, bool fast = false);
     ~Qwen4CudaHc();
 
+#ifdef SM120_F015_LAYER_GRAPH
+    void begin_layer_capture();
+    void finish_layer_capture();
+    void abort_layer_capture() noexcept;
+    bool has_layer_graph() const noexcept;
+    void replay_layer_graph();
+    void* capture_stream() const noexcept;
+#endif
     void synchronize() noexcept;
     void prepare_resident(const Qwen4CudaHc* predecessor);
     void upload_residual(std::span<const float> residual);

@@ -519,6 +519,14 @@ public:
         return output;
     }
 
+#ifdef SM120_F015_LAYER_GRAPH
+    void capture_join_gdn(void* root) {
+        a_.capture_join(root);
+        output_.capture_join(root);
+        cuda_prepare_->capture_join(root);
+        cuda_gdn_->capture_join(root);
+    }
+#endif
     void finish_gdn_device(Qwen4DeviceActivation consumer) {
         output_.wait_device_consumer(consumer);
     }

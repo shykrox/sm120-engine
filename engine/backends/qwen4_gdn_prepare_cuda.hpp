@@ -17,6 +17,9 @@ class Qwen4CudaGdnPrepare {
     std::unique_ptr<Storage> storage_;
 
 public:
+#ifdef SM120_F015_LAYER_GRAPH
+    void capture_join(void* root) ;
+#endif
     Qwen4CudaGdnPrepare(int device, size_t key_heads, size_t key_dim, size_t value_width,
                         size_t taps, std::span<const float> convolution,
                         std::span<const float> a_log, std::span<const float> dt_bias);

@@ -102,6 +102,7 @@ struct Qwen4GpuMode {
     bool qsa_device = false;
     bool resident_head = false;
     bool qsa_tp2 = false;
+    bool layer_graph = false;
     size_t prefill_chunk = 1;
 #if defined(SM120_QWEN4_CUDA) && defined(SM120_F011_RESIDUAL_TRACE)
     Qwen4ResidentResidualTrace* residual_trace = nullptr;
@@ -137,6 +138,7 @@ Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>& 
     if (mode.qsa_tp2 && (!mode.resident_residual || !mode.qsa || !mode.qsa_device || !mode.dense))
         throw std::invalid_argument("QSA TP2 requires resident residuals, QSA and CUDA dense weights");
 #ifndef SM120_QWEN4_CUDA
+    if (mode.layer_graph) throw std::invalid_argument("F015 requires the CUDA backend");
     if (mode.qsa_tp2)
         throw std::invalid_argument("this executable has no CUDA QSA TP2 backend");
 #endif
@@ -185,6 +187,11 @@ Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>& 
         graph.use_cuda_residuals();
     if (mode.gdn_device)
         graph.use_cuda_gdn_device();
+#ifdef SM120_F015_LAYER_GRAPH
+    if (mode.layer_graph) graph.use_cuda_layer0_graph();
+#else
+    if (mode.layer_graph) throw std::invalid_argument("F015 layer graph unavailable in this build");
+#endif
     if (mode.qsa)
         graph.use_cuda_qsa_tp2(input.size() + (count ? count - 1 : 0), mode.qsa_device);
 #ifdef SM120_F011_RESIDUAL_TRACE

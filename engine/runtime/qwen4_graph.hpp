@@ -3,6 +3,9 @@
 #include "qwen4_block.hpp"
 #include "../profiling/qwen4_profile.hpp"
 #include "../moe/qwen4_experts.hpp"
+#if defined(SM120_QWEN4_CUDA) && defined(SM120_F015_LAYER_GRAPH)
+#include "../backends/qwen4_experts_cuda.hpp"
+#endif
 
 #include <memory>
 #include <type_traits>
@@ -61,6 +64,9 @@ class Qwen4Graph {
     size_t transaction_revision_ = 0;
     bool cuda_dense_ = false;
     bool device_route_ = false, route_graph_ = false, resident_residual_ = false, gdn_aligned_ = false;
+#ifdef SM120_F015_LAYER_GRAPH
+    bool layer0_graph_ = false;
+#endif
 #ifdef SM120_F011_RESIDUAL_TRACE
     Qwen4ResidentResidualTrace* residual_trace_ = nullptr;
 #endif
@@ -236,6 +242,13 @@ public:
         truncate(saved.position_);
     }
 
+#ifdef SM120_F015_LAYER_GRAPH
+    void use_cuda_layer0_graph() {
+        if (position_ || failed_ || !resident_residual_ || !layers_.front()->block.uses_cuda_gdn_device())
+            throw std::logic_error("F015 requires resident GDN layer zero");
+        layer0_graph_ = true;
+    }
+#endif
     void use_cuda_device_route(bool capture, bool grouped_q8 = false) {
         if (position_ || failed_)
             throw std::logic_error("CUDA routing placement must precede inference");
@@ -445,6 +458,20 @@ public:
                     }
                 }
 
+#ifdef SM120_F015_LAYER_GRAPH
+                const bool capture_layer = layer0_graph_ && index == 0 && position_ > 0;
+                auto* graph_expert = capture_layer ? dynamic_cast<Qwen4CudaExperts*>(expert_projection_[index % expert_projection_.size()]) : nullptr;
+                if (capture_layer && !graph_expert) throw std::logic_error("F015 requires CUDA experts");
+                if (capture_layer) graph_expert->wait_token_reset(residual.capture_stream());
+                if (capture_layer && residual.has_layer_graph()) {
+                    residual.replay_layer_graph();
+                    graph_expert->record_layer_graph_replay();
+                    graph_expert->wait_device_output(residual.residual_device());
+                    previous = &residual;
+                    continue;
+                }
+                if (capture_layer) residual.begin_layer_capture();
+#endif
                 if (layer.block.uses_cuda_gdn_device()) {
                     qwen4_profile::Scope phase("gdn");
                     const auto input = residual.mix_device(false);
@@ -487,13 +514,29 @@ public:
                 Qwen4DeviceActivation moe{};
                 {
                     qwen4_profile::Scope phase("moe");
-                    moe = expert->project_device_output(index, *layer.router, *layer.shared, ffn, route_graph_);
+                    moe = expert->project_device_output(index, *layer.router, *layer.shared, ffn,
+#ifdef SM120_F015_LAYER_GRAPH
+                                                         capture_layer ? false : route_graph_
+#else
+                                                         route_graph_
+#endif
+                                                         );
                 }
                 {
                     qwen4_profile::Scope phase("residual");
                     const auto consumed = residual.combine_device(moe);
                     expert->wait_device_output(consumed);
                 }
+#ifdef SM120_F015_LAYER_GRAPH
+                if (capture_layer) {
+                    auto* root = residual.capture_stream();
+                    layer.block.capture_join_gdn(root);
+                    graph_expert->capture_join(root);
+                    residual.finish_layer_capture();
+                    residual.replay_layer_graph();
+                    expert->wait_device_output(residual.residual_device());
+                }
+#endif
 #ifdef SM120_F011_RESIDUAL_TRACE
                 if (residual_trace_ && residual_trace_->position == position_)
                     residual_trace_->layers.push_back(residual.download_residual());
@@ -508,6 +551,9 @@ public:
             for (auto* expert : expert_projection_)
                 expert->verify_device_token();
         } catch (...) {
+#ifdef SM120_F015_LAYER_GRAPH
+            for (auto& layer : layers_) layer->block.cuda_residual().abort_layer_capture();
+#endif
             // HC may have failed before waiting on a submitted expert output.
             for (auto* expert : expert_projection_)
                 expert->drain_device_token();

@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <chrono>
+#include <cstdio>
 #include <stdexcept>
 #include <string>
 
@@ -294,6 +296,11 @@ struct Qwen4CudaHc::Storage {
     cudaStream_t stream = nullptr;
     cublasHandle_t blas = nullptr;
     cudaEvent_t residual_ready = nullptr;
+#ifdef SM120_F015_LAYER_GRAPH
+    cudaGraphExec_t layer_graph = nullptr;
+    bool capturing = false, first_replay = true;
+    std::chrono::steady_clock::time_point capture_start;
+#endif
     float* pinned_output = nullptr;
 
     void enqueue_mix(bool ffn) const;
@@ -319,6 +326,9 @@ struct Qwen4CudaHc::Storage {
             cudaStreamSynchronize(stream);
             cudaEventDestroy(residual_ready);
         }
+#ifdef SM120_F015_LAYER_GRAPH
+        if (layer_graph) cudaGraphExecDestroy(layer_graph);
+#endif
         if (pinned_output)
             cudaFreeHost(pinned_output);
         if (blas)
@@ -386,6 +396,47 @@ Qwen4CudaHc::Qwen4CudaHc(int device, size_t hidden, size_t streams, size_t rank,
 }
 
 Qwen4CudaHc::~Qwen4CudaHc() = default;
+
+#ifdef SM120_F015_LAYER_GRAPH
+void* Qwen4CudaHc::capture_stream() const noexcept { return storage_->stream; }
+bool Qwen4CudaHc::has_layer_graph() const noexcept { return storage_->layer_graph != nullptr; }
+void Qwen4CudaHc::begin_layer_capture() {
+    auto& w = *storage_; const DeviceScope device(w.device);
+    if (w.layer_graph || w.capturing) throw std::logic_error("F015 capture already exists");
+    w.capture_start = std::chrono::steady_clock::now();
+    check(cudaStreamBeginCapture(w.stream, cudaStreamCaptureModeThreadLocal), "begin F015 layer capture");
+    w.capturing = true;
+}
+void Qwen4CudaHc::abort_layer_capture() noexcept {
+    auto& w = *storage_; if (!w.capturing) return;
+    int previous; if (cudaGetDevice(&previous) != cudaSuccess || cudaSetDevice(w.device) != cudaSuccess) return;
+    cudaGraph_t graph = nullptr; if (cudaStreamEndCapture(w.stream, &graph) != cudaSuccess) cudaGetLastError();
+    if (graph) cudaGraphDestroy(graph); w.capturing = false; cudaSetDevice(previous);
+}
+void Qwen4CudaHc::finish_layer_capture() {
+    auto& w = *storage_; const DeviceScope device(w.device); cudaGraph_t graph = nullptr;
+    const auto status = cudaStreamEndCapture(w.stream, &graph); w.capturing = false;
+    check(status, "end F015 layer capture");
+    const auto captured = std::chrono::steady_clock::now();
+    size_t nodes = 0; check(cudaGraphGetNodes(graph, nullptr, &nodes), "count F015 graph nodes");
+    auto result = cudaGraphInstantiate(&w.layer_graph, graph, 0); cudaGraphDestroy(graph);
+    check(result, "instantiate F015 layer graph");
+    const auto instantiated = std::chrono::steady_clock::now();
+    std::fprintf(stderr, "F015_CAPTURE nodes=%zu capture_us=%.3f instantiate_us=%.3f\n", nodes,
+        std::chrono::duration<double, std::micro>(captured - w.capture_start).count(),
+        std::chrono::duration<double, std::micro>(instantiated - captured).count());
+}
+void Qwen4CudaHc::replay_layer_graph() {
+    auto& w = *storage_; const DeviceScope device(w.device);
+    if (!w.layer_graph) throw std::logic_error("F015 layer graph is missing");
+    const auto started = std::chrono::steady_clock::now();
+    check(cudaGraphLaunch(w.layer_graph, w.stream), "launch F015 layer graph");
+    check(cudaEventRecord(w.residual_ready, w.stream), "publish F015 layer output");
+    if (w.first_replay) { w.first_replay = false; std::fprintf(stderr, "F015_FIRST_ENQUEUE us=%.3f\n",
+        std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - started).count()); }
+}
+#endif
+
 
 void Qwen4CudaHc::Storage::enqueue_mix(bool ffn) const {
     const auto& projections = weights[ffn];

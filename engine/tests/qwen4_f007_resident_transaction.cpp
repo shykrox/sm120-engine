@@ -18,6 +18,9 @@ static std::vector<std::vector<float>> run(sm120::Qwen4Weights& pack, sm120::Qwe
     graph.use_cuda_device_route(capture, true);
     graph.use_cuda_residuals();
     graph.use_cuda_gdn_device();
+#ifdef SM120_F015_LAYER_GRAPH
+    if (speculative) graph.use_cuda_layer0_graph();
+#endif
     graph.use_cuda_qsa_tp2(64, true);
     for (auto id : {2229, 5631, 1725})
         graph.step(id);

@@ -17,6 +17,9 @@ class Qwen4CudaDense {
     std::unique_ptr<Storage> weights_;
 
 public:
+#ifdef SM120_F015_LAYER_GRAPH
+    void capture_join(void* root) const;
+#endif
     Qwen4CudaDense(int device, size_t rows, size_t columns, size_t code_stride, size_t scale_stride,
                    std::span<const unsigned char> codes, std::span<const unsigned char> scales);
     ~Qwen4CudaDense();
