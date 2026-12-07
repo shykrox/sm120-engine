@@ -711,8 +711,14 @@ public:
             }
 #ifdef SM120_QWEN4_CUDA
 #if defined(SM120_F019B_RESIDENT_MOE) && defined(SM120_F017_DEVICE_GDN) && defined(SM120_F016_GROUPED) && !defined(SM120_F016_NO_MOE)
-            if (index < 2 && resident_batch_layer0_ && tokens.size() > 1 && grouped_chunk_ && device_route_ &&
-                layer.block.uses_cuda_gdn_device() && expert_projection_[index % 2]->supports_device_batch()) {
+            if (
+#ifdef SM120_F019C_ALL_RESIDENT_MOE
+                (layer.block.uses_cuda_gdn_device() || (layer.qsa && layer.qsa->uses_cuda_device())) &&
+#else
+                index < 2 && layer.block.uses_cuda_gdn_device() &&
+#endif
+                resident_batch_layer0_ && tokens.size() > 1 && grouped_chunk_ && device_route_ &&
+                expert_projection_[index % 2]->supports_device_batch()) {
                 auto& hc = layer.block.cuda_residual();
                 auto* expert = expert_projection_[index % 2];
                 try {
@@ -720,13 +726,19 @@ public:
                     for (size_t i=0; i<tokens.size(); ++i) {
                         hc.upload_residual(residuals[i]);
                         const auto activation = hc.mix_device(false);
-                        const auto attention = layer.block.resident_gdn_device(activation
+                        if (layer.qsa) {
+                            const auto attention = layer.qsa->forward_device(activation);
+                            const auto consumed = hc.combine_device(attention);
+                            layer.qsa->finish_device(consumed);
+                        } else {
+                            const auto attention = layer.block.resident_gdn_device(activation
 #ifdef SM120_F007_GDN_ALPHA_TRACE
-                                                                               , position_+i, index
+                                                                                   , position_+i, index
 #endif
-                        );
-                        const auto consumed = hc.combine_device(attention);
-                        layer.block.finish_gdn_device(consumed);
+                            );
+                            const auto consumed = hc.combine_device(attention);
+                            layer.block.finish_gdn_device(consumed);
+                        }
                         hc.save_ffn_batch_row(i);
                     }
                     const auto output = expert->project_device_batch_output(index, *layer.router, *layer.shared,
@@ -736,6 +748,7 @@ public:
                 } catch (...) {
                     hc.synchronize();
                     layer.block.synchronize_gdn_device();
+                    if (layer.qsa) layer.qsa->synchronize_device();
                     expert->drain_device_token();
                     throw;
                 }
