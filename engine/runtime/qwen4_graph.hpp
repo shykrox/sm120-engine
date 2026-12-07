@@ -826,10 +826,6 @@ public:
         validate_cache_position();
         if (tokens.empty() || tokens.size() > max_chunk_tokens)
             throw std::invalid_argument("invalid Qwen4 prefill chunk size");
-#ifdef SM120_QWEN4_CUDA
-        if (attention_tap_ && tokens.size() != 1)
-            throw std::logic_error("Qwen4 attention taps require the single-token resident path");
-#endif
         if (tokens.size() > max_positions_ - position_)
             throw std::out_of_range("Qwen4 context limit reached");
 #ifdef SM120_QWEN4_CUDA
@@ -901,6 +897,8 @@ public:
                         hc.upload_residual(residuals[i]);
 #endif
                         const auto activation = hc.mix_device(false);
+                        if (attention_tap_ && attention_tap_->wants(index))
+                            attention_tap_->capture(position_ + i, index, activation);
                         if (layer.qsa) {
                             const auto attention = layer.qsa->forward_device(activation);
                             const auto consumed = hc.combine_device(attention);
@@ -960,6 +958,10 @@ public:
                 if (index == 0) layer0_chunk_ms_ = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now()-f019b_start).count();
                 continue;
             }
+#endif
+#ifdef SM120_QWEN4_CUDA
+            if (attention_tap_ && attention_tap_->wants(index))
+                throw std::logic_error("Qwen4 multi-token taps require the resident grouped path");
 #endif
 #ifdef SM120_F019C_DEVICE_CHAIN
             if (resident_owner) {
