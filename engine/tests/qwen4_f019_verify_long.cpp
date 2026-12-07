@@ -5,7 +5,22 @@
 #include <iostream>
 #include <stdexcept>
 
+extern "C" int cudaGetDevice(int*);
+extern "C" int cudaSetDevice(int);
+extern "C" int cudaMemGetInfo(size_t*, size_t*);
 using namespace sm120;
+static std::array<size_t,2> free_vram() {
+    int previous = 0;
+    if (cudaGetDevice(&previous)) throw std::runtime_error("CUDA device query failed");
+    std::array<size_t,2> result{};
+    for (int device = 0; device < 2; ++device) {
+        size_t total = 0;
+        if (cudaSetDevice(device) || cudaMemGetInfo(&result[device], &total))
+            throw std::runtime_error("CUDA VRAM query failed");
+    }
+    if (cudaSetDevice(previous)) throw std::runtime_error("CUDA device restore failed");
+    return result;
+}
 static bool equal_bits(const std::vector<float>& a, const std::vector<float>& b) {
     if (a.size() != b.size()) return false;
     for (size_t i=0; i<a.size(); ++i)
@@ -60,6 +75,21 @@ int main(int argc, char** argv) {
             try { foreign.restore(device_snapshot); } catch (const std::invalid_argument&) { rejected = true; }
             if (!rejected) throw std::runtime_error("foreign checkpoint accepted");
             std::cout << "foreign checkpoint rejected PASS" << std::endl;
+#ifndef SM120_F016_NO_MOE
+            {
+                auto baseline = graph.checkpoint();
+                const auto before = free_vram();
+                std::vector<Qwen4CpuGraph::Checkpoint> prefixes;
+                const std::array<uint64_t,8> probe{42,17,13,2229,5631,1725,56485,13};
+                graph.step_chunk_with_prefixes(probe, prefixes);
+                graph.synchronize_transaction_streams();
+                const auto after = free_vram();
+                if (prefixes.size() != 7) throw std::runtime_error("VRAM probe did not capture seven prefixes");
+                std::cout << "F021B_VRAM before0=" << before[0] << " after0=" << after[0]
+                          << " before1=" << before[1] << " after1=" << after[1] << std::endl;
+                graph.restore(baseline);
+            }
+#endif
             using clock = std::chrono::steady_clock;
             const auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b-a).count(); };
             { auto warm = graph.checkpoint(); warm.wait_for_images(); }
@@ -82,18 +112,56 @@ int main(int argc, char** argv) {
             unsetenv("SM120_F021_HOST_CHECKPOINT");
         }
         std::cout << "prefix=" << prefix << " ready" << std::endl;
-        for (size_t n : {2,4,8}) for (size_t mode : {0,1,2}) {
-            const size_t expected_accept = mode == 0 ? 0 : mode == 1 ? n/2 : n;
+        if (prefix == 32) {
+            using clock = std::chrono::steady_clock;
+            auto seed = graph.checkpoint();
+            std::vector<uint64_t> greedy_ids;
+            auto current = logits;
+            for (size_t i = 0; i < 8; ++i) {
+                greedy_ids.push_back(greedy(current));
+                current = project(graph.step(greedy_ids.back()));
+            }
+            graph.restore(seed);
+            for (size_t accepted : {size_t(0),size_t(4),size_t(8)}) {
+                auto proposals = greedy_ids;
+                if (accepted < 8) proposals[accepted] = (proposals[accepted]+1)%rows;
+                for (int pair = -1; pair < 3; ++pair) for (int turn = 0; turn < 2; ++turn) {
+                    const bool replay = ((pair + turn) & 1) == 0;
+                    if (replay) setenv("SM120_F021B_REPLAY", "1", 1);
+                    else unsetenv("SM120_F021B_REPLAY");
+                    auto baseline = graph.checkpoint();
+                    auto start = clock::now();
+                    auto result = qwen4_verify_greedy(graph, logits, proposals, project, greedy, no_stop);
+                    graph.synchronize_transaction_streams();
+                    auto end = clock::now();
+                    if (result.accepted != accepted ||
+                        result.used_prefix_snapshot != (!replay && accepted > 0 && accepted < 8))
+                        throw std::runtime_error("benchmark verification mode mismatch");
+                    if (pair >= 0)
+                        std::cout << "F021B_TIMING pair=" << pair << " mode=" << (replay ? "replay" : "snapshot")
+                                  << " accepted=" << accepted << " checkpoint_ms=" << result.checkpoint_ms
+                                  << " snapshots_enqueue_ms=" << result.prefix_snapshots_ms
+                                  << " verify_ms=" << result.verification_ms << " rollback_ms=" << result.rollback_ms
+                                  << " replay_ms=" << result.replay_ms << " total_ms="
+                                  << std::chrono::duration<double,std::milli>(end-start).count() << std::endl;
+                    graph.restore_benchmark_prefix(baseline);
+                }
+            }
+            unsetenv("SM120_F021B_REPLAY");
+        }
+        for (size_t n : {2,4,8}) for (size_t expected_accept = 0; expected_accept <= n; ++expected_accept) {
             const size_t start = graph.position();
             auto base = graph.checkpoint();
             std::vector<uint64_t> proposals;
             std::vector<std::vector<float>> sequential_logits{logits};
+            std::vector<std::vector<float>> sequential_residuals;
             std::optional<Qwen4CpuGraph::Checkpoint> expected;
             if (!expected_accept) expected.emplace(graph.checkpoint());
             for (size_t i=0;i<n;++i) {
                 const auto token = greedy(sequential_logits.back());
                 proposals.push_back(token);
-                sequential_logits.push_back(project(graph.step(token)));
+                sequential_residuals.push_back(graph.step(token));
+                sequential_logits.push_back(project(sequential_residuals.back()));
                 if (i+1 == expected_accept) expected.emplace(graph.checkpoint());
             }
             graph.restore(base);
@@ -108,7 +176,17 @@ int main(int argc, char** argv) {
             const auto reference_continuation_state = graph.checkpoint();
             graph.restore(verification_base);
             if (expected_accept<n) proposals[expected_accept] = (proposals[expected_accept]+1)%rows;
-            const auto result = qwen4_verify_greedy(graph,logits,proposals,project,greedy,no_stop);
+            std::vector<std::vector<float>> verified_residuals;
+            const auto capture_project = [&](const std::vector<float>& residual) {
+                verified_residuals.push_back(residual);
+                return project(residual);
+            };
+            const auto result = qwen4_verify_greedy(graph,logits,proposals,capture_project,greedy,no_stop);
+            for (size_t i = 0; i < expected_accept; ++i)
+                if (!equal_bits(verified_residuals.at(i), sequential_residuals.at(i)))
+                    throw std::runtime_error("accepted residual differs from sequential execution");
+            if (result.used_prefix_snapshot != (expected_accept > 0 && expected_accept < n))
+                throw std::runtime_error("unexpected prefix snapshot path");
             if (result.accepted != expected_accept || graph.position() != start+expected_accept)
                 throw std::runtime_error("unexpected verified prefix or position");
             if (expected_accept<n && (!result.correction || *result.correction != greedy(sequential_logits[expected_accept])))
@@ -137,7 +215,8 @@ int main(int argc, char** argv) {
             std::cout << "prefix=" << prefix << " n=" << n << " accepted=" << expected_accept << " state_bitwise=" << exact_state
                       << " continuation_exact=1 accepted_prefix_logit_values_differ=" << accepted_unequal
                       << " rejected_suffix_logit_values_differ=" << rejected_unequal << " checkpoint_ms=" << result.checkpoint_ms
-                      << " verification_ms=" << result.verification_ms << " rollback_ms=" << result.rollback_ms << '\n';
+                      << " verification_ms=" << result.verification_ms << " snapshots_enqueue_ms=" << result.prefix_snapshots_ms
+                      << " rollback_ms=" << result.rollback_ms << " replay_ms=" << result.replay_ms << '\n';
             logits = result.next_logits;
         }
         // Force the actual EOS ID in the prefix logits to exercise the stop boundary
@@ -153,7 +232,7 @@ int main(int argc, char** argv) {
         const std::array<uint64_t,2> eos_proposals{eos_id, 42};
         const auto stop = [eos_id](uint64_t id) { return id == eos_id; };
         const auto eos_result = qwen4_verify_greedy(graph, forced_logits, eos_proposals, project, greedy, stop);
-        if (!eos_result.stopped || eos_result.accepted != 1 || eos_result.correction ||
+        if (!eos_result.stopped || eos_result.accepted != 1 || !eos_result.used_prefix_snapshot || eos_result.correction ||
             graph.position() != start+1 || !graph.checkpoint().bitwise_equivalent(expected_eos))
             throw std::runtime_error("forced real EOS did not restore the accepted state");
         std::cout << "forced_real_eos=" << eos_id << " accepted=1 state_bitwise=1 PASS\n";
@@ -168,7 +247,20 @@ int main(int argc, char** argv) {
             graph.restore(live.back());
             if (!graph.checkpoint().bitwise_equivalent(live.front()))
                 throw std::runtime_error("overflow checkpoint restore changed state");
-            std::cout << "18 simultaneous checkpoints including bounded-pool fallback PASS\n";
+            // Keep the images live and force a partial rejection while every
+            // per-layer device slot is occupied. Verification must use F021 replay.
+            const auto overflow_base = graph.checkpoint();
+            const auto first_residual = graph.step(eos_id);
+            const auto after_first = project(first_residual);
+            graph.restore(overflow_base);
+            std::vector<float> first_logits(rows, 0.0f);
+            first_logits[eos_id] = 1.0f;
+            const std::array<uint64_t,2> rejected{eos_id, (greedy(after_first)+1)%rows};
+            const auto fallback = qwen4_verify_greedy(graph, first_logits, rejected, project, greedy, no_stop);
+            if (fallback.accepted != 1 || fallback.used_prefix_snapshot || fallback.replay_ms <= 0 ||
+                !equal_bits(fallback.next_logits, after_first))
+                throw std::runtime_error("saturated prefix snapshots did not replay safely");
+            std::cout << "18 simultaneous checkpoints and verifier replay fallback PASS\n";
         }
         return 0;
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }

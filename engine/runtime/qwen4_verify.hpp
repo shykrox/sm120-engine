@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <cstdlib>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -12,6 +13,8 @@ namespace sm120 {
 struct Qwen4GreedyVerification {
     size_t accepted = 0;
     bool stopped = false;
+    bool used_prefix_snapshot = false;
+    double prefix_snapshots_ms = 0, replay_ms = 0;
     std::optional<uint64_t> correction;
     // logits[i] predicts proposals[i]; next_logits predicts the token after the accepted prefix.
     std::vector<std::vector<float>> logits;
@@ -20,9 +23,9 @@ struct Qwen4GreedyVerification {
 };
 
 // The caller supplies logits for the prefix immediately preceding the proposals.
-// A rejection restores the initial checkpoint and replays only the accepted IDs.
-// This reference policy is experimental: it does not establish parity between
-// the existing chunk and sequential GDN arithmetic.
+// A partial rejection restores a captured prefix where available; incompatible
+// configurations restore the initial checkpoint and replay accepted IDs.
+// The caller remains responsible for qualifying chunk/sequential numerical parity.
 template<class Graph, class Project, class Greedy, class Stop>
 Qwen4GreedyVerification qwen4_verify_greedy(Graph& graph, const std::vector<float>& prefix_logits,
                                              std::span<const uint64_t> proposals,
@@ -37,7 +40,20 @@ Qwen4GreedyVerification qwen4_verify_greedy(Graph& graph, const std::vector<floa
     result.checkpoint_ms = ms(start, saved_at);
     bool restored = false;
     try {
-        auto states = graph.step_chunk(proposals);
+        std::vector<typename Graph::Checkpoint> prefixes;
+        bool capture_attempted = false;
+        auto states = [&] {
+            if constexpr (requires { graph.step_chunk_with_prefixes(proposals, prefixes); }) {
+                if ((proposals.size() == 2 || proposals.size() == 4 || proposals.size() == 8) &&
+                    !std::getenv("SM120_F021B_REPLAY")) {
+                    capture_attempted = true;
+                    return graph.step_chunk_with_prefixes(proposals, prefixes);
+                }
+            }
+            return graph.step_chunk(proposals);
+        }();
+        if constexpr (requires { graph.prefix_capture_ms(); })
+            if (capture_attempted) result.prefix_snapshots_ms = graph.prefix_capture_ms();
         if (states.size() != proposals.size()) throw std::runtime_error("invalid Qwen4 verification state count");
         std::vector<std::vector<float>> after;
         after.reserve(states.size());
@@ -55,18 +71,29 @@ Qwen4GreedyVerification qwen4_verify_greedy(Graph& graph, const std::vector<floa
         const auto verified_at = Clock::now();
         result.verification_ms = ms(saved_at, verified_at);
         if (result.accepted < proposals.size()) {
-            graph.restore(saved);
-            restored = true;
-            auto replay_saved = graph.checkpoint();
-            try {
-                for (size_t i = 0; i < result.accepted; ++i) {
-                    auto state = graph.step(proposals[i]);
-                    if (i + 1 == result.accepted) result.next_logits = project(state);
+            if (result.accepted && prefixes.size() == proposals.size() - 1) {
+                graph.restore(prefixes[result.accepted - 1]);
+                restored = true;
+                result.used_prefix_snapshot = true;
+            } else if (!result.accepted) {
+                graph.restore(saved);
+                restored = true;
+            } else {
+                graph.restore(saved);
+                restored = true;
+                auto replay_saved = graph.checkpoint();
+                const auto replay_start = Clock::now();
+                try {
+                    for (size_t i = 0; i < result.accepted; ++i) {
+                        auto state = graph.step(proposals[i]);
+                        if (i + 1 == result.accepted) result.next_logits = project(state);
+                    }
+                    result.replay_ms = ms(replay_start, Clock::now());
+                    if (!result.stopped) result.correction = greedy(result.next_logits);
+                } catch (...) {
+                    graph.restore(replay_saved);
+                    throw;
                 }
-                if (!result.stopped) result.correction = greedy(result.next_logits);
-            } catch (...) {
-                graph.restore(replay_saved);
-                throw;
             }
             result.rollback_ms = ms(verified_at, Clock::now());
         }

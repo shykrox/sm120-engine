@@ -20,7 +20,15 @@ int main(int argc, char** argv) {
         graph.restore(saved);
         if (first != graph.step_chunk(ids)) throw std::runtime_error("grouped replay mismatch");
         graph.step(17);
-        std::cout << "four real layers, both GPUs, grouped chunk and restore PASS\n";
+        const auto start = graph.position();
+        const std::array<uint64_t,2> proposals{42, 17};
+        const auto project = [](const std::vector<float>&) { return std::vector<float>{42}; };
+        const auto greedy = [](const std::vector<float>& x) { return uint64_t(x.at(0)); };
+        const auto stop = [](uint64_t) { return false; };
+        const auto result = sm120::qwen4_verify_greedy(graph, std::vector<float>{42}, proposals, project, greedy, stop);
+        if (result.accepted != 1 || !result.used_prefix_snapshot || graph.position() != start+1)
+            throw std::runtime_error("sanitizer prefix restore was not exercised");
+        std::cout << "four real layers, both GPUs, grouped chunk, prefix snapshot and restore PASS\n";
         return 0;
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }

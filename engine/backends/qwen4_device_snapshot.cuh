@@ -14,7 +14,9 @@ struct Qwen4DeviceSnapshot {
     void* data = nullptr;
     cudaEvent_t ready = nullptr;
     Qwen4DeviceSnapshot(int d, size_t n) : device(d), bytes(n) {
-        snapshot_check(cudaMalloc(&data, bytes), "allocate device checkpoint");
+        const auto allocated = cudaMalloc(&data, bytes);
+        if (allocated == cudaErrorMemoryAllocation) throw Qwen4SnapshotAllocationFailure();
+        snapshot_check(allocated, "allocate device checkpoint");
         const auto status = cudaEventCreateWithFlags(&ready, cudaEventDisableTiming);
         if (status != cudaSuccess) { cudaFree(data); data = nullptr; snapshot_check(status, "create checkpoint event"); }
     }

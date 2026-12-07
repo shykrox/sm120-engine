@@ -96,6 +96,22 @@ int main(int argc, char** argv) {
             if (graph.step_chunk(chunk) != expected || !graph.checkpoint().equivalent(expected_state))
                 throw std::runtime_error("grouped chunk recovery changed residuals or states");
             std::cout << "grouped chunk error recovery layer=" << layer << " kind=" << kind << " PASS\n";
+            auto verifier_state = graph.checkpoint();
+            const auto verifier_position = graph.position();
+            rank.inject_test_error(layer, kind);
+            bool verifier_rejected = false;
+            try {
+                const auto project = [](const std::vector<float>&) { return std::vector<float>{42}; };
+                const auto greedy = [](const std::vector<float>& x) { return uint64_t(x.at(0)); };
+                const auto stop = [](uint64_t) { return false; };
+                sm120::qwen4_verify_greedy(graph, std::vector<float>{42}, chunk, project, greedy, stop);
+            } catch (const std::exception&) { verifier_rejected = true; }
+            rank.inject_test_error(-1, 0);
+            if (!verifier_rejected || graph.position() != verifier_position ||
+                !graph.checkpoint().equivalent(verifier_state))
+                throw std::runtime_error("verifier exception did not restore checkpoint");
+            std::cout << "prefix verifier error recovery layer=" << layer << " kind=" << kind << " PASS\n";
+
         }
 #endif
     }

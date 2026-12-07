@@ -279,6 +279,72 @@ public:
         }
     };
 
+#if defined(SM120_F019C_DEVICE_CHAIN) && defined(SM120_F019C_ALL_RESIDENT_MOE) && defined(SM120_F017_DEVICE_GDN) && defined(SM120_F016_GROUPED) && !defined(SM120_F016_NO_MOE)
+private:
+    std::vector<Checkpoint>* prefix_capture_ = nullptr;
+    double prefix_capture_ms_ = 0;
+    void capture_prefix_host(size_t token, std::span<std::byte> state) {
+        if (prefix_capture_ && token < prefix_capture_->size())
+            (*prefix_capture_)[token].host_.push_back({state, {state.begin(), state.end()}});
+    }
+    void capture_prefix_gdn(size_t token, Layer& layer) {
+        if (!prefix_capture_ || token >= prefix_capture_->size()) return;
+        auto* recurrence = layer.block.cuda_recurrence();
+        auto* prepare = layer.block.cuda_gdn_prepare();
+        typename Checkpoint::DeviceState state{};
+        state.state = recurrence;
+        state.prepare = prepare;
+        try {
+            state.image = recurrence->checkpoint_device();
+            if (state.image) state.convolution_image = prepare->checkpoint_device();
+        } catch (const Qwen4SnapshotAllocationFailure&) {
+            // Treat a full device like a full pool; the pre-existing F021
+            // checkpoint remains valid and permits rollback with replay.
+            prefix_capture_->clear();
+            prefix_capture_ = nullptr;
+            return;
+        }
+        if (!state.image || !state.convolution_image) {
+            // F021 permits unlimited live checkpoints via its host fallback.
+            // Here abandon the entire optional journal and use replay instead.
+            prefix_capture_->clear();
+            prefix_capture_ = nullptr;
+            return;
+        }
+        (*prefix_capture_)[token].device_.push_back(std::move(state));
+    }
+public:
+    double prefix_capture_ms() const noexcept { return prefix_capture_ms_; }
+    std::vector<std::vector<float>> step_chunk_with_prefixes(std::span<const uint64_t> tokens,
+                                                              std::vector<Checkpoint>& prefixes) {
+        prefix_capture_ms_ = 0;
+        if (!prefixes.empty() || prefix_capture_) throw std::logic_error("nested Qwen4 prefix transaction");
+        bool compatible = resident_batch_layer0_ && grouped_chunk_ && device_route_ && resident_residual_ &&
+                          (tokens.size() == 2 || tokens.size() == 4 || tokens.size() == 8) &&
+                          !std::getenv("SM120_F021_HOST_CHECKPOINT");
+        for (size_t i = 0; compatible && i < layers_.size(); ++i) {
+            const auto& layer = layers_[i];
+            compatible = expert_projection_[i % 2]->supports_device_batch() &&
+                (layer->qsa ? layer->qsa->uses_cuda_device() :
+                 (layer->block.uses_cuda_gdn_device() && layer->block.cuda_recurrence()));
+        }
+        if (!compatible) return step_chunk(tokens);
+        prefixes.reserve(tokens.size() - 1);
+        for (size_t i = 1; i < tokens.size(); ++i)
+            prefixes.push_back(Checkpoint(this, position_ + i, transaction_revision_));
+        prefix_capture_ = &prefixes;
+        try {
+            auto result = step_chunk(tokens);
+            prefix_capture_ = nullptr;
+            return result;
+        } catch (...) {
+            prefix_capture_ = nullptr;
+            prefixes.clear();
+            throw;
+        }
+    }
+#endif
+
     // Reference transaction. K/V and pooled keys are append-only until a restore.
     // Resident GDN images are copied on their producer streams. Set the environment
     // variable SM120_F021_HOST_CHECKPOINT to retain the host reference path.
@@ -321,6 +387,14 @@ public:
 #ifdef SM120_F007_TEST
     void synchronize_transaction_streams() {
         for (auto& layer : layers_) layer->block.synchronize_gdn_device();
+    }
+    // Benchmark only: the caller guarantees that the prefix predating this
+    // checkpoint has never been overwritten. Production stale checks stay strict.
+    void restore_benchmark_prefix(Checkpoint& saved) {
+        if (saved.owner_ != this || saved.position_ > position_)
+            throw std::invalid_argument("invalid benchmark prefix");
+        saved.revision_ = transaction_revision_;
+        restore(saved);
     }
 #endif
     void restore(const Checkpoint& saved) {
@@ -760,8 +834,13 @@ public:
                 }
 #endif
                 qwen4_profile::Scope phase("ple");
-                for (size_t i = 0; i < tokens.size(); ++i)
+                for (size_t i = 0; i < tokens.size(); ++i) {
                     ple_->apply(tokens[i], residuals[i]);
+#if defined(SM120_F019C_DEVICE_CHAIN) && defined(SM120_F019C_ALL_RESIDENT_MOE) && defined(SM120_F017_DEVICE_GDN) && defined(SM120_F016_GROUPED) && !defined(SM120_F016_NO_MOE)
+                    if (prefix_capture_ && i < prefix_capture_->size())
+                        for (auto state : ple_->transaction_state()) capture_prefix_host(i, state);
+#endif
+                }
             }
 #ifdef SM120_QWEN4_CUDA
 #if defined(SM120_F019B_RESIDENT_MOE) && defined(SM120_F017_DEVICE_GDN) && defined(SM120_F016_GROUPED) && !defined(SM120_F016_NO_MOE)
@@ -789,6 +868,14 @@ public:
                             const auto attention = layer.qsa->forward_device(activation);
                             const auto consumed = hc.combine_device(attention);
                             layer.qsa->finish_device(consumed);
+#if defined(SM120_F019C_DEVICE_CHAIN) && defined(SM120_F019C_ALL_RESIDENT_MOE)
+                            if (prefix_capture_ && i < prefix_capture_->size()) {
+                                const auto capture_start = std::chrono::steady_clock::now();
+                                capture_prefix_host(i, layer.qsa->transaction_state());
+                                prefix_capture_ms_ += std::chrono::duration<double, std::milli>(
+                                    std::chrono::steady_clock::now() - capture_start).count();
+                            }
+#endif
                         } else {
                             const auto attention = layer.block.resident_gdn_device(activation
 #ifdef SM120_F007_GDN_ALPHA_TRACE
@@ -797,6 +884,14 @@ public:
                             );
                             const auto consumed = hc.combine_device(attention);
                             layer.block.finish_gdn_device(consumed);
+#if defined(SM120_F019C_DEVICE_CHAIN) && defined(SM120_F019C_ALL_RESIDENT_MOE)
+                            if (prefix_capture_ && i < prefix_capture_->size()) {
+                                const auto capture_start = std::chrono::steady_clock::now();
+                                capture_prefix_gdn(i, layer);
+                                prefix_capture_ms_ += std::chrono::duration<double, std::milli>(
+                                    std::chrono::steady_clock::now() - capture_start).count();
+                            }
+#endif
                         }
                         hc.save_ffn_batch_row(i);
                     }

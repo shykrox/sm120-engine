@@ -15,6 +15,19 @@ struct FakeGraph {
     }
     std::vector<float> step(uint64_t id) { ++cursor; return {float(id)}; }
 };
+struct PrefixGraph : FakeGraph {
+    size_t replay_steps = 0;
+    bool saturated = false;
+    std::vector<std::vector<float>> step_chunk_with_prefixes(std::span<const uint64_t> ids, std::vector<Checkpoint>& snapshots) {
+        std::vector<std::vector<float>> out;
+        for (size_t i = 0; i < ids.size(); ++i) {
+            out.push_back(FakeGraph::step(ids[i]));
+            if (!saturated && i + 1 < ids.size()) snapshots.push_back(checkpoint());
+        }
+        return out;
+    }
+    std::vector<float> step(uint64_t id) { ++replay_steps; return FakeGraph::step(id); }
+};
 int main() {
     const auto project = [](const std::vector<float>& x) { return std::vector<float>{x[0] + 1}; };
     const auto greedy = [](const std::vector<float>& x) { return uint64_t(x.at(0)); };
@@ -27,6 +40,14 @@ int main() {
         assert(result.logits.size() == test.size());
         assert(result.stopped == (test.size() == 4));
         if (!result.stopped && result.accepted != test.size()) assert(result.correction == expected + 1);
+    }
+    for (bool saturated : {false, true}) {
+        PrefixGraph graph; graph.saturated = saturated;
+        const auto result = sm120::qwen4_verify_greedy(graph, std::vector<float>{1},
+            std::vector<uint64_t>{1,2,9,4}, project, greedy, [](uint64_t){return false;});
+        assert(result.accepted == 2 && graph.cursor == 2);
+        assert(result.used_prefix_snapshot == !saturated);
+        assert(graph.replay_steps == (saturated ? 2 : 0));
     }
     FakeGraph graph;
     bool caught = false;
