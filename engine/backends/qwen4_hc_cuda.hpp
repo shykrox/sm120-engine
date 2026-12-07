@@ -13,6 +13,9 @@ struct Qwen4DeviceActivation {
     void* ready;
 };
 
+// Blocking diagnostic copy; the view and producer event must remain live.
+std::vector<float> qwen4_download_activation(Qwen4DeviceActivation activation);
+
 struct Qwen4HcWeightsView {
     std::span<const float> norm, down, up, inject;
 };

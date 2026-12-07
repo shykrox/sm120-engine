@@ -23,6 +23,16 @@ struct Qwen4ResidentResidualTrace {
 };
 #endif
 
+#ifdef SM120_QWEN4_CUDA
+// Non-owning synchronous observer. capture() must finish consuming the view
+// before returning; the HC scratch may be overwritten by the same layer.
+struct Qwen4AttentionTap {
+    virtual ~Qwen4AttentionTap() = default;
+    virtual bool wants(size_t layer) const = 0;
+    virtual void capture(size_t position, size_t layer, Qwen4DeviceActivation input) = 0;
+};
+#endif
+
 template<class Ple, class Qsa>
 class Qwen4Graph {
     struct Layer {
@@ -64,6 +74,7 @@ class Qwen4Graph {
     size_t position_ = 0;
     bool failed_ = false;
 #ifdef SM120_QWEN4_CUDA
+    Qwen4AttentionTap* attention_tap_ = nullptr;
     size_t transaction_revision_ = 0;
     bool cuda_dense_ = false;
     bool device_route_ = false, route_graph_ = false, resident_residual_ = false, gdn_aligned_ = false;
@@ -627,6 +638,8 @@ public:
     }
 
 #ifdef SM120_QWEN4_CUDA
+    // Caller owns the observer and must keep it alive throughout step().
+    void set_attention_tap(Qwen4AttentionTap* tap) noexcept { attention_tap_ = tap; }
 #ifdef SM120_F011_RESIDUAL_TRACE
     void observe_resident_residuals(Qwen4ResidentResidualTrace& trace) noexcept {
         residual_trace_ = &trace;
@@ -679,6 +692,8 @@ public:
                 auto* graph_expert = capture_layer ? dynamic_cast<Qwen4CudaExperts*>(expert_projection_[index % expert_projection_.size()]) : nullptr;
                 if (capture_layer && !graph_expert) throw std::logic_error("F015 requires CUDA experts");
                 if (capture_layer) graph_expert->wait_token_reset(residual.capture_stream());
+                if (capture_layer && attention_tap_ && attention_tap_->wants(index))
+                    throw std::logic_error("Qwen4 attention taps are unavailable in captured layers");
                 if (capture_layer && residual.has_layer_graph()) {
                     residual.replay_layer_graph();
                     graph_expert->record_layer_graph_replay();
@@ -691,6 +706,7 @@ public:
                 if (layer.block.uses_cuda_gdn_device()) {
                     qwen4_profile::Scope phase("gdn");
                     const auto input = residual.mix_device(false);
+                    if (attention_tap_ && attention_tap_->wants(index)) attention_tap_->capture(position_, index, input);
                     const auto attention = layer.block.resident_gdn_device(input
 #ifdef SM120_F007_GDN_ALPHA_TRACE
                                                                           , position_, index
@@ -701,6 +717,7 @@ public:
                 } else if (layer.qsa && layer.qsa->uses_cuda_device()) {
                     qwen4_profile::Scope phase("qsa");
                     const auto input = residual.mix_device(false);
+                    if (attention_tap_ && attention_tap_->wants(index)) attention_tap_->capture(position_, index, input);
 #ifdef SM120_F007_QSA_TRACE
                     bool capture = false;
                     if constexpr (!std::is_void_v<Observer>)
@@ -715,6 +732,8 @@ public:
                     const auto consumed = residual.combine_device(attention);
                     layer.qsa->finish_device(consumed);
                 } else {
+                    if (attention_tap_ && attention_tap_->wants(index))
+                        throw std::logic_error("Qwen4 attention tap requires device-resident input");
                     const auto attention = layer.block.resident_attention([&](auto input) {
                         qwen4_profile::Scope phase("qsa");
                         return layer.qsa->forward(input);
@@ -804,6 +823,10 @@ public:
         validate_cache_position();
         if (tokens.empty() || tokens.size() > max_chunk_tokens)
             throw std::invalid_argument("invalid Qwen4 prefill chunk size");
+#ifdef SM120_QWEN4_CUDA
+        if (attention_tap_ && tokens.size() != 1)
+            throw std::logic_error("Qwen4 attention taps require the single-token resident path");
+#endif
         if (tokens.size() > max_positions_ - position_)
             throw std::out_of_range("Qwen4 context limit reached");
 #ifdef SM120_QWEN4_CUDA

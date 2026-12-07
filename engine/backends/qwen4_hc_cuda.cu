@@ -600,6 +600,17 @@ Qwen4DeviceActivation Qwen4CudaHc::residual_device() const {
     return {w.residual, w.width(), w.device, w.residual_ready};
 }
 
+std::vector<float> qwen4_download_activation(Qwen4DeviceActivation activation) {
+    if (!activation.data || !activation.ready || !activation.size || activation.device < 0)
+        throw std::invalid_argument("invalid Qwen4 activation view");
+    const DeviceScope current(activation.device);
+    check(cudaEventSynchronize(static_cast<cudaEvent_t>(activation.ready)), "wait for Qwen4 tap producer");
+    std::vector<float> result(activation.size);
+    check(cudaMemcpy(result.data(), activation.data, activation.size * sizeof(float), cudaMemcpyDeviceToHost),
+          "download Qwen4 attention tap");
+    return result;
+}
+
 Qwen4DeviceActivation Qwen4CudaHc::mix_device(bool ffn) {
     const auto& w = *storage_;
     if (!w.residual_ready)

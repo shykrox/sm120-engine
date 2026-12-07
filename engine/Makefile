@@ -481,3 +481,10 @@ $(BUILD)/test-qwen4-f023-tree: tests/qwen4_f023_tree.cpp speculative/conditional
 $(BUILD)/test-dflash2-config: speculative/dflash2_test.cpp speculative/dflash2_config.hpp model_formats/model.hpp
 	mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) $< -o $@
+
+$(BUILD)/qwen4-f023b-taps.o: tests/qwen4_f023b_taps.cpp $(wildcard runtime/qwen4_*.hpp) $(wildcard moe/qwen4_*.hpp)
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) $(QWEN4_PROFILE_FLAGS) -DSM120_QWEN4_CUDA -DSM120_F007_TEST -c $< -o $@
+
+$(BUILD)/test-qwen4-f023b-taps: $(BUILD)/qwen4-f023b-taps.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-gdn-prepare-cuda.o $(BUILD)/qwen4-experts-cuda.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o
+	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@
