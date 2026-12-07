@@ -17,6 +17,7 @@ namespace sm120 {
 struct Qwen4ResidentResidualTrace {
     size_t position;
     std::vector<std::vector<float>> layers;
+    std::vector<std::vector<float>> attention;
 };
 #endif
 
@@ -573,6 +574,10 @@ public:
                     });
                     residual.combine_resident(attention);
                 }
+#ifdef SM120_F011_RESIDUAL_TRACE
+                if (residual_trace_ && residual_trace_->position == position_)
+                    residual_trace_->attention.push_back(residual.download_residual());
+#endif
                 Qwen4DeviceActivation ffn{};
                 {
                     qwen4_profile::Scope phase("hc");
@@ -671,6 +676,13 @@ public:
             qwen4_profile::at_layer(static_cast<int>(index));
             qwen4_profile::Scope layer_scope("layer");
             auto& layer = *layers_[index];
+#if defined(SM120_QWEN4_CUDA) && defined(SM120_F011_RESIDUAL_TRACE)
+            const auto capture_chunk_residual = [&] {
+                if (residual_trace_ && residual_trace_->position >= position_ &&
+                    residual_trace_->position - position_ < tokens.size())
+                    residual_trace_->layers.push_back(residuals[residual_trace_->position - position_]);
+            };
+#endif
             if (ple_ && index == ple_layer_) {
                 qwen4_profile::Scope phase("ple");
                 for (size_t i = 0; i < tokens.size(); ++i)
@@ -678,16 +690,38 @@ public:
             }
 #ifdef SM120_QWEN4_CUDA
             if (layer.qsa && layer.qsa->uses_grouped_q8() && tokens.size() > 1) {
+#ifdef SM120_F017_DEVICE_GDN
+                auto traces = layer.qsa->uses_cuda_device()
+                    ? layer.block.step_qsa_resident_chunk(residuals, [&](auto& hc) {
+                        const auto activation = hc.mix_device(false);
+                        const auto attention = layer.qsa->forward_device(activation);
+                        const auto consumed = hc.combine_device(attention);
+                        layer.qsa->finish_device(consumed);
+                    })
+                    : layer.block.step_qsa_chunk(residuals, [&](auto& input) {
+                        qwen4_profile::Scope phase("qsa-projection-batch");
+                        return layer.qsa->forward_chunk(input);
+                    });
+#else
                 auto traces = layer.block.step_qsa_chunk(residuals, [&](auto& input) {
                     qwen4_profile::Scope phase("qsa-projection-batch");
                     return layer.qsa->forward_chunk(input);
                 });
+#endif
+#ifdef SM120_F011_RESIDUAL_TRACE
+                if (residual_trace_ && residual_trace_->position >= position_ &&
+                    residual_trace_->position - position_ < tokens.size())
+                    residual_trace_->attention.push_back(traces[residual_trace_->position - position_].attention_residual);
+#endif
 #if defined(SM120_F016_GROUPED) && !defined(SM120_F016_NO_MOE)
                 if (grouped_chunk_) finish_layer_chunk(index, traces, residuals);
                 else for (size_t i = 0; i < tokens.size(); ++i) finish_layer(index, traces[i], residuals[i]);
 #else
                 for (size_t i = 0; i < tokens.size(); ++i)
                     finish_layer(index, traces[i], residuals[i]);
+#endif
+#ifdef SM120_F011_RESIDUAL_TRACE
+                capture_chunk_residual();
 #endif
                 continue;
             }
@@ -706,12 +740,20 @@ public:
                 auto traces = layer.block.step_gdn_chunk(residuals, position_, index);
                 layer.block.upload_convolution_state();
 #endif
+#ifdef SM120_F011_RESIDUAL_TRACE
+                if (residual_trace_ && residual_trace_->position >= position_ &&
+                    residual_trace_->position - position_ < tokens.size())
+                    residual_trace_->attention.push_back(traces[residual_trace_->position - position_].attention_residual);
+#endif
 #if defined(SM120_F016_GROUPED) && !defined(SM120_F016_NO_MOE)
                 if (grouped_chunk_) finish_layer_chunk(index, traces, residuals);
                 else for (size_t i = 0; i < tokens.size(); ++i) finish_layer(index, traces[i], residuals[i]);
 #else
                 for (size_t i = 0; i < tokens.size(); ++i)
                     finish_layer(index, traces[i], residuals[i]);
+#endif
+#ifdef SM120_F011_RESIDUAL_TRACE
+                capture_chunk_residual();
 #endif
                 continue;
             }
@@ -723,6 +765,9 @@ public:
                 });
                 finish_layer(index, trace, residual);
             }
+#if defined(SM120_QWEN4_CUDA) && defined(SM120_F011_RESIDUAL_TRACE)
+            capture_chunk_residual();
+#endif
         }
         qwen4_profile::at_layer(-1);
         position_ += tokens.size();

@@ -659,6 +659,25 @@ public:
     }
 
 #ifdef SM120_F017_DEVICE_GDN
+    // Preserve the single-token resident QSA arithmetic and cache updates in chunked prefill.
+    template<class Attention>
+    std::vector<Qwen4BlockTrace> step_qsa_resident_chunk(std::span<std::vector<float>> residuals,
+                                                          Attention&& attention) {
+        if (!cuda_hc_ || residuals.size() < 2)
+            throw std::invalid_argument("F018 requires resident QSA and HC");
+        std::vector<Qwen4BlockTrace> traces;
+        traces.reserve(residuals.size());
+        for (auto& input : residuals) {
+            auto& hc = cuda_residual();
+            hc.upload_residual(input);
+            auto& trace = traces.emplace_back();
+            attention(hc);
+            trace.attention_residual = hc.download_residual();
+            mix(true, trace.attention_residual, trace.ffn_input, trace.ffn_inject);
+        }
+        return traces;
+    }
+
     std::vector<Qwen4BlockTrace> step_gdn_resident_chunk(std::span<std::vector<float>> residuals,
                                                           [[maybe_unused]] size_t position,
                                                           [[maybe_unused]] size_t layer) {
