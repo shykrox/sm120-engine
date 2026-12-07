@@ -1,4 +1,4 @@
-#include "../backends/qwen4_qsa_cuda.hpp"
+#include "../backends/qwen4_qsa_tree_forward.cuh"
 #include <cuda_bf16.h>
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -6,6 +6,7 @@
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
+#include <string_view>
 #include <vector>
 
 using namespace sm120;
@@ -18,7 +19,46 @@ template<class T> struct Device {
     void upload(const std::vector<T>& x) { check(cudaMemcpy(p,x.data(),x.size()*sizeof(T),cudaMemcpyHostToDevice)); }
 };
 
-int main() try {
+static void check_forward_geometry() {
+    using Shape = Qwen4CudaQsaCache::Shape;
+    constexpr Shape geometry{16, 2, 1, 4, 1, 4, 4, 4, 4};
+    constexpr std::array fields{&Shape::capacity, &Shape::heads, &Shape::kv_heads, &Shape::head_dim,
+        &Shape::index_heads, &Shape::index_dim, &Shape::block_size, &Shape::block_budget, &Shape::split_width};
+    Qwen4QsaTreePrefixView prefix;
+    prefix.shape = geometry;
+    prefix.rotary_pairs = 2;
+    prefix.rms_epsilon = 1e-6f;
+    const Qwen4QsaTreePrepareWeights weights{nullptr, nullptr, nullptr, nullptr, nullptr, 2, 1e-6f};
+    constexpr std::array parents{-1};
+    constexpr std::array<size_t, 1> positions{0};
+    const auto rejects_geometry = [&](Shape shape, Qwen4QsaTreePrepareWeights prepared) {
+        try {
+            (void)launch_qwen4_qsa_tree_forward(nullptr, shape, prepared, prefix, parents, positions, {}, {});
+        } catch (const std::invalid_argument& error) {
+            return std::string_view(error.what()).find("differs from the cache geometry") != std::string_view::npos;
+        }
+        return false;
+    };
+    for (auto field : fields) {
+        auto wrong = geometry;
+        ++(wrong.*field);
+        require(rejects_geometry(wrong, weights), "QSA forward accepted a different cache dimension");
+    }
+    auto wrong_weights = weights;
+    ++wrong_weights.pairs;
+    require(rejects_geometry(geometry, wrong_weights), "QSA forward accepted a different rotary width");
+    wrong_weights = weights;
+    wrong_weights.epsilon *= 2;
+    require(rejects_geometry(geometry, wrong_weights), "QSA forward accepted a different normalization epsilon");
+}
+
+int main(int argc, char** argv) try {
+    check_forward_geometry();
+    if (argc == 2 && std::string_view(argv[1]) == "--host-only") {
+        std::cout << "QSA tree cache geometry rejection PASS\n";
+        return 0;
+    }
+    if (argc != 1) throw std::invalid_argument("expected no arguments or --host-only");
     constexpr size_t prefix=3, nodes=4, kv=4, index=4;
     const Qwen4CudaQsaCache::Shape shape{16,2,1,4,1,4,4,4,4};
     for (int gpu:{0,1}) {
@@ -53,8 +93,24 @@ int main() try {
         dkeys.upload(keys); dvalues.upload(values); dpools.upload(pools); draw.upload(raw); dstatus.upload(invalid);
         cudaEvent_t ready=nullptr; check(cudaEventCreateWithFlags(&ready,cudaEventDisableTiming)); check(cudaEventRecord(ready));
         auto view=actual.tree_prefix_view(prefix);
+        require(view.shape == shape && view.rotary_pairs == freq.size() && view.rms_epsilon == 1e-6f,
+                "QSA prefix omitted the actual cache geometry");
+        bool blocked=false;
+        try { (void)step(actual,prefix,99); } catch(const std::invalid_argument&) { blocked=true; }
+        require(blocked,"append allowed while QSA tree prefix is borrowed");
+        actual.finish_tree_read(view,ready);
+        view=actual.tree_prefix_view(prefix);
         Qwen4QsaTreeCommitView suffix{dkeys.p,dvalues.p,dpools.p,draw.p,dstatus.p,nodes,prefix,view.epoch,view.owner,gpu,ready};
-        bool rejected=false; const std::array<size_t,3> wrong{0,1,3};
+        std::ranges::copy(parents, suffix.parents.begin());
+        const std::array alternate_parents{-1, 0, 0, 1};
+        const std::array<size_t, 1> root_path{0};
+        bool rejected = false;
+        try { actual.commit_tree(prefix, alternate_parents, root_path, suffix); }
+        catch (const std::invalid_argument&) { rejected = true; }
+        require(rejected && actual.read_valid_cache(prefix) == before,
+                "QSA commit accepted a changed topology with an otherwise valid path");
+        rejected = false;
+        const std::array<size_t, 3> wrong{0,1,3};
         auto foreign=suffix; foreign.owner=reference.tree_prefix_view(prefix).owner;
         try { actual.commit_tree(prefix,parents,path,foreign); } catch(const std::invalid_argument&) { rejected=true; }
         require(rejected && actual.read_valid_cache(prefix)==before,"foreign cache accepted");

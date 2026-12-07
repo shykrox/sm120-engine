@@ -534,7 +534,7 @@ $(BUILD)/test-qwen4-f023d-qsa-tree: tests/qwen4_f023d_qsa_tree.cu backends/qwen4
 	mkdir -p $(BUILD)
 	$(NVCC) -std=c++20 -O3 -arch=sm_120 tests/qwen4_f023d_qsa_tree.cu -o $@
 
-$(BUILD)/test-qwen4-f023d1-commit: tests/qwen4_f023d1_commit.cu backends/qwen4_qsa_cuda.cu backends/qwen4_qsa_cuda.hpp
+$(BUILD)/test-qwen4-f023d1-commit: tests/qwen4_f023d1_commit.cu backends/qwen4_qsa_cuda.cu backends/qwen4_qsa_cuda.hpp backends/qwen4_qsa_tree_forward.cuh
 	mkdir -p $(BUILD)
 	$(NVCC) -DSM120_F019_CACHE_TRACE -std=c++20 -O3 -arch=sm_120 tests/qwen4_f023d1_commit.cu backends/qwen4_qsa_cuda.cu -o $@
 
@@ -600,3 +600,7 @@ $(BUILD)/test-qwen4-f023d1-sparse: tests/qwen4_f023d1_sparse.cu backends/qwen4_q
 $(BUILD)/test-qwen4-f023d1-attention: tests/qwen4_f023d1_qsa_tree.cu backends/qwen4_qsa_tree_attention.cuh backends/qwen4_qsa_cuda.cu
 	mkdir -p $(BUILD)
 	$(NVCC) -std=c++20 -O3 -arch=sm_120 tests/qwen4_f023d1_qsa_tree.cu backends/qwen4_qsa_cuda.cu -o $@
+
+$(BUILD)/test-qwen4-f023d1-real: tests/qwen4_f023d1_real.cu backends/qwen4_qsa_cuda.cu backends/qwen4_dense_cuda.cu backends/qwen4_qsa_tree_forward.cuh backends/qwen4_qsa_tree_prepare.cuh backends/qwen4_qsa_tree_sparse.cuh backends/qwen4_qsa_tree_attention.cuh backends/qwen4_qsa_cuda.hpp
+	mkdir -p $(BUILD)
+	$(NVCC) -std=c++20 -O3 -arch=sm_120 -DSM120_QWEN4_CUDA -DSM120_F007_QSA_TRACE -DSM120_F019_CACHE_TRACE -Xcompiler=-fopenmp tests/qwen4_f023d1_real.cu backends/qwen4_qsa_cuda.cu backends/qwen4_dense_cuda.cu -lcublas -o $@

@@ -1,0 +1,267 @@
+{
+  "base": "c2555caa6004b517b6a9d2b6e3d1c7b06194069c",
+  "scope": "QSA primitives using real Feyd89 Q8 weights and embeddings, not full-graph HC activations",
+  "device": 0,
+  "nodes": 8,
+  "runs": [
+    {
+      "prefix": 14,
+      "layer": 3,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 14,
+      "layer": 7,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 14,
+      "layer": 11,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 14,
+      "layer": 15,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 14,
+      "layer": 19,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 14,
+      "layer": 23,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 14,
+      "layer": 27,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 14,
+      "layer": 31,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 14,
+      "layer": 35,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 14,
+      "layer": 39,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 2050,
+      "layer": 3,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 2050,
+      "layer": 7,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 2050,
+      "layer": 11,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 2050,
+      "layer": 15,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 2050,
+      "layer": 19,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 2050,
+      "layer": 23,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 2050,
+      "layer": 27,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 2050,
+      "layer": 31,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 2050,
+      "layer": 35,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 2050,
+      "layer": 39,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 4096,
+      "layer": 3,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 4096,
+      "layer": 7,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 4096,
+      "layer": 11,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 4096,
+      "layer": 15,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 4096,
+      "layer": 19,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 4096,
+      "layer": 23,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 4096,
+      "layer": 27,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 4096,
+      "layer": 31,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 4096,
+      "layer": 35,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 4096,
+      "layer": 39,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 8192,
+      "layer": 3,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 8192,
+      "layer": 7,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 8192,
+      "layer": 11,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 8192,
+      "layer": 15,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 8192,
+      "layer": 19,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 8192,
+      "layer": 23,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 8192,
+      "layer": 27,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 8192,
+      "layer": 31,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 8192,
+      "layer": 35,
+      "returncode": 0,
+      "container_removed": true
+    },
+    {
+      "prefix": 8192,
+      "layer": 39,
+      "returncode": 0,
+      "container_removed": true
+    }
+  ],
+  "test_binary_sha256": "5a76f161b82514f73adbed4cab89a0418a93cdd1d085111e6297e40e2293ec9d",
+  "sanitizer": {
+    "synthetic_prepare_sparse_attention": "0 errors before final contract patch",
+    "synthetic_commit_both_gpus": "0 errors after final contract patch",
+    "real_layer3_prefix2050": "0 errors on assembled pipeline and final contract"
+  },
+  "full_graph_integrated": false,
+  "latency_measured": false,
+  "sequential_oracle": {
+    "prefix": 14,
+    "layers": 40,
+    "nodes": 8,
+    "orders": [
+      "forward",
+      "reverse"
+    ],
+    "bitwise": true
+  },
+  "assembled_qsa_tested": true
+}

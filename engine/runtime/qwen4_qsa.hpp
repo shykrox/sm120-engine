@@ -495,6 +495,11 @@ public:
         return cuda_cache_->tree_prefix_view(cuda_position_);
     }
 
+    void finish_tree_read(Qwen4QsaTreePrefixView view, void* consumer_ready) {
+        if (!resident_ || !cuda_cache_) throw std::logic_error("QSA tree read requires a resident cache");
+        cuda_cache_->finish_tree_read(view, consumer_ready);
+    }
+
     void commit_tree(std::span<const int> parents, std::span<const size_t> path,
                      Qwen4QsaTreeCommitView suffix) {
         if (!resident_ || !cuda_cache_) throw std::logic_error("QSA tree commit requires a resident cache");

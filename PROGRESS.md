@@ -165,3 +165,7 @@ Les frontières Qwen4 des résidus, projections, convolutions, caches FP16 et s�
 ## Correctif F023C1B — référence Basalt réelle
 
 Le draft Basalt épinglé a été exécuté à poids et captures identiques : quatre prompts naturels passent la garde de 2 % sur les couches et logits, mais le témoin court de référence atteint 6,50 % en norme finale. Les tests à cache imposé, l'attention et le sélecteur isolés, ainsi que l'ablation cuBLAS, localisent une partie de la divergence à la projection de conditionnement. La qualification générale reste ouverte. [Rapport](reports/fixes/f023c1b.md)
+
+## F023D1 — QSA arborescente expérimentale
+
+Les primitives QSA par branche et un commit de cache sont disponibles ; les essais à poids réels restent ciblés et le forward complet n’est pas intégré ni qualifié. [Rapport](reports/fixes/f023d1.md)

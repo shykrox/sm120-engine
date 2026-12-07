@@ -2,6 +2,7 @@
 
 #include "qwen4_hc_cuda.hpp"
 
+#include <array>
 #include <memory>
 #include <cstdint>
 #include <span>
@@ -9,31 +10,8 @@
 
 namespace sm120 {
 
-// Non-owning device views. The producer owns the storage until the cache has
-// finished consuming it; ready is an event recorded on the producer device.
-struct Qwen4QsaTreePrefixView {
-    const void* keys = nullptr;
-    const void* values = nullptr;
-    const void* pools = nullptr;
-    const float* raw_index = nullptr;
-    size_t prefix = 0, capacity = 0;
-    uint64_t epoch = 0;
-    const void* owner = nullptr;
-    int device = -1;
-    void* ready = nullptr;
-};
-struct Qwen4QsaTreeCommitView {
-    const void* keys = nullptr;       // BF16 [kv_width][nodes]
-    const void* values = nullptr;     // FP16 [nodes][kv_width]
-    const void* pools = nullptr;      // FP16 [nodes][index_dim], closing slots
-    const float* raw_index = nullptr; // FP32 [nodes][index_dim]
-    const int* invalid = nullptr;     // int [nodes]
-    size_t nodes = 0, prefix = 0;
-    uint64_t epoch = 0;
-    const void* owner = nullptr;
-    int device = -1;
-    void* ready = nullptr;
-};
+struct Qwen4QsaTreePrefixView;
+struct Qwen4QsaTreeCommitView;
 
 #ifdef SM120_F007_QSA_TRACE
 struct Qwen4QsaTrace;
@@ -47,6 +25,8 @@ public:
     struct Shape {
         size_t capacity, heads, kv_heads, head_dim, index_heads, index_dim;
         size_t block_size, block_budget, split_width;
+
+        bool operator==(const Shape&) const noexcept = default;
     };
 
     Qwen4CudaQsaCache(int device, Shape shape);
@@ -67,6 +47,9 @@ public:
     void wait_for_consumer(Qwen4DeviceActivation consumer);
     void synchronize() noexcept;
     Qwen4QsaTreePrefixView tree_prefix_view(size_t prefix);
+    // End a read-only loan by joining its final consumer onto the cache stream.
+    // A caller which does not commit must call this even after invalidation.
+    void finish_tree_read(Qwen4QsaTreePrefixView view, void* consumer_ready);
     void invalidate_tree_views() noexcept;
     // Copies only the selected ancestry beyond prefix. On error the caller's
     // logical cursor must remain at prefix; no committed prefix row is written.
@@ -86,6 +69,36 @@ public:
                               std::span<const float> index_query, std::span<const float> new_pool,
                               std::vector<size_t>* selected, std::vector<float>* scores,
                               std::span<const float> raw_index_key = {});
+};
+
+// Non-owning device views. The producer owns the storage until the cache has
+// finished consuming it; ready is an event recorded on the producer device.
+struct Qwen4QsaTreePrefixView {
+    const void* keys = nullptr;
+    const void* values = nullptr;
+    const void* pools = nullptr;
+    const float* raw_index = nullptr;
+    size_t prefix = 0;
+    uint64_t epoch = 0;
+    const void* owner = nullptr;
+    int device = -1;
+    void* ready = nullptr;
+    Qwen4CudaQsaCache::Shape shape{};
+    size_t rotary_pairs = 0;
+    float rms_epsilon = 0;
+};
+struct Qwen4QsaTreeCommitView {
+    const void* keys = nullptr;       // BF16 [kv_width][nodes]
+    const void* values = nullptr;     // FP16 [nodes][kv_width]
+    const void* pools = nullptr;      // FP16 [nodes][index_dim], closing slots
+    const float* raw_index = nullptr; // FP32 [nodes][index_dim]
+    const int* invalid = nullptr;     // int [nodes]
+    size_t nodes = 0, prefix = 0;
+    uint64_t epoch = 0;
+    const void* owner = nullptr;
+    int device = -1;
+    void* ready = nullptr;
+    std::array<int, 8> parents{}; // topology used to prepare the suffix
 };
 
 } // namespace sm120
