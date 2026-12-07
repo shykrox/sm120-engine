@@ -47,6 +47,10 @@ public:
 #ifdef SM120_F004_INJECT
     void inject_test_error(int layer, int kind);
 #endif
+#ifdef SM120_F016_GROUPED
+    std::vector<std::vector<float>> project_device_batch(size_t, const Qwen4CudaRouter&,
+        const Qwen4CudaShared&, std::span<const std::vector<float>>) override;
+#endif
     void begin_device_token() override;
     void verify_device_token() override;
     void drain_device_token() noexcept override;

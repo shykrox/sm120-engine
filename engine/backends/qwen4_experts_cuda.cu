@@ -1,6 +1,13 @@
 #include "qwen4_experts_cuda.hpp"
 #include "nvfp4_pack.cuh"
 #include "qwen4_experts_w4a4.cuh"
+#ifdef SM120_F016_GROUPED
+#include "../moe/qwen4_grouped_w4a16.cuh"
+#endif
+
+#if defined(SM120_F016_GROUPED) && (!defined(SM120_F014_FUSED_CHECK) || !defined(SM120_F008_W4A16))
+#error "F016 grouped MoE requires the F014 validation and F008 W4A16 paths"
+#endif
 
 #include <cstring>
 
@@ -302,6 +309,39 @@ struct Qwen4CudaExperts::Storage {
 #endif
     int* token_status = nullptr;
     Qwen4W4A4Activation packed{};
+#ifdef SM120_F016_GROUPED
+    struct Batch {
+        float *input = nullptr, *shared = nullptr, *values = nullptr, *result = nullptr, *weights = nullptr;
+        __nv_bfloat16 *activation = nullptr, *gated = nullptr;
+        unsigned *ids = nullptr, *count = nullptr;
+        int* bad = nullptr;
+        Qwen4DeviceRouteStatus* statuses = nullptr;
+        grouped_w4a16::Tile* tiles = nullptr;
+        ~Batch() {
+            cudaFree(input); cudaFree(shared); cudaFree(values); cudaFree(result); cudaFree(weights);
+            cudaFree(activation); cudaFree(gated); cudaFree(ids); cudaFree(count); cudaFree(bad);
+            cudaFree(statuses); cudaFree(tiles);
+        }
+        void initialize() {
+            if (input) return;
+            constexpr size_t n = 64, h = grouped_w4a16::hidden, k = grouped_w4a16::top_k;
+            constexpr size_t m = grouped_w4a16::intermediate;
+            check(cudaMalloc(&input, n*h*sizeof(float)), "allocate grouped input");
+            check(cudaMalloc(&shared, n*h*sizeof(float)), "allocate grouped shared output");
+            check(cudaMalloc(&values, n*k*h*sizeof(float)), "allocate grouped projections");
+            check(cudaMalloc(&result, n*h*sizeof(float)), "allocate grouped output");
+            check(cudaMalloc(&weights, n*k*sizeof(float)), "allocate grouped coefficients");
+            check(cudaMalloc(&activation, n*h*sizeof(__nv_bfloat16)), "allocate grouped activations");
+            check(cudaMalloc(&gated, n*k*m*sizeof(__nv_bfloat16)), "allocate grouped gated");
+            check(cudaMalloc(&ids, n*k*sizeof(unsigned)), "allocate grouped routes");
+            check(cudaMalloc(&count, sizeof(unsigned)), "allocate grouped tile count");
+            check(cudaMalloc(&bad, sizeof(int)), "allocate grouped status");
+            check(cudaMalloc(&statuses, n*sizeof(Qwen4DeviceRouteStatus)), "allocate grouped route statuses");
+            check(cudaMalloc(&tiles, n*k*sizeof(grouped_w4a16::Tile)), "allocate grouped tiles");
+        }
+    };
+    std::unique_ptr<Batch> batch;
+#endif
     bool native_w4a4 = false;
 #ifdef SM120_F008_W4A16
     bool vectorized_w4a16 = false;
@@ -350,6 +390,9 @@ struct Qwen4CudaExperts::Storage {
         for (const auto& route : captured_routes)
             if (route.executable)
                 cudaGraphExecDestroy(route.executable);
+#ifdef SM120_F016_GROUPED
+        batch.reset();
+#endif
         cudaFree(packed.factors);
         cudaFree(packed.scales);
         cudaFree(packed.codes);
@@ -824,6 +867,89 @@ Qwen4DeviceActivation Qwen4CudaExperts::project_device_output(
     w.traffic.routed_layers++;
     return {w.output, w.hidden, w.device, w.output_ready};
 }
+
+#ifdef SM120_F016_GROUPED
+std::vector<std::vector<float>> Qwen4CudaExperts::project_device_batch(
+    size_t layer, const Qwen4CudaRouter& router, const Qwen4CudaShared& shared,
+    std::span<const std::vector<float>> inputs) {
+    namespace g = grouped_w4a16;
+    auto& w = *storage_;
+    const size_t n = inputs.size();
+    if (!n || n > 64 || !runs_routed_on_device() || w.native_w4a4 ||
+        w.hidden != g::hidden || w.intermediate != g::intermediate || w.top_k != g::top_k ||
+        layer >= w.layers.size() || w.layers[layer].empty() ||
+        !router.matches(w.device, g::expert_count, g::hidden, g::top_k) || !shared.matches(w.device, g::hidden))
+        throw std::invalid_argument("invalid grouped Qwen4 MoE request");
+    for (const auto& row : inputs) if (row.size() != w.hidden)
+        throw std::invalid_argument("invalid grouped Qwen4 activation");
+    const DeviceScope current(w.device);
+    if (!w.batch) {
+        auto batch = std::make_unique<Storage::Batch>();
+        batch->initialize();
+        w.batch = std::move(batch);
+    }
+    auto& b = *w.batch;
+    std::vector<std::vector<float>> output(n, std::vector<float>(w.hidden));
+    std::vector<Qwen4DeviceRouteStatus> statuses(n);
+    int bad = 0;
+    constexpr unsigned threads = g::warp_size * g::warps;
+    const unsigned routes = n * g::top_k;
+    try {
+        for (size_t i = 0; i < n; ++i) {
+            float* x = b.input + i*w.hidden;
+            check(cudaMemcpyAsync(x, inputs[i].data(), w.hidden*sizeof(float), cudaMemcpyHostToDevice, w.stream), "upload grouped activation");
+            round_routed_input<<<(w.hidden+127)/128, 128, 0, w.stream>>>(x, b.activation+i*w.hidden, w.hidden);
+            check(cudaGetLastError(), "round grouped activation");
+            const auto route = router.enqueue(x, w.stream);
+#ifdef SM120_F004_INJECT
+            f004_inject_route<<<1, 1, 0, w.stream>>>(const_cast<unsigned*>(route.ids), layer, g::expert_count);
+            check(cudaGetLastError(), "inject grouped route failure");
+#endif
+            validate_route<<<1, 128, 0, w.stream>>>(const_cast<unsigned*>(route.ids), w.top_k, g::expert_count,
+                                                    const_cast<Qwen4DeviceRouteStatus*>(route.status));
+            check(cudaGetLastError(), "validate grouped route");
+            check(cudaMemcpyAsync(b.ids+i*w.top_k, route.ids, w.top_k*sizeof(unsigned), cudaMemcpyDeviceToDevice, w.stream), "retain grouped ids");
+            check(cudaMemcpyAsync(b.weights+i*w.top_k, route.weights, w.top_k*sizeof(float), cudaMemcpyDeviceToDevice, w.stream), "retain grouped weights");
+            check(cudaMemcpyAsync(b.statuses+i, route.status, sizeof(Qwen4DeviceRouteStatus), cudaMemcpyDeviceToDevice, w.stream), "retain grouped status");
+            const auto* result = shared.enqueue(x, w.stream);
+            check(cudaMemcpyAsync(b.shared+i*w.hidden, result, w.hidden*sizeof(float), cudaMemcpyDeviceToDevice, w.stream), "retain shared output");
+        }
+        g::build_tiles<<<1, 1, 0, w.stream>>>(b.ids, routes, b.tiles, b.count, b.bad);
+        check(cudaGetLastError(), "build grouped expert tiles");
+        const auto* matrices = w.device_matrices + w.layer_offsets[layer];
+        g::project<true,true><<<dim3(g::intermediate/g::warps, routes*2), threads, 0, w.stream>>>(w.resident, matrices, b.tiles, b.activation, b.values);
+        check(cudaGetLastError(), "grouped Gate/Up");
+        const unsigned gate_count = routes*g::intermediate;
+        routed_swiglu<<<(gate_count+threads-1)/threads, threads, 0, w.stream>>>(b.values, w.sigmoid, b.gated, g::intermediate, gate_count);
+        check(cudaGetLastError(), "grouped SwiGLU");
+        g::project<false,true><<<dim3(g::hidden/g::warps, routes), threads, 0, w.stream>>>(w.resident, matrices, b.tiles, b.gated, b.values);
+        check(cudaGetLastError(), "grouped Down");
+        g::aggregate<<<dim3(g::hidden/threads,n), threads, 0, w.stream>>>(b.values,b.weights,b.result);
+        check(cudaGetLastError(), "grouped aggregation");
+        for (size_t i = 0; i < n; ++i) {
+            f014_combine_validate<<<(w.hidden+threads-1)/threads,threads,0,w.stream>>>(b.result+i*w.hidden,b.shared+i*w.hidden,b.statuses+i,w.hidden);
+            check(cudaGetLastError(), "combine grouped experts");
+#ifdef SM120_F004_INJECT
+            f004_inject_output<<<1, 1, 0, w.stream>>>(b.result+i*w.hidden, layer);
+            check(cudaGetLastError(), "inject grouped output failure");
+            check_output_finite<<<(w.hidden+threads-1)/threads,threads,0,w.stream>>>(b.result+i*w.hidden,w.hidden,b.statuses+i);
+            check(cudaGetLastError(), "validate grouped output");
+#endif
+            check(cudaMemcpyAsync(output[i].data(),b.result+i*w.hidden,w.hidden*sizeof(float),cudaMemcpyDeviceToHost,w.stream), "read grouped output");
+        }
+        check(cudaMemcpyAsync(statuses.data(),b.statuses,n*sizeof(Qwen4DeviceRouteStatus),cudaMemcpyDeviceToHost,w.stream), "read grouped statuses");
+        check(cudaMemcpyAsync(&bad,b.bad,sizeof(int),cudaMemcpyDeviceToHost,w.stream), "read grouped dispatch status");
+        check(cudaStreamSynchronize(w.stream), "finish grouped MoE");
+    } catch (...) { w.drain(); throw; }
+    if (bad || std::ranges::any_of(statuses, [](auto v) { return v.bad != 0; }))
+        throw std::runtime_error("invalid grouped Qwen4 MoE route or output");
+    w.traffic.activation_h2d_bytes += n*w.hidden*sizeof(float);
+    w.traffic.output_d2h_bytes += n*w.hidden*sizeof(float);
+    w.traffic.projections += n*3*w.top_k;
+    w.traffic.routed_layers += n;
+    return output;
+}
+#endif
 
 std::vector<float> Qwen4CudaExperts::project_routed(size_t layer, std::span<const size_t> experts,
                                                    std::span<const float> weights,

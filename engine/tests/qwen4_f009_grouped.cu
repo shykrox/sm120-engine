@@ -143,6 +143,26 @@ void examine(unsigned tokens, const Fixture& fixture, const Buffer<unsigned char
     Buffer<float> weight(routes), gate_up(routes * 2 * intermediate), down(routes * hidden), output(tokens * hidden);
     tiles_one.upload(single);
     tiles_two.upload(pairs);
+    ids.upload(ids_host);
+    Buffer<grouped::Tile> device_tiles(routes);
+    Buffer<unsigned> device_tile_count(1);
+    Buffer<int> device_dispatch_bad(1);
+    grouped::build_tiles<<<1, 1>>>(ids.data, routes, device_tiles.data, device_tile_count.data, device_dispatch_bad.data);
+    check(cudaGetLastError(), "launch device grouped dispatch");
+    const auto got_tiles = device_tiles.download();
+    if (device_dispatch_bad.download()[0] || device_tile_count.download()[0] != pairs.size() ||
+        !std::equal(pairs.begin(), pairs.end(), got_tiles.begin()))
+        throw std::runtime_error("device grouped dispatch differs from stable host dispatch");
+    auto bad_ids = std::vector<unsigned>(ids_host.begin(), ids_host.end());
+    bad_ids[0] = expert_count;
+    ids.upload(bad_ids);
+    grouped::build_tiles<<<1, 1>>>(ids.data, routes, device_tiles.data, device_tile_count.data, device_dispatch_bad.data);
+    check(cudaGetLastError(), "launch invalid device grouped dispatch");
+    if (!device_dispatch_bad.download()[0])
+        throw std::runtime_error("device grouped dispatch accepted invalid expert");
+    ids.upload(ids_host);
+    grouped::build_tiles<<<1, 1>>>(ids.data, routes, device_tiles.data, device_tile_count.data, device_dispatch_bad.data);
+    check(cudaGetLastError(), "reset device grouped dispatch");
     input.upload(std::span{fixture.activations}.first(tokens * hidden));
     ids.upload(ids_host);
     weight.upload(std::span{fixture.weights}.first(routes));
@@ -163,8 +183,8 @@ void examine(unsigned tokens, const Fixture& fixture, const Buffer<unsigned char
                 grouped::project<GateUp, false><<<dim3(rows / grouped::warps, tiles_one.count * terms), threads>>>(
                     banks.data, matrices.data, tiles_one.data, activation, values);
             } else {
-                grouped::project<GateUp, true><<<dim3(rows / grouped::warps, tiles_two.count * terms), threads>>>(
-                    banks.data, matrices.data, tiles_two.data, activation, values);
+                grouped::project<GateUp, true><<<dim3(rows / grouped::warps, routes * terms), threads>>>(
+                    banks.data, matrices.data, device_tiles.data, activation, values);
             }
             check(cudaGetLastError(), "launch grouped W4A16 projections");
         };
@@ -240,7 +260,7 @@ void exercise(Qwen4Weights& pack, unsigned layer, int device, bool check_only) {
     Buffer<float> sigmoid(table.size());
     sigmoid.upload(table);
     std::cout << "gpu=" << device << " layer=" << layer << " packed_bytes=" << planes.bytes.size() << '\n';
-    for (const auto tokens : {16, 32, 64})
+    for (const auto tokens : {2, 4, 8, 16, 32, 64})
         examine(tokens, fixture, banks, matrices, sigmoid, check_only);
 }
 }

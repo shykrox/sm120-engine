@@ -80,6 +80,13 @@ public:
         const Qwen4CudaShared&, Qwen4DeviceActivation, bool) {
         throw std::runtime_error("Qwen4 backend has no device output path");
     }
+#ifdef SM120_F016_GROUPED
+    virtual std::vector<std::vector<float>> project_device_batch(
+        size_t, const Qwen4CudaRouter&, const Qwen4CudaShared&,
+        std::span<const std::vector<float>>) {
+        throw std::runtime_error("Qwen4 backend has no grouped device dispatch");
+    }
+#endif
     virtual void begin_device_token() {}
     virtual void verify_device_token() {}
     virtual void drain_device_token() noexcept {}
@@ -353,6 +360,19 @@ public:
                 read_router(matrix("router", experts_, hidden_, Format::bf16)),
                 read_router(matrix("shared_score", 1, hidden_, Format::bf16))};
     }
+
+#ifdef SM120_F016_GROUPED
+    std::vector<std::vector<float>> forward_device_batch(
+        std::span<const std::vector<float>> inputs, Qwen4Nvfp4Projection& device,
+        const Qwen4CudaShared& shared, const Qwen4CudaRouter& routing) const {
+        std::vector<std::vector<float>> rounded(inputs.begin(), inputs.end());
+        for (auto& row : rounded) {
+            if (row.size() != hidden_) throw std::invalid_argument("invalid grouped Qwen4 MoE input size");
+            std::transform(row.begin(), row.end(), row.begin(), bf16);
+        }
+        return device.project_device_batch(layer_, routing, shared, rounded);
+    }
+#endif
 
     Qwen4MoeResult forward_device_route(std::span<const float> input, Qwen4Nvfp4Projection& device,
                                          const Qwen4CudaShared& shared, const Qwen4CudaRouter& routing,

@@ -75,5 +75,28 @@ int main(int argc, char** argv) {
                           << " position=" << position << " recovery PASS\n";
             }
         }
+#ifdef SM120_F016_GROUPED
+        constexpr std::array<uint64_t, 2> chunk{42, 17};
+        for (int layer : {0, 1}) for (int kind : {1, 2, 3}) {
+            auto before = graph.checkpoint();
+            const auto position = graph.position();
+            const auto expected = graph.step_chunk(chunk);
+            auto expected_state = graph.checkpoint();
+            graph.restore(before);
+            auto saved = graph.checkpoint();
+            auto& rank = layer % 2 ? rank1 : rank0;
+            rank.inject_test_error(layer, kind);
+            bool rejected = false;
+            try { graph.step_chunk(chunk); }
+            catch (const std::exception&) { rejected = true; }
+            rank.inject_test_error(-1, 0);
+            if (!rejected || graph.position() != position)
+                throw std::runtime_error("grouped chunk failed to reject injected fault");
+            graph.restore(saved);
+            if (graph.step_chunk(chunk) != expected || !graph.checkpoint().equivalent(expected_state))
+                throw std::runtime_error("grouped chunk recovery changed residuals or states");
+            std::cout << "grouped chunk error recovery layer=" << layer << " kind=" << kind << " PASS\n";
+        }
+#endif
     }
 }

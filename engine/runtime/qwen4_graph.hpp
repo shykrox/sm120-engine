@@ -94,6 +94,28 @@ class Qwen4Graph {
         return moe;
     }
 
+#ifdef SM120_F016_GROUPED
+    void finish_layer_chunk(size_t index, std::vector<Qwen4BlockTrace>& traces,
+                            std::vector<std::vector<float>>& residuals) {
+        auto& layer = *layers_[index];
+        if (!device_route_) {
+            for (size_t i = 0; i < traces.size(); ++i) finish_layer(index, traces[i], residuals[i]);
+            return;
+        }
+        std::vector<std::vector<float>> inputs;
+        inputs.reserve(traces.size());
+        for (const auto& trace : traces) inputs.push_back(trace.ffn_input);
+        qwen4_profile::Scope phase("moe_grouped");
+        auto outputs = layer.experts.forward_device_batch(inputs,
+            *expert_projection_[index % expert_projection_.size()], *layer.shared, *layer.router);
+        if (outputs.size() != traces.size()) throw std::runtime_error("invalid grouped Qwen4 output count");
+        for (size_t i = 0; i < traces.size(); ++i) {
+            residuals[i] = std::move(traces[i].attention_residual);
+            layer.block.combine(residuals[i], traces[i].ffn_inject, outputs[i]);
+        }
+    }
+#endif
+
 public:
     static constexpr size_t max_chunk_tokens = 64;
 
@@ -614,16 +636,24 @@ public:
                     qwen4_profile::Scope phase("qsa-projection-batch");
                     return layer.qsa->forward_chunk(input);
                 });
+#ifdef SM120_F016_GROUPED
+                finish_layer_chunk(index, traces, residuals);
+#else
                 for (size_t i = 0; i < tokens.size(); ++i)
                     finish_layer(index, traces[i], residuals[i]);
+#endif
                 continue;
             }
             if (layer.block.cuda_recurrence() && tokens.size() > 1) {
                 layer.block.download_convolution_state();
                 auto traces = layer.block.step_gdn_chunk(residuals);
                 layer.block.upload_convolution_state();
+#ifdef SM120_F016_GROUPED
+                finish_layer_chunk(index, traces, residuals);
+#else
                 for (size_t i = 0; i < tokens.size(); ++i)
                     finish_layer(index, traces[i], residuals[i]);
+#endif
                 continue;
             }
 #endif

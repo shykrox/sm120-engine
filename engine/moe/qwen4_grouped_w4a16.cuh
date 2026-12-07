@@ -45,6 +45,31 @@ inline std::vector<Tile> make_tiles(std::span<const unsigned> experts, bool pair
     return tiles;
 }
 
+// Preserve the host dispatch order and original route slots without a D2H round trip.
+// A fixed-size output allows the following projection grid to stay host-independent.
+__global__ void build_tiles(const unsigned* ids, unsigned routes, Tile* tiles,
+                            unsigned* count, int* bad) {
+    if (blockIdx.x || threadIdx.x) return;
+    unsigned pending[expert_count];
+    for (unsigned expert = 0; expert < expert_count; ++expert) pending[expert] = missing_slot;
+    for (unsigned slot = 0; slot < routes; ++slot) tiles[slot] = {missing_slot, missing_slot, missing_slot};
+    unsigned used = 0;
+    *bad = 0;
+    for (unsigned slot = 0; slot < routes; ++slot) {
+        unsigned expert = ids[slot];
+        if (expert >= expert_count) { *bad = 1; continue; }
+        unsigned& next = pending[expert];
+        if (next != missing_slot) {
+            tiles[next].second_slot = slot;
+            next = missing_slot;
+        } else {
+            next = used;
+            tiles[used++] = {expert, slot, missing_slot};
+        }
+    }
+    *count = used;
+}
+
 template<bool GateUp, unsigned Tokens>
 __device__ __forceinline__ void project_tile(const unsigned char* banks, const Qwen4RoutedMatrix& matrix,
         const __nv_bfloat16* input, float* output, const unsigned (&slots)[2], unsigned term) {
@@ -102,6 +127,7 @@ template<bool GateUp, bool Paired>
 __global__ void project(const unsigned char* banks, const Qwen4RoutedMatrix* matrices,
                         const Tile* tiles, const __nv_bfloat16* input, float* output) {
     const auto tile = tiles[GateUp ? blockIdx.y / 2 : blockIdx.y];
+    if (tile.expert == missing_slot) return;
     const unsigned term = GateUp ? blockIdx.y % 2 : 0;
     const auto& matrix = matrices[tile.expert * 3 + (GateUp ? term : 2)];
     const unsigned slots[2]{tile.first_slot, tile.second_slot};
