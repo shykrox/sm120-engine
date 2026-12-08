@@ -1,0 +1,28 @@
+{
+  "base": "de43fbe081b4e1ffb4f63e89676a64838395d041",
+  "tests": {
+    "short": {
+      "returncode": 0,
+      "container_removed": true
+    },
+    "4096": {
+      "returncode": 0,
+      "container_removed": true
+    },
+    "8192": {
+      "returncode": 0,
+      "container_removed": true
+    },
+    "memcheck": {
+      "returncode": 0,
+      "container_removed": true,
+      "scope": "one real layer, eight nodes and repeated invocation; zero errors"
+    }
+  },
+  "binary_sha256": "b2a7640affe66864a161e5fcde46debaf9068b76e7a4d28a56df09e2e9e21d83",
+  "scope": "Qwen4 layer 0, real pack, greedy forced tree, no QSA or PLE; F023D2 GDN and F023D3 snapshots",
+  "nodes": 8,
+  "full_model_tree": false,
+  "target_gpu": 0,
+  "host_staging": true
+}

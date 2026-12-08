@@ -181,3 +181,7 @@ Les snapshots GDN par nœud sont testés, mais la publication atomique et le for
 ## F023D4 — staging HC réel, forward DDTree ouvert
 
 Les entrées HC couche 0 sont accessibles et vérifiées en lecture seule ; le GDN par branche et le forward arborescent complet restent à intégrer. [Rapport](reports/fixes/f023d4.md)
+
+## F023D5 — couche 0 arborescente expérimentale
+
+Les huit résidus et états GDN de couche 0 passent la comparaison bit à bit aux préfixes court, 4K et 8K ; le chemin utilise encore une staging hôte. [Rapport](reports/fixes/f023d5.md)
