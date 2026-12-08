@@ -46,7 +46,12 @@ public:
 #endif
     void wait_for_consumer(Qwen4DeviceActivation consumer);
     void synchronize() noexcept;
-    struct TreeHostResult { std::vector<float> gated; };
+    struct TreeHostResult {
+        std::vector<float> gated, raw_index;
+        std::vector<uint16_t> keys, values, pools;
+        std::vector<unsigned> selected_blocks;
+        size_t selected_stride = 0;
+    };
     TreeHostResult tree_forward_host(size_t prefix, std::span<const int> parents,
                                     std::span<const size_t> positions,
                                     std::span<const std::vector<float>> projections);

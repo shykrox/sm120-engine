@@ -189,3 +189,7 @@ Les huit résidus et états GDN de couche 0 passent la comparaison bit à bit au
 ## F023D6 — GDN générique et PLE arborescents
 
 Les trois premières couches et la PLE passent la comparaison bit à bit sur huit nœuds aux préfixes court, 4K et 8K ; le chemin utilise une staging hôte. [Rapport](reports/fixes/f023d6.md)
+
+## F023D7 — forward arborescent expérimental
+
+Les 40 couches, les états par nœud et les logits sont comparés à l’oracle ; la tête de qualification et les suffixes utilisent une staging hôte. [Rapport](reports/fixes/f023d7.md)

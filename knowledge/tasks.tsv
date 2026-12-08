@@ -151,3 +151,4 @@ F023D3-DDTREE-INTEGRATION	speculative_decoding_specialist	Review	reports/fixes/f
 F023D4-TREE-FORWARD	speculative_decoding_specialist	Review	reports/fixes/f023d4.md	Staging HC réel testé ; raccorder GDN, PLE, QSA, MoE, taps et logits dans le graphe layer-major
 F023D5-LAYER0-TREE	cuda_kernel_specialist	Review	reports/fixes/f023d5.md	Couche 0 réelle et états par nœud testés ; qualifier erreurs CUDA et supprimer progressivement la staging hôte
 F023D6-GENERIC-GDN-PLE	cuda_kernel_specialist	Review	reports/fixes/f023d6.md	Trois couches GDN et PLE testées sur deux GPU ; conserver la staging hôte et qualifier les erreurs CUDA
+F023D7-FULL-TREE	cuda_kernel_specialist	Review	reports/fixes/f023d7.md	Forward huit nœuds en lecture seule testé ; intégrer la tête résidente et qualifier les erreurs CUDA asynchrones

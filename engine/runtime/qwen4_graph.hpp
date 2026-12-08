@@ -2,6 +2,10 @@
 #include <cstdlib>
 
 #include "qwen4_block.hpp"
+#ifdef SM120_QWEN4_CUDA
+#include "../backends/qwen4_qsa_cuda.hpp"
+#include "qwen4_qsa_trace.hpp"
+#endif
 #include "../profiling/qwen4_profile.hpp"
 #include "../moe/qwen4_experts.hpp"
 #if defined(SM120_QWEN4_CUDA) && defined(SM120_F015_LAYER_GRAPH)
@@ -700,6 +704,8 @@ public:
     struct Layer0TreeResult {
         std::vector<std::vector<float>> residuals;
         std::vector<Qwen4DeviceSnapshotPtr> recurrent, convolution;
+        std::vector<std::vector<float>> attention_inputs;
+        Qwen4CudaQsaCache::TreeHostResult qsa_suffix;
     };
 
     // Experimental read-only layer-zero path. Recurrent work is replayed per
@@ -788,7 +794,7 @@ public:
                                                                       hc.ffn_batch_input(), inputs.size());
             auto residuals = hc.finish_ffn_batch(output);
             expert->wait_device_output(hc.residual_device());
-            return {std::move(residuals), std::move(tree.states.recurrent), std::move(tree.states.convolution)};
+            return {std::move(residuals), std::move(tree.states.recurrent), std::move(tree.states.convolution), std::move(activations), {}};
         } catch (...) {
             hc.synchronize();
             layer.block.synchronize_gdn_device();
@@ -815,7 +821,7 @@ public:
                 hc.upload_residual(input);
                 activations.push_back(qwen4_download_activation(hc.mix_device(false)));
             }
-            const auto attention = layer.qsa->forward_tree(parents, activations);
+            auto [attention, suffix] = layer.qsa->forward_tree(parents, activations);
             hc.begin_ffn_batch(inputs.size());
             for (size_t i = 0; i < inputs.size(); ++i) {
                 hc.upload_residual(inputs[i]);
@@ -828,7 +834,7 @@ public:
                                                                       hc.ffn_batch_input(), inputs.size());
             auto residuals = hc.finish_ffn_batch(output);
             expert->wait_device_output(hc.residual_device());
-            return {std::move(residuals), {}, {}};
+            return {std::move(residuals), {}, {}, std::move(activations), std::move(suffix)};
         } catch (...) {
             hc.synchronize();
             layer.qsa->synchronize_device();
@@ -881,6 +887,24 @@ public:
         return result;
     }
 
+    struct FullTreeResult {
+        ThreeGdnTreeResult tree;
+        std::vector<std::vector<float>> logits;
+    };
+
+    // Head is supplied by the caller so the qualified reference or resident
+    // Q6 implementation can be selected explicitly without publishing tokens.
+    template<class Head>
+    FullTreeResult tree_forward(std::span<const int> parents, std::span<const uint64_t> tokens, Head& head) {
+        if (layers_.size() != total_layers_)
+            throw std::logic_error("full tree forward requires every model layer");
+        FullTreeResult result{tree_prefix_layers(parents, tokens, layers_.size()), {}};
+        result.logits.reserve(tokens.size());
+        for (const auto& residual : result.tree.layers.back().residuals)
+            result.logits.push_back(head.forward(residual));
+        return result;
+    }
+
     ThreeGdnTreeResult tree_three_gdn_layers(std::span<const int> parents, std::span<const uint64_t> tokens) {
         if (layers_.size() < 3 || !layers_[0]->block.is_gdn() || !layers_[1]->block.is_gdn() ||
             !layers_[2]->block.is_gdn()) throw std::invalid_argument("three GDN layers required");
@@ -892,6 +916,14 @@ public:
             throw std::invalid_argument("layer has no resident GDN state");
         return {layers_[index]->block.cuda_recurrence()->checkpoint(),
                 layers_[index]->block.cuda_gdn_prepare()->checkpoint()};
+    }
+
+    Qwen4QsaTrace tree_test_qsa_selection(size_t layer) {
+        if (layer >= layers_.size() || !layers_[layer]->qsa)
+            throw std::invalid_argument("tree selection requires a QSA layer");
+        Qwen4QsaTrace result;
+        layers_[layer]->qsa->trace_device_selection(result);
+        return result;
     }
 
     typename Ple::TreeState ple_tree_state() const {

@@ -1,0 +1,69 @@
+{
+  "base": "45f7eeb2aea5d4fbf1bbfe34dbf16a52964f28df",
+  "nodes": 8,
+  "pack_revision": "9b2eaac585a2d961fef3c9a407e5d63a91be75f4",
+  "status": "experimental_read_only",
+  "tests": {
+    "final-short": {
+      "returncode": 0,
+      "container_removed": true,
+      "sampled_peak_gpu_mib": {
+        "0": 13167,
+        "1": 12146
+      }
+    },
+    "final-4096": {
+      "returncode": 0,
+      "container_removed": true,
+      "sampled_peak_gpu_mib": {
+        "0": 13317,
+        "1": 12388
+      }
+    },
+    "final-8192": {
+      "returncode": 0,
+      "container_removed": true,
+      "sampled_peak_gpu_mib": {
+        "0": 12981,
+        "1": 12322
+      },
+      "tree_with_head_ms": 205.259
+    },
+    "selection-2050": {
+      "returncode": 0,
+      "container_removed": true,
+      "sampled_peak_gpu_mib": {
+        "0": 12981,
+        "1": 12148
+      },
+      "tree_with_head_ms": 208.626
+    },
+    "memcheck-four": {
+      "returncode": 0,
+      "container_removed": true,
+      "sampled_peak_gpu_mib": {
+        "0": 2047,
+        "1": 1738
+      },
+      "errors": 0
+    },
+    "selection-8192": {
+      "returncode": 0,
+      "container_removed": true,
+      "sampled_peak_gpu_mib": {
+        "0": 13233,
+        "1": 12456
+      },
+      "tree_with_head_ms": 205.63
+    }
+  },
+  "scope": "eight-node fixed tree; real Feyd89 weights; four or forty layers; host staging; Q6 head with host collapse; no commit or token publication",
+  "limits": [
+    "single topology and history",
+    "head is not the F023C2 resident batch path",
+    "fault injection during CUDA execution not validated",
+    "sparse selection is explicit at 2050 and 8192; other long witnesses compare KV, raw index and pools",
+    "GPU peak is sampled, not an incremental workspace measurement"
+  ],
+  "final_test_binary_sha256": "dc059f4b0f6202c72996cf29152a07c8ed8537fbe8b2b6b3b197723478875318"
+}

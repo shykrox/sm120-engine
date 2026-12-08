@@ -473,6 +473,10 @@ Qwen4CudaQsaCache::TreeHostResult Qwen4CudaQsaCache::tree_forward_host(
          h(n * w.shape.index_dim), static_cast<int*>(allocate(n * sizeof(int)))},
         {f(entries), f(entries), u(entries), u(entries), allocate(sizes.sparse_sort_bytes), sizes.sparse_sort_bytes},
         f(n * qw), f(sizes.attention_floats), sizes.attention_floats, entries, scratch.ready};
+    check(cudaMemsetAsync(workspace.prepared.pools, 0, n * w.shape.index_dim * sizeof(__half), scratch.stream),
+          "initialize QSA tree pools");
+    if (entries) check(cudaMemsetAsync(workspace.sparse.block_ids, 0, entries * sizeof(unsigned), scratch.stream),
+                       "initialize QSA tree selection");
     auto prefix_view = tree_prefix_view(prefix);
     bool borrowed = true;
     try {
@@ -483,6 +487,22 @@ Qwen4CudaQsaCache::TreeHostResult Qwen4CudaQsaCache::tree_forward_host(
         host.gated.resize(n * qw);
         check(cudaMemcpyAsync(host.gated.data(), result.gated.data, host.gated.size() * sizeof(float),
                               cudaMemcpyDeviceToHost, scratch.stream), "read QSA tree output");
+        host.keys.resize(n * kv);
+        host.values.resize(n * kv);
+        host.pools.resize(n * w.shape.index_dim);
+        host.raw_index.resize(n * w.shape.index_dim);
+        check(cudaMemcpyAsync(host.keys.data(), workspace.prepared.key, host.keys.size() * sizeof(uint16_t),
+                              cudaMemcpyDeviceToHost, scratch.stream), "read QSA tree keys");
+        check(cudaMemcpyAsync(host.values.data(), workspace.prepared.value, host.values.size() * sizeof(uint16_t),
+                              cudaMemcpyDeviceToHost, scratch.stream), "read QSA tree values");
+        check(cudaMemcpyAsync(host.pools.data(), workspace.prepared.pools, host.pools.size() * sizeof(uint16_t),
+                              cudaMemcpyDeviceToHost, scratch.stream), "read QSA tree pools");
+        check(cudaMemcpyAsync(host.raw_index.data(), workspace.prepared.raw_index, host.raw_index.size() * sizeof(float),
+                              cudaMemcpyDeviceToHost, scratch.stream), "read QSA tree raw indices");
+        host.selected_stride = sizes.sparse_stride;
+        host.selected_blocks.resize(entries);
+        if (entries) check(cudaMemcpyAsync(host.selected_blocks.data(), workspace.sparse.block_ids,
+            entries * sizeof(unsigned), cudaMemcpyDeviceToHost, scratch.stream), "read QSA tree selection");
         std::vector<int> invalid(n);
         check(cudaMemcpyAsync(invalid.data(), workspace.prepared.invalid, n * sizeof(int),
                               cudaMemcpyDeviceToHost, scratch.stream), "read QSA tree status");

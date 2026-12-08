@@ -492,7 +492,7 @@ public:
 
     // Read-only, layer-major qualification path. Projections and final output
     // use the same Q8 implementations as the resident sequential path.
-    std::vector<std::vector<float>> forward_tree(std::span<const int> parents,
+    std::pair<std::vector<std::vector<float>>, Qwen4CudaQsaCache::TreeHostResult> forward_tree(std::span<const int> parents,
                                                   std::span<const std::vector<float>> inputs) {
         if (!resident_ || !cuda_cache_ || projections_tp2_ || inputs.empty() || inputs.size() != parents.size())
             throw std::invalid_argument("invalid resident QSA tree input");
@@ -508,13 +508,13 @@ public:
         }
         const bool sparse = (*std::max_element(positions.begin(), positions.end()) + 1) / block_size_ > block_budget_;
         auto projections = project_input(flat, inputs.size(), sparse);
-        const auto result = cuda_cache_->tree_forward_host(size(), parents, positions, projections);
+        auto result = cuda_cache_->tree_forward_host(size(), parents, positions, projections);
         const size_t width = heads_ * head_dim_;
         std::vector<std::vector<float>> outputs;
         outputs.reserve(inputs.size());
         for (size_t i = 0; i < inputs.size(); ++i)
             outputs.push_back(output_.forward(std::span(result.gated).subspan(i * width, width)));
-        return outputs;
+        return {std::move(outputs), std::move(result)};
     }
 
     Qwen4QsaTreePrefixView tree_prefix_view() {
