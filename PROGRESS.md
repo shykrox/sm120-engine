@@ -193,3 +193,7 @@ Les trois premières couches et la PLE passent la comparaison bit à bit sur hui
 ## F023D7 — forward arborescent expérimental
 
 Les 40 couches, les états par nœud et les logits sont comparés à l’oracle ; la tête de qualification et les suffixes utilisent une staging hôte. [Rapport](reports/fixes/f023d7.md)
+
+## F023D8 — commit arborescent expérimental
+
+Les huit chemins sont commis sans replay avec retour arrière testé sur fautes logicielles ; limites CUDA et placement QSA précisées dans le [rapport](reports/fixes/f023d8.md).

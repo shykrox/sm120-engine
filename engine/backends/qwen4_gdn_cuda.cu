@@ -324,6 +324,12 @@ void Qwen4CudaGdn::wait_for_consumer(Qwen4DeviceActivation consumer) {
     w.wait(static_cast<cudaEvent_t>(consumer.ready));
 }
 
+void Qwen4CudaGdn::synchronize_checked() {
+    const auto& w = *storage_;
+    DeviceScope current(w.device);
+    check(cudaStreamSynchronize(w.stream), "synchronize GDN transaction");
+}
+
 void Qwen4CudaGdn::synchronize() noexcept {
     auto& w = *storage_;
     int previous;

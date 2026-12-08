@@ -275,6 +275,12 @@ void Qwen4CudaGdnPrepare::wait_for_consumer(Qwen4DeviceActivation consumer) {
           "wait for CUDA GDN prepared output consumer");
 }
 
+void Qwen4CudaGdnPrepare::synchronize_checked() {
+    const auto& w = *storage_;
+    DeviceScope current(w.device);
+    check(cudaStreamSynchronize(w.stream), "synchronize GDN transaction");
+}
+
 void Qwen4CudaGdnPrepare::synchronize() noexcept {
     const auto& w = *storage_;
     int previous;

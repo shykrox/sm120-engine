@@ -1,0 +1,62 @@
+{
+  "base": "1480986049f2be56d960f41eaebc831afb655b20",
+  "binary_sha256": "fc2732585de4e9df0dce92dd3e46a0371bb278fd51c7193505e5ec483b64f038",
+  "scope": "40 real layers, eight-node tree, direct path commit, no draft mutation",
+  "tests": {
+    "measured-short": {
+      "returncode": 0,
+      "container_removed": true,
+      "sampled_peak_gpu_mib": {
+        "0": 13485,
+        "1": 12298
+      },
+      "median_commit_ms": 0.888734
+    },
+    "measured-4096": {
+      "returncode": 0,
+      "container_removed": true,
+      "sampled_peak_gpu_mib": {
+        "0": 13485,
+        "1": 12472
+      },
+      "median_commit_ms": 0.885888
+    },
+    "measured-8192": {
+      "returncode": 0,
+      "container_removed": true,
+      "sampled_peak_gpu_mib": {
+        "0": 13485,
+        "1": 12574
+      },
+      "median_commit_ms": 0.913591
+    },
+    "memcheck-final": {
+      "returncode": 0,
+      "container_removed": true,
+      "sampled_peak_gpu_mib": {
+        "0": 13811,
+        "1": 12622
+      },
+      "errors": 0,
+      "scope": "40 layers, short prefix, one path, injected QSA failure; prior to memory instrumentation"
+    },
+    "f023d7-regression": {
+      "returncode": 0,
+      "container_removed": true,
+      "scope": "four layers, short prefix"
+    }
+  },
+  "short_memory": {
+    "free_delta_gpu0_bytes": 467664896,
+    "free_delta_gpu1_bytes": 270532608,
+    "logical_snapshots_gpu0_bytes": 351272960,
+    "logical_snapshots_gpu1_bytes": 175636480
+  },
+  "limitations": [
+    "one topology and repeated history",
+    "software-injected failures, not real GPU context failure",
+    "QSA placed on GPU1; QSA fault on GPU0 not exercised",
+    "host staging, compacted captures returned, draft not modified",
+    "memcheck predates final memory instrumentation"
+  ]
+}

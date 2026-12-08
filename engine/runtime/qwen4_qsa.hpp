@@ -536,6 +536,15 @@ public:
         pending_index_host_current_=false;
     }
 
+    void commit_tree_host(std::span<const int> parents, std::span<const size_t> path,
+                          const Qwen4CudaQsaCache::TreeHostResult& suffix) {
+        if (!resident_ || !cuda_cache_) throw std::logic_error("QSA tree commit requires resident cache");
+        cuda_cache_->commit_tree_host(cuda_position_, parents, path, suffix);
+        cuda_position_ += path.size();
+        device_selection_current_ = false;
+        pending_index_host_current_ = false;
+    }
+
     void trace_device_selection(Qwen4QsaTrace& trace) {
         if (!device_selection_current_)
             throw std::logic_error("resident Qwen4 QSA has no selection to trace");
@@ -551,6 +560,11 @@ public:
         return trace;
     }
 #endif
+
+    void synchronize_transaction_checked() {
+        if (!resident_ || !cuda_cache_) throw std::logic_error("QSA transaction requires resident cache");
+        cuda_cache_->synchronize_checked();
+    }
 
     void synchronize_device() noexcept {
         if (resident_) {

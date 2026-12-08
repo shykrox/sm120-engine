@@ -855,6 +855,7 @@ public:
     struct ThreeGdnTreeResult {
         std::vector<Layer0TreeResult> layers;
         std::vector<typename Ple::TreeState> ple_states;
+        typename Ple::TreeResult ple_result;
     };
 
     ThreeGdnTreeResult tree_prefix_layers(std::span<const int> parents, std::span<const uint64_t> tokens, size_t count) {
@@ -876,9 +877,10 @@ public:
                     flat.insert(flat.end(), row.begin(), row.end());
                 }
                 auto ple = ple_->forward_tree(parents, tokens, flat);
-                result.ple_states = std::move(ple.states);
+                result.ple_states = ple.states;
                 for (size_t i = 0; i < inputs.size(); ++i)
                     std::copy_n(ple.output.begin() + i * width, width, inputs[i].begin());
+                result.ple_result = std::move(ple);
             }
             result.layers.push_back(layers_[layer]->block.is_gdn() ? tree_gdn_layer_parallel(layer, parents, inputs)
                                                                : tree_qsa_layer_parallel(layer, parents, inputs));
@@ -903,6 +905,152 @@ public:
         for (const auto& residual : result.tree.layers.back().residuals)
             result.logits.push_back(head.forward(residual));
         return result;
+    }
+
+
+#ifdef SM120_F007_TEST
+    std::function<void(const char*, size_t)> tree_commit_inject_;
+    void set_tree_commit_injector(std::function<void(const char*, size_t)> f) { tree_commit_inject_ = std::move(f); }
+#endif
+
+    class TreeTransaction {
+        friend class Qwen4Graph;
+        Qwen4Graph* owner_;
+        size_t prefix_, revision_;
+        std::vector<int> parents_;
+        std::vector<uint64_t> tokens_;
+        Checkpoint checkpoint_;
+        FullTreeResult result_;
+        bool used_ = false;
+        TreeTransaction(Qwen4Graph* owner, size_t prefix, size_t revision,
+                        std::vector<int> parents, std::vector<uint64_t> tokens,
+                        Checkpoint saved, FullTreeResult result)
+            : owner_(owner), prefix_(prefix), revision_(revision), parents_(std::move(parents)),
+              tokens_(std::move(tokens)), checkpoint_(std::move(saved)), result_(std::move(result)) {}
+    public:
+        TreeTransaction(const TreeTransaction&) = delete;
+        TreeTransaction& operator=(const TreeTransaction&) = delete;
+        TreeTransaction(TreeTransaction&& other) noexcept
+            : owner_(std::exchange(other.owner_, nullptr)), prefix_(other.prefix_), revision_(other.revision_),
+              parents_(std::move(other.parents_)), tokens_(std::move(other.tokens_)),
+              checkpoint_(std::move(other.checkpoint_)), result_(std::move(other.result_)), used_(other.used_) {}
+        const FullTreeResult& result() const noexcept { return result_; }
+    };
+
+    struct TreeCommitResult {
+        std::vector<uint64_t> tokens;
+        std::vector<std::vector<float>> logits;
+        // Per accepted position, the five true DFlash2 source layers.
+        std::vector<std::array<std::vector<float>, 5>> taps;
+    };
+
+    template<class Head>
+    TreeTransaction begin_tree_transaction(std::span<const int> parents, std::span<const uint64_t> tokens, Head& head) {
+        if (!resident_residual_ || !device_route_ || layers_.size() != total_layers_)
+            throw std::invalid_argument("tree transaction requires a complete resident graph");
+        for (const auto& layer : layers_)
+            if (layer->qsa ? !layer->qsa->uses_cuda_device() :
+                (!layer->block.uses_cuda_gdn_device() || !layer->block.cuda_recurrence() ||
+                 !layer->block.cuda_gdn_prepare()))
+                throw std::invalid_argument("tree transaction requires resident QSA and GDN states");
+        auto saved = checkpoint();
+        try {
+            auto result = tree_forward(parents, tokens, head);
+            return TreeTransaction(this, position_, transaction_revision_, {parents.begin(), parents.end()},
+                                   {tokens.begin(), tokens.end()}, std::move(saved), std::move(result));
+        } catch (...) {
+            auto error = std::current_exception();
+            try {
+                for (auto& layer : layers_) {
+                    if (layer->qsa) layer->qsa->synchronize_transaction_checked();
+                    else {
+                        layer->block.cuda_recurrence()->synchronize_checked();
+                        layer->block.cuda_gdn_prepare()->synchronize_checked();
+                    }
+                }
+            } catch (...) {
+                failed_ = true;
+                throw std::runtime_error("tree forward failed and CUDA state could not be verified; graph unusable");
+            }
+            std::rethrow_exception(error);
+        }
+    }
+
+    TreeCommitResult commit_tree_transaction(TreeTransaction& tx, std::span<const size_t> path) {
+        if (tx.owner_ != this || tx.used_ || tx.prefix_ != position_ || tx.revision_ != transaction_revision_ || failed_)
+            throw std::invalid_argument("stale or foreign tree transaction");
+        if (path.size() > tx.parents_.size() || (!path.empty() && path.front() != 0))
+            throw std::invalid_argument("invalid tree commit path");
+        for (size_t i = 0; i < path.size(); ++i)
+            if (path[i] >= tx.parents_.size() || (i && tx.parents_[path[i]] != int(path[i-1])))
+                throw std::invalid_argument("invalid tree commit ancestry");
+        TreeCommitResult published;
+        published.tokens.reserve(path.size());
+        published.logits.reserve(path.size());
+        published.taps.reserve(path.size());
+        constexpr std::array<size_t, 5> tap_layers{20,24,28,32,36};
+        for (size_t node : path) {
+            published.tokens.push_back(tx.tokens_[node]);
+            published.logits.push_back(tx.result_.logits[node]);
+            std::array<std::vector<float>,5> taps;
+            for (size_t i=0;i<tap_layers.size();++i)
+                taps[i] = tx.result_.tree.layers[tap_layers[i]].attention_inputs[node];
+            published.taps.push_back(std::move(taps));
+#ifdef SM120_F007_TEST
+            if (tree_commit_inject_) tree_commit_inject_("capture", node);
+#endif
+        }
+        tx.used_ = true;
+        if (path.empty()) return published;
+        failed_ = true;
+        try {
+            const size_t last = path.back();
+            for (size_t i=0;i<layers_.size();++i) {
+                auto& layer=*layers_[i];
+                auto& tree=tx.result_.tree.layers[i];
+                if (layer.qsa) layer.qsa->commit_tree_host(tx.parents_, path, tree.qsa_suffix);
+                else {
+                    layer.block.cuda_recurrence()->restore_device(tree.recurrent.at(last));
+                    layer.block.cuda_gdn_prepare()->restore_device(tree.convolution.at(last));
+                }
+#ifdef SM120_F007_TEST
+                if (tree_commit_inject_) tree_commit_inject_(layer.qsa ? "qsa" : "gdn", i);
+#endif
+            }
+            ple_->commit_tree(tx.result_.tree.ple_result, last);
+#ifdef SM120_F007_TEST
+            if (tree_commit_inject_) tree_commit_inject_("ple", ple_layer_);
+#endif
+            for (auto& layer : layers_) {
+                if (layer->qsa) layer->qsa->synchronize_transaction_checked();
+                else {
+                    layer->block.cuda_recurrence()->synchronize_checked();
+                    layer->block.cuda_gdn_prepare()->synchronize_checked();
+                }
+            }
+            position_ = tx.prefix_ + path.size();
+            ++transaction_revision_;
+            failed_ = false;
+            return published;
+        } catch (...) {
+            auto error = std::current_exception();
+            try {
+                restore(tx.checkpoint_);
+                // restore() enqueues snapshots; verify the CUDA streams before
+                // declaring the rollback successful.
+                for (auto& layer : layers_) {
+                    if (layer->qsa) layer->qsa->synchronize_transaction_checked();
+                    else {
+                        layer->block.cuda_recurrence()->synchronize_checked();
+                        layer->block.cuda_gdn_prepare()->synchronize_checked();
+                    }
+                }
+            } catch (...) {
+                failed_ = true;
+                throw std::runtime_error("tree commit failed and rollback could not be verified; graph unusable");
+            }
+            std::rethrow_exception(error);
+        }
     }
 
     ThreeGdnTreeResult tree_three_gdn_layers(std::span<const int> parents, std::span<const uint64_t> tokens) {

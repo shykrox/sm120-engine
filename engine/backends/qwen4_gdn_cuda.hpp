@@ -41,5 +41,6 @@ public:
     // Order future recurrence/gate work after an asynchronous downstream reader.
     void wait_for_consumer(Qwen4DeviceActivation consumer);
     void synchronize() noexcept;
+    void synchronize_checked();
 };
 } // namespace sm120

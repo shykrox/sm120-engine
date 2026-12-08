@@ -416,6 +416,15 @@ Qwen4CudaQsaCache::Qwen4CudaQsaCache(int device, Shape s) : storage_(std::make_u
 }
 
 Qwen4CudaQsaCache::~Qwen4CudaQsaCache() = default;
+#ifdef SM120_F023D5_TREE
+extern "C" size_t qwen4_test_device_free_bytes(int device) {
+    DeviceScope current(device);
+    size_t free = 0, total = 0;
+    check(cudaMemGetInfo(&free, &total), "query QSA transaction free memory");
+    return free;
+}
+#endif
+
 
 Qwen4CudaQsaCache::TreeHostResult Qwen4CudaQsaCache::tree_forward_host(
     size_t prefix, std::span<const int> parents, std::span<const size_t> positions,
@@ -523,6 +532,57 @@ Qwen4CudaQsaCache::TreeHostResult Qwen4CudaQsaCache::tree_forward_host(
     }
 }
 
+
+
+void Qwen4CudaQsaCache::commit_tree_host(size_t prefix, std::span<const int> parents,
+                                        std::span<const size_t> path, const TreeHostResult& suffix) {
+    auto& w = *storage_;
+    const DeviceScope current(w.device);
+    const size_t n = parents.size(), kv = w.kv_width(), dim = w.shape.index_dim;
+    if (!n || n > 8 || suffix.keys.size() != n * kv || suffix.values.size() != n * kv ||
+        suffix.pools.size() != n * dim || suffix.raw_index.size() != n * dim)
+        throw std::invalid_argument("invalid QSA host tree suffix");
+    struct Scratch {
+        std::vector<void*> allocations;
+        cudaStream_t stream = nullptr;
+        cudaEvent_t ready = nullptr;
+        ~Scratch() {
+            if (stream) cudaStreamSynchronize(stream);
+            for (auto ptr : allocations) cudaFree(ptr);
+            if (ready) cudaEventDestroy(ready);
+            if (stream) cudaStreamDestroy(stream);
+        }
+    } scratch;
+    scratch.allocations.reserve(5);
+    auto upload = [&](const void* input, size_t bytes) -> void* {
+        void* ptr = nullptr;
+        check(cudaMalloc(&ptr, bytes), "allocate QSA tree commit suffix");
+        scratch.allocations.push_back(ptr);
+        check(cudaMemcpyAsync(ptr, input, bytes, cudaMemcpyHostToDevice, scratch.stream),
+              "upload QSA tree commit suffix");
+        return ptr;
+    };
+    check(cudaStreamCreateWithFlags(&scratch.stream, cudaStreamNonBlocking), "create QSA tree commit stream");
+    check(cudaEventCreateWithFlags(&scratch.ready, cudaEventDisableTiming), "create QSA tree commit event");
+    auto* keys = upload(suffix.keys.data(), suffix.keys.size() * sizeof(uint16_t));
+    auto* values = upload(suffix.values.data(), suffix.values.size() * sizeof(uint16_t));
+    auto* pools = upload(suffix.pools.data(), suffix.pools.size() * sizeof(uint16_t));
+    auto* raw = static_cast<float*>(upload(suffix.raw_index.data(), suffix.raw_index.size() * sizeof(float)));
+    const std::array<int, 8> zero{};
+    auto* status = static_cast<int*>(upload(zero.data(), n * sizeof(int)));
+    check(cudaEventRecord(scratch.ready, scratch.stream), "publish QSA tree commit suffix");
+    const auto view = tree_prefix_view(prefix);
+    Qwen4QsaTreeCommitView committed{keys, values, pools, raw, status, n, prefix,
+                                    view.epoch, view.owner, view.device, scratch.ready};
+    std::ranges::copy(parents, committed.parents.begin());
+    try {
+        commit_tree(prefix, parents, path, committed);
+    } catch (...) {
+        cudaStreamSynchronize(scratch.stream);
+        if (w.tree_borrowed) finish_tree_read(view, scratch.ready);
+        throw;
+    }
+}
 
 Qwen4QsaTreePrefixView Qwen4CudaQsaCache::tree_prefix_view(size_t prefix) {
     auto& w=*storage_;
@@ -840,6 +900,13 @@ void Qwen4CudaQsaCache::wait_for_consumer(Qwen4DeviceActivation consumer) {
     const DeviceScope current(w.device);
     check(cudaStreamWaitEvent(w.stream, static_cast<cudaEvent_t>(consumer.ready), 0),
           "wait for CUDA QSA output consumer");
+}
+
+void Qwen4CudaQsaCache::synchronize_checked() {
+    auto& w = *storage_;
+    const DeviceScope current(w.device);
+    check(cudaStreamSynchronize(w.stream), "synchronize QSA transaction");
+    if (w.tree_borrowed) throw std::runtime_error("QSA tree prefix loan remains active");
 }
 
 void Qwen4CudaQsaCache::synchronize() noexcept {

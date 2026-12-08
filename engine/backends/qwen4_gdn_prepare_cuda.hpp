@@ -37,6 +37,7 @@ public:
     void wait_for_consumer(Qwen4DeviceActivation consumer);
     // Drain queued preparation work before unwinding a token that failed to enqueue.
     void synchronize() noexcept;
+    void synchronize_checked();
 
     // Snapshots match the CPU representation: oldest tap first, Q then K then V.
     Qwen4DeviceSnapshotPtr checkpoint_device() const;
