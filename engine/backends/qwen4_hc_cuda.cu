@@ -1,4 +1,5 @@
 #include "qwen4_hc_cuda.hpp"
+#include "qwen4_device_snapshot.cuh"
 
 #include <cuda_bf16.h>
 #include <cuda_runtime.h>
@@ -6,14 +7,17 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <stdexcept>
 #include <string>
 
 namespace sm120 {
 namespace {
+std::atomic<size_t> hc_peer_copies{0}, hc_peer_bytes{0};
 
 void check(cudaError_t status, const char* operation) {
     if (status != cudaSuccess)
@@ -285,6 +289,9 @@ void upload_matrix(float* target, std::span<const float> source, size_t rows, si
 
 } // namespace
 
+void qwen4_hc_peer_traffic_reset() noexcept { hc_peer_copies = 0; hc_peer_bytes = 0; }
+Qwen4HcPeerTraffic qwen4_hc_peer_traffic() noexcept { return {hc_peer_copies.load(), hc_peer_bytes.load()}; }
+
 struct Qwen4CudaHc::Storage {
     struct Projections {
         float *norm, *down, *up, *inject;
@@ -307,6 +314,8 @@ struct Qwen4CudaHc::Storage {
     float* pinned_output = nullptr;
 #ifdef SM120_F019B_RESIDENT_MOE
     float *batch_residual = nullptr, *batch_injection = nullptr, *batch_input = nullptr;
+    float *attention_residual = nullptr, *attention_injection = nullptr, *attention_input = nullptr;
+    Qwen4SnapshotPool attention_snapshots;
     size_t batch_count = 0;
 #endif
 
@@ -342,6 +351,7 @@ struct Qwen4CudaHc::Storage {
             cudaStreamDestroy(stream);
 #ifdef SM120_F019B_RESIDENT_MOE
         cudaFree(batch_residual); cudaFree(batch_injection); cudaFree(batch_input);
+        cudaFree(attention_residual); cudaFree(attention_injection); cudaFree(attention_input);
 #endif
         cudaFree(arena);
         if (previous != device)
@@ -655,6 +665,54 @@ Qwen4DeviceActivation Qwen4CudaHc::combine_device(Qwen4DeviceActivation output) 
 }
 
 #ifdef SM120_F019B_RESIDENT_MOE
+void Qwen4CudaHc::begin_attention_batch(size_t count) {
+    auto& w = *storage_;
+    if (!w.residual_ready || !count || count > 8) throw std::invalid_argument("invalid resident attention batch");
+    const DeviceScope current(w.device);
+    if (!w.attention_residual) check(cudaMalloc(&w.attention_residual, 8*w.width()*sizeof(float)), "allocate attention residual batch");
+    if (!w.attention_injection) check(cudaMalloc(&w.attention_injection, 8*w.streams*sizeof(float)), "allocate attention injection batch");
+    if (!w.attention_input) check(cudaMalloc(&w.attention_input, 8*w.hidden*sizeof(float)), "allocate attention activation batch");
+    w.batch_count = count;
+}
+void Qwen4CudaHc::save_attention_batch_row(size_t row) {
+    auto& w = *storage_;
+    if (row >= w.batch_count || !w.attention_input) throw std::invalid_argument("invalid attention batch row");
+    const DeviceScope current(w.device);
+    w.enqueue_mix(false);
+    check(cudaMemcpyAsync(w.attention_residual+row*w.width(), w.residual, w.width()*sizeof(float), cudaMemcpyDeviceToDevice, w.stream), "save attention residual");
+    check(cudaMemcpyAsync(w.attention_injection+row*w.streams, w.injection, w.streams*sizeof(float), cudaMemcpyDeviceToDevice, w.stream), "save attention injection");
+    check(cudaMemcpyAsync(w.attention_input+row*w.hidden, w.mixed, w.hidden*sizeof(float), cudaMemcpyDeviceToDevice, w.stream), "save attention activation");
+    check(cudaEventRecord(w.residual_ready, w.stream), "publish attention batch row");
+}
+Qwen4DeviceActivation Qwen4CudaHc::attention_batch_input() const {
+    const auto& w = *storage_;
+    if (!w.batch_count || !w.attention_input) throw std::logic_error("attention batch unavailable");
+    return {w.attention_input, w.batch_count*w.hidden, w.device, w.residual_ready};
+}
+Qwen4DeviceSnapshotPtr Qwen4CudaHc::snapshot_attention_batch() {
+    auto& w = *storage_;
+    if (!w.batch_count || w.batch_count > 8 || !w.attention_input) throw std::logic_error("attention tap batch unavailable");
+    const DeviceScope current(w.device);
+    auto snapshot = w.attention_snapshots.save(w.device, w.attention_input, 8*w.hidden*sizeof(float), w.stream);
+    if (!snapshot) throw std::runtime_error("attention tap snapshot pool exhausted");
+    return snapshot;
+}
+Qwen4DeviceActivation Qwen4CudaHc::snapshot_attention_row(const Qwen4DeviceSnapshotPtr& snapshot, size_t row, size_t width) {
+    if (!snapshot || row >= 8 || !width || snapshot->bytes != 8*width*sizeof(float)) throw std::invalid_argument("invalid attention tap snapshot row");
+    return {static_cast<const float*>(snapshot->data)+row*width, width, snapshot->device, snapshot->ready};
+}
+void Qwen4CudaHc::combine_attention_batch_row(size_t row, Qwen4DeviceActivation output) {
+    auto& w = *storage_;
+    if (row >= w.batch_count || !output.data || !output.ready || output.device != w.device || output.size != w.batch_count*w.hidden)
+        throw std::invalid_argument("invalid attention batch output");
+    const DeviceScope current(w.device);
+    check(cudaStreamWaitEvent(w.stream, static_cast<cudaEvent_t>(output.ready), 0), "wait for attention batch output");
+    check(cudaMemcpyAsync(w.residual, w.attention_residual+row*w.width(), w.width()*sizeof(float), cudaMemcpyDeviceToDevice, w.stream), "restore attention residual");
+    check(cudaMemcpyAsync(w.injection, w.attention_injection+row*w.streams, w.streams*sizeof(float), cudaMemcpyDeviceToDevice, w.stream), "restore attention injection");
+    check(cudaMemcpyAsync(w.mixed, output.data+row*w.hidden, w.hidden*sizeof(float), cudaMemcpyDeviceToDevice, w.stream), "consume attention output");
+    w.enqueue_combine();
+    check(cudaEventRecord(w.residual_ready, w.stream), "publish attention batch combine");
+}
 void Qwen4CudaHc::begin_ffn_batch(size_t count) {
     auto& w = *storage_;
     if (!w.residual_ready || !count || count > 64) throw std::invalid_argument("invalid resident FFN batch");
@@ -688,8 +746,11 @@ void Qwen4CudaHc::load_resident_batch_row(Qwen4DeviceActivation source, size_t r
     check(cudaStreamWaitEvent(w.stream, static_cast<cudaEvent_t>(source.ready), 0), "wait for residual batch producer");
     if (source.device == w.device)
         check(cudaMemcpyAsync(w.residual, source.data+row*w.width(), w.width()*sizeof(float), cudaMemcpyDeviceToDevice, w.stream), "copy resident residual row");
-    else
+    else {
         check(cudaMemcpyPeerAsync(w.residual, w.device, source.data+row*w.width(), source.device, w.width()*sizeof(float), w.stream), "copy peer residual row");
+        static const bool instrument = std::getenv("SM120_F023D9C_P2P_STATS") != nullptr;
+        if (instrument) { hc_peer_copies.fetch_add(1, std::memory_order_relaxed); hc_peer_bytes.fetch_add(w.width()*sizeof(float), std::memory_order_relaxed); }
+    }
 }
 Qwen4DeviceActivation Qwen4CudaHc::finish_ffn_batch_device(Qwen4DeviceActivation output) {
     auto& w = *storage_;
@@ -708,6 +769,12 @@ Qwen4DeviceActivation Qwen4CudaHc::finish_ffn_batch_device(Qwen4DeviceActivation
         check(cudaEventRecord(w.residual_ready, w.stream), "publish combined residual batch");
     } catch (...) { cudaStreamSynchronize(w.stream); throw; }
     return {w.batch_residual, w.batch_count*w.width(), w.device, w.residual_ready};
+}
+void Qwen4CudaHc::wait_for_batch_consumer(Qwen4DeviceActivation consumer) {
+    auto& w = *storage_;
+    if (!consumer.ready || consumer.device < 0) throw std::invalid_argument("invalid residual batch consumer");
+    const DeviceScope current(w.device);
+    check(cudaStreamWaitEvent(w.stream, static_cast<cudaEvent_t>(consumer.ready), 0), "join residual batch consumer");
 }
 std::vector<std::vector<float>> Qwen4CudaHc::download_resident_batch(Qwen4DeviceActivation source) {
     auto& w = *storage_;

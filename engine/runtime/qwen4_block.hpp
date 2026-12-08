@@ -585,6 +585,47 @@ public:
         std::vector<std::vector<float>> outputs;
         Qwen4GdnTreeHostResult states;
     };
+    struct GdnTreeDeviceBatch {
+        Qwen4DeviceActivation output;
+        Qwen4GdnTreeHostResult states;
+    };
+    GdnTreeDeviceBatch tree_gdn_batch_device(std::span<const int> parents, Qwen4DeviceActivation input) {
+        if (!cuda_prepare_ || !cuda_gdn_ || parents.empty() || !input.data || !input.ready ||
+            input.device != gdn_device_ || input.size != parents.size()*hidden_)
+            throw std::invalid_argument("invalid device GDN tree batch");
+        auto history = cuda_prepare_->checkpoint_device();
+        auto state = cuda_gdn_->checkpoint_device();
+        if (!history || !state) throw std::runtime_error("GDN tree prefix snapshot pool exhausted");
+        const auto resident = cuda_prepare_->tree_weights();
+        const Qwen4GdnTreeDeviceWeights tree_weights{resident.device, resident.convolution, resident.scale,
+                                                       resident.bias, cuda_gdn_->tree_norm(gdn_device_)};
+        const auto create = [&] { return std::make_unique<Qwen4GdnTreeResident>(
+            gdn_device_,key_heads_,dk_,value_heads_,value_width_,taps_,epsilon_,tree_weights); };
+        if (!tree_resident_) tree_resident_ = create();
+        const std::array weights{&a_, &b_, &query_, &key_, &value_, &z_};
+        const std::array output_weights{&output_};
+        try {
+            const auto projections = Qwen4DenseMatrix::project_device_batch(weights, input, parents.size());
+            Qwen4GdnTreeDeviceResult result;
+            try { result = tree_resident_->run_device(parents, projections, history, state); }
+            catch (const Qwen4GdnTreePoolExhausted&) {
+                tree_resident_ = create();
+                result = tree_resident_->run_device(parents, projections, history, state);
+            }
+            a_.wait_device_consumer(result.gated);
+            const auto projected = Qwen4DenseMatrix::project_device_batch(output_weights, result.gated, parents.size());
+            if (projected.size()!=1) throw std::runtime_error("invalid device GDN projection count");
+            tree_resident_->wait_for_consumer(projected.front());
+            return {projected.front(), std::move(result.states)};
+        } catch (...) {
+            a_.synchronize_device();
+            if (tree_resident_) tree_resident_->synchronize();
+            output_.synchronize_device();
+            throw;
+        }
+    }
+    void finish_gdn_tree_device(Qwen4DeviceActivation consumer) { output_.wait_device_consumer(consumer); }
+
     GdnTreeBatch tree_gdn_batch(std::span<const int> parents,
                                  std::span<const std::vector<float>> activations) {
         if (!cuda_prepare_ || !cuda_gdn_ || parents.empty() || activations.size() != parents.size())

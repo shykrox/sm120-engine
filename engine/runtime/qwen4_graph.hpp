@@ -706,6 +706,8 @@ public:
         std::vector<Qwen4DeviceSnapshotPtr> recurrent, convolution;
         std::vector<std::vector<float>> attention_inputs;
         Qwen4CudaQsaCache::TreeHostResult qsa_suffix;
+        Qwen4DeviceActivation resident_residual{};
+        Qwen4DeviceSnapshotPtr attention_snapshot;
     };
 
     // Experimental read-only layer-zero path. Recurrent work is replayed per
@@ -759,9 +761,10 @@ public:
     // F023D2 kernels run the parent-aware GDN; host staging is intentional in
     // this qualification path and does not mutate the target GDN state.
     Layer0TreeResult tree_gdn_layer_parallel(size_t index, std::span<const int> parents,
-                                              std::span<const std::vector<float>> inputs) {
+                                              std::span<const std::vector<float>> inputs,
+                                              Qwen4DeviceActivation source = {}, Qwen4CudaHc* source_owner = nullptr) {
         validate_cache_position();
-        if (inputs.empty() || inputs.size() > 8 || parents.size() != inputs.size() || parents[0] != -1 ||
+        if (parents.empty() || parents.size() > 8 || (!source.data && parents.size() != inputs.size()) || parents[0] != -1 ||
             !resident_residual_ || !device_route_ || index >= layers_.size() ||
             !layers_[index]->block.uses_cuda_gdn_device() ||
             !expert_projection_[index % expert_projection_.size()] ||
@@ -774,7 +777,59 @@ public:
         auto& hc = layer.block.cuda_residual();
         auto* expert = expert_projection_[index % expert_projection_.size()];
         std::vector<std::vector<float>> activations;
-        activations.reserve(inputs.size());
+        activations.reserve(parents.size());
+#ifdef SM120_F019C_DEVICE_CHAIN
+        if (std::getenv("SM120_F023D9C_GDN")) {
+            try {
+                hc.begin_attention_batch(parents.size());
+                for (size_t i = 0; i < parents.size(); ++i) {
+                    if (source.data) hc.load_resident_batch_row(source, i);
+                    else hc.upload_residual(inputs[i]);
+                    hc.save_attention_batch_row(i);
+                }
+                const auto mixed = hc.attention_batch_input();
+                if (source_owner) source_owner->wait_for_batch_consumer(mixed);
+                const bool chain = std::getenv("SM120_F023D9C_CHAIN");
+                const bool tap_layer = index==20 || index==24 || index==28 || index==32 || index==36;
+                auto tap = chain && tap_layer ? hc.snapshot_attention_batch() : Qwen4DeviceSnapshotPtr{};
+                const bool need_taps = !chain || std::getenv("SM120_F023D9C_TRACE");
+                if (need_taps) {
+                    const auto host_mixed = qwen4_download_activation(mixed);
+                    const size_t width = host_mixed.size() / parents.size();
+                    for (size_t i = 0; i < parents.size(); ++i)
+                        activations.emplace_back(host_mixed.begin()+i*width, host_mixed.begin()+(i+1)*width);
+                }
+                auto tree = layer.block.tree_gdn_batch_device(parents, mixed);
+                hc.begin_ffn_batch(parents.size());
+                for (size_t i = 0; i < parents.size(); ++i) {
+                    hc.combine_attention_batch_row(i, tree.output);
+                    hc.save_ffn_batch_row(i);
+                }
+                layer.block.finish_gdn_tree_device(hc.ffn_batch_input());
+                const auto output = expert->project_device_batch_output(index, *layer.router, *layer.shared,
+                                                                          hc.ffn_batch_input(), parents.size());
+                if (chain) {
+                    auto residual = hc.finish_ffn_batch_device(output);
+                    expert->wait_device_output(residual);
+                    std::vector<std::vector<float>> rows;
+                    if (std::getenv("SM120_F023D9C_TRACE")) rows = hc.download_resident_batch(residual);
+                    Layer0TreeResult result{std::move(rows), std::move(tree.states.recurrent),
+                                            std::move(tree.states.convolution), std::move(activations), {}};
+                    result.resident_residual = residual;
+                    result.attention_snapshot = std::move(tap);
+                    return result;
+                }
+                auto residuals = hc.finish_ffn_batch(output);
+                expert->wait_device_output(hc.residual_device());
+                return {std::move(residuals), std::move(tree.states.recurrent), std::move(tree.states.convolution), std::move(activations), {}};
+            } catch (...) {
+                hc.synchronize();
+                layer.block.synchronize_gdn_device();
+                expert->drain_device_token();
+                throw;
+            }
+        }
+#endif
         try {
             for (const auto& input : inputs) {
                 hc.upload_residual(input);
@@ -804,9 +859,10 @@ public:
     }
 
     Layer0TreeResult tree_qsa_layer_parallel(size_t index, std::span<const int> parents,
-                                              std::span<const std::vector<float>> inputs) {
+                                              std::span<const std::vector<float>> inputs,
+                                              Qwen4DeviceActivation source = {}, Qwen4CudaHc* source_owner = nullptr) {
         validate_cache_position();
-        if (inputs.empty() || inputs.size() > 8 || parents.size() != inputs.size() ||
+        if (parents.empty() || parents.size() > 8 || (!source.data && parents.size() != inputs.size()) ||
             index >= layers_.size() || !resident_residual_ || !device_route_ ||
             !layers_[index]->qsa || !layers_[index]->qsa->uses_cuda_device() ||
             !expert_projection_[index % expert_projection_.size()] ||
@@ -816,6 +872,54 @@ public:
         auto& hc = layer.block.cuda_residual();
         auto* expert = expert_projection_[index % expert_projection_.size()];
         std::vector<std::vector<float>> activations;
+#ifdef SM120_F019C_DEVICE_CHAIN
+        if (std::getenv("SM120_F023D9C_QSA")) {
+            try {
+                hc.begin_attention_batch(parents.size());
+                for (size_t i = 0; i < parents.size(); ++i) {
+                    if (source.data) hc.load_resident_batch_row(source, i);
+                    else hc.upload_residual(inputs[i]);
+                    hc.save_attention_batch_row(i);
+                }
+                const auto mixed = hc.attention_batch_input();
+                if (source_owner) source_owner->wait_for_batch_consumer(mixed);
+                const bool chain = std::getenv("SM120_F023D9C_CHAIN");
+                const bool tap_layer = index==20 || index==24 || index==28 || index==32 || index==36;
+                auto tap = chain && tap_layer ? hc.snapshot_attention_batch() : Qwen4DeviceSnapshotPtr{};
+                const bool need_taps = !chain || std::getenv("SM120_F023D9C_TRACE");
+                if (need_taps) {
+                    const auto host_mixed = qwen4_download_activation(mixed);
+                    const size_t width = host_mixed.size() / parents.size();
+                    for (size_t i = 0; i < parents.size(); ++i)
+                        activations.emplace_back(host_mixed.begin()+i*width, host_mixed.begin()+(i+1)*width);
+                }
+                auto tree = layer.qsa->forward_tree_device(parents, mixed);
+                hc.begin_ffn_batch(parents.size());
+                for (size_t i = 0; i < parents.size(); ++i) {
+                    hc.combine_attention_batch_row(i, tree.output);
+                    hc.save_ffn_batch_row(i);
+                }
+                layer.qsa->finish_tree_device(hc.ffn_batch_input());
+                const auto output = expert->project_device_batch_output(index, *layer.router, *layer.shared,
+                                                                          hc.ffn_batch_input(), parents.size());
+                if (chain) {
+                    auto residual = hc.finish_ffn_batch_device(output);
+                    expert->wait_device_output(residual);
+                    std::vector<std::vector<float>> rows;
+                    if (std::getenv("SM120_F023D9C_TRACE")) rows = hc.download_resident_batch(residual);
+                    Layer0TreeResult result{std::move(rows), {}, {}, std::move(activations), std::move(tree.suffix)};
+                    result.resident_residual = residual;
+                    result.attention_snapshot = std::move(tap);
+                    return result;
+                }
+                auto residuals = hc.finish_ffn_batch(output);
+                expert->wait_device_output(hc.residual_device());
+                return {std::move(residuals), {}, {}, std::move(activations), std::move(tree.suffix)};
+            } catch (...) {
+                hc.synchronize(); layer.qsa->synchronize_device(); expert->drain_device_token(); throw;
+            }
+        }
+#endif
         try {
             for (const auto& input : inputs) {
                 hc.upload_residual(input);
@@ -867,8 +971,17 @@ public:
         for (auto token : tokens) inputs.push_back(layers_[0]->block.embed(token));
         ThreeGdnTreeResult result;
         result.layers.reserve(count);
+        const bool chain = std::getenv("SM120_F023D9C_CHAIN");
+        if (chain && (!std::getenv("SM120_F023D9C_GDN") || !std::getenv("SM120_F023D9C_QSA")))
+            throw std::invalid_argument("resident tree chain requires GDN and QSA device paths");
+        Qwen4DeviceActivation resident{};
+        Qwen4CudaHc* resident_owner = nullptr;
         for (size_t layer = 0; layer < count; ++layer) {
             if (layer == ple_layer_) {
+                if (resident_owner) {
+                    inputs = resident_owner->download_resident_batch(resident);
+                    resident = {}; resident_owner = nullptr;
+                }
                 const size_t width = inputs.front().size();
                 std::vector<float> flat;
                 flat.reserve(inputs.size() * width);
@@ -882,10 +995,18 @@ public:
                     std::copy_n(ple.output.begin() + i * width, width, inputs[i].begin());
                 result.ple_result = std::move(ple);
             }
-            result.layers.push_back(layers_[layer]->block.is_gdn() ? tree_gdn_layer_parallel(layer, parents, inputs)
-                                                               : tree_qsa_layer_parallel(layer, parents, inputs));
-            inputs = result.layers.back().residuals;
+            result.layers.push_back(layers_[layer]->block.is_gdn() ? tree_gdn_layer_parallel(layer, parents, inputs, resident, resident_owner)
+                                                               : tree_qsa_layer_parallel(layer, parents, inputs, resident, resident_owner));
+            if (chain) {
+                resident = result.layers.back().resident_residual;
+                resident_owner = &layers_[layer]->block.cuda_residual();
+                if (!resident.data || !resident.ready) throw std::runtime_error("missing resident tree residual");
+                inputs.clear();
+            } else inputs = result.layers.back().residuals;
         }
+        if (resident_owner && result.layers.back().residuals.empty())
+            result.layers.back().residuals = resident_owner->download_resident_batch(resident);
+        for (auto& layer : result.layers) layer.resident_residual = {};
         return result;
     }
 
@@ -938,10 +1059,12 @@ public:
     };
 
     struct TreeCommitResult {
+        struct DeviceTap { Qwen4DeviceSnapshotPtr snapshot; size_t row = 0; size_t width = 0; };
         std::vector<uint64_t> tokens;
         std::vector<std::vector<float>> logits;
         // Per accepted position, the five true DFlash2 source layers.
         std::vector<std::array<std::vector<float>, 5>> taps;
+        std::vector<std::array<DeviceTap, 5>> device_taps;
     };
 
     template<class Head>
@@ -988,14 +1111,22 @@ public:
         published.tokens.reserve(path.size());
         published.logits.reserve(path.size());
         published.taps.reserve(path.size());
+        published.device_taps.reserve(path.size());
         constexpr std::array<size_t, 5> tap_layers{20,24,28,32,36};
         for (size_t node : path) {
             published.tokens.push_back(tx.tokens_[node]);
             published.logits.push_back(tx.result_.logits[node]);
             std::array<std::vector<float>,5> taps;
-            for (size_t i=0;i<tap_layers.size();++i)
-                taps[i] = tx.result_.tree.layers[tap_layers[i]].attention_inputs[node];
+            std::array<typename TreeCommitResult::DeviceTap,5> device_taps;
+            for (size_t i=0;i<tap_layers.size();++i) {
+                auto& tap_layer = tx.result_.tree.layers[tap_layers[i]];
+                if (!tap_layer.attention_inputs.empty()) taps[i] = tap_layer.attention_inputs.at(node);
+                if (tap_layer.attention_snapshot)
+                    device_taps[i] = {tap_layer.attention_snapshot, node, qwen4_snapshot_bytes(tap_layer.attention_snapshot)/(8*sizeof(float))};
+                else if (taps[i].empty()) throw std::logic_error("missing committed DFlash tap");
+            }
             published.taps.push_back(std::move(taps));
+            published.device_taps.push_back(std::move(device_taps));
 #ifdef SM120_F007_TEST
             if (tree_commit_inject_) tree_commit_inject_("capture", node);
 #endif

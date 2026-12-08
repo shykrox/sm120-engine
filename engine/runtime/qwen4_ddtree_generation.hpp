@@ -1,5 +1,6 @@
 #pragma once
 #include "qwen4_ddtree.hpp"
+#include "../backends/qwen4_hc_cuda.hpp"
 #include <array>
 #include <chrono>
 #include <span>
@@ -74,8 +75,24 @@ Qwen4TreeGeneration qwen4_generate_ddtree(Graph& target, Draft& draft, std::span
             out.commit_ms+=ms(at,Clock::now());
             at=Clock::now();
             for(size_t i=0;i<committed.taps.size();++i)
-                for(size_t j=0;j<boundaries.size();++j)
+                for(size_t j=0;j<boundaries.size();++j) {
+#ifdef SM120_F019B_RESIDENT_MOE
+                    if constexpr (requires { committed.device_taps[i][j].snapshot; }) {
+                        const auto& tap = committed.device_taps[i][j];
+                        if (tap.snapshot) {
+                            auto view = Qwen4CudaHc::snapshot_attention_row(tap.snapshot, tap.row, tap.width);
+                            if constexpr (requires { draft.capture(boundaries[j],p+i,view); })
+                                draft.capture(boundaries[j],p+i,view);
+                            else {
+                                auto host = qwen4_download_activation(view);
+                                draft.capture_host(boundaries[j],p+i,host);
+                            }
+                            continue;
+                        }
+                    }
+#endif
                     draft.capture_host(boundaries[j],p+i,committed.taps[i][j]);
+                }
             draft.commit_prefix(target.position());
             out.maintenance_ms+=ms(at,Clock::now());
             auto next_logits=tx.result().logits[selected.path.back()];

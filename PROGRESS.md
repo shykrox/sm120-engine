@@ -225,3 +225,7 @@ Le mode expérimental `SM120_F023D9B4_OWNED=1` raccorde le forward et le commit 
 ## F023D9B5 — workspaces QSA persistants
 
 Un pool expérimental de quatre suffixes et des buffers de travail QSA réutilisables suppriment les allocations CUDA du forward chaud observé. Les événements des consommateurs protègent la réutilisation ; le [rapport](reports/fixes/f023d9b5.md) détaille les validations, mesures et limites.
+
+## F023D9C — backbone DDTree résident
+
+Une variante expérimentale conserve les résidus entre couches sur GPU, utilise les projections GDN/QSA depuis HC et porte les taps acceptés par des snapshots GPU propriétaires. La PLE et la tête restent sur leurs frontières historiques ; le [rapport](reports/fixes/f023d9c.md) décrit les mesures, le repli et les limites de qualification.

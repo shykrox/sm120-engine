@@ -1,0 +1,186 @@
+{
+  "status": "experimental",
+  "profile": {
+    "base": {
+      "copies": {
+        "Host-to-Device": {
+          "count": 1008,
+          "bytes": 26279936
+        },
+        "Device-to-Host": {
+          "count": 768,
+          "bytes": 23677600
+        },
+        "Device-to-Device": {
+          "count": 2910,
+          "bytes": 632104960
+        }
+      },
+      "api": {
+        "cudaEventSynchronize_v3020": 320,
+        "cudaStreamSynchronize_v3020": 468
+      },
+      "physical_kernels": 9418
+    },
+    "resident": {
+      "copies": {
+        "Host-to-Device": {
+          "count": 24,
+          "bytes": 589824
+        },
+        "Device-to-Host": {
+          "count": 104,
+          "bytes": 8473248
+        },
+        "Device-to-Device": {
+          "count": 5155,
+          "bytes": 669143040
+        },
+        "Peer-to-Peer": {
+          "count": 304,
+          "bytes": 9961472
+        }
+      },
+      "api": {
+        "cudaMemcpyPeerAsync_v4000": 304,
+        "cudaStreamSynchronize_v3020": 70
+      },
+      "physical_kernels": 7498
+    },
+    "resident_final": {
+      "copies": {
+        "Host-to-Device": {
+          "count": 24,
+          "bytes": 589824
+        },
+        "Device-to-Host": {
+          "count": 104,
+          "bytes": 8473248
+        },
+        "Device-to-Device": {
+          "count": 5155,
+          "bytes": 669143040
+        },
+        "Peer-to-Peer": {
+          "count": 304,
+          "bytes": 9961472
+        }
+      },
+      "api": {
+        "cudaMemcpyPeerAsync_v4000": 304,
+        "cudaStreamSynchronize_v3020": 70
+      },
+      "physical_kernels": 7498
+    },
+    "resident_final_explicit_p2p": {
+      "copies": 304,
+      "bytes": 9961472
+    }
+  },
+  "paired_short_ms": {
+    "f023d9b5": [
+      164.225,
+      164.149,
+      162.991
+    ],
+    "f023d9c": [
+      139.061,
+      139.055,
+      139.079
+    ]
+  },
+  "p2p_residual": {
+    "copies": 304,
+    "bytes": 9961472,
+    "scope": "40-layer tree forward, 8 nodes, explicit HC instrumentation"
+  },
+  "paired_final_ms": {
+    "1": {
+      "f023d9b5": [
+        164.482,
+        164.673,
+        164.517
+      ],
+      "f023d9c": [
+        139.198,
+        139.153,
+        139.191
+      ]
+    },
+    "4096": {
+      "f023d9b5": [
+        164.432,
+        164.606,
+        166.026
+      ],
+      "f023d9c": [
+        141.213,
+        140.919,
+        140.968
+      ]
+    },
+    "8192": {
+      "f023d9b5": [
+        166.663,
+        166.706,
+        166.7
+      ],
+      "f023d9c": [
+        141.893,
+        141.669,
+        141.833
+      ]
+    }
+  },
+  "validation": {
+    "compute_sanitizer": {
+      "mode": "quick",
+      "prefix": 1,
+      "errors": 0,
+      "layers": 40,
+      "nodes": 8
+    },
+    "full_tree_short": "PASS",
+    "tree_quick_4096": "PASS",
+    "tree_quick_8192": "PASS",
+    "three_live_transactions_short": "PASS",
+    "full_tree_long_prior_version": "PASS",
+    "nodes_1_to_8_short_pool_reuse": "PASS",
+    "nodes_1_to_8_cross_mode": {
+      "1": "PASS",
+      "4096": "PASS",
+      "8192": "PASS"
+    },
+    "target_draft_rollback_after_device_tap_injection": "PASS",
+    "target_draft_rollback_after_correction_injection": "PASS",
+    "forced_eos_short": "PASS",
+    "natural_prompts_128_tokens_three_alternated_pairs": "PASS"
+  },
+  "vram_mib_sampled": {
+    "transaction_full_short": [
+      14209,
+      12694
+    ],
+    "transaction_quick_4096": [
+      14529,
+      13128
+    ],
+    "transaction_quick_8192": [
+      14529,
+      13232
+    ],
+    "paired_short": [
+      13355,
+      12248
+    ],
+    "paired_4096": [
+      13355,
+      12522
+    ],
+    "scope": "NVML samples; includes full model, not an allocation delta",
+    "paired_8192": [
+      13355,
+      12626
+    ]
+  }
+}

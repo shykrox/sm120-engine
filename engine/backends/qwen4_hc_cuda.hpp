@@ -3,6 +3,7 @@
 #include <memory>
 #include <span>
 #include <vector>
+#include "qwen4_device_snapshot.hpp"
 
 namespace sm120 {
 
@@ -12,6 +13,11 @@ struct Qwen4DeviceActivation {
     int device;
     void* ready;
 };
+
+struct Qwen4HcPeerTraffic { size_t copies, bytes; };
+// Counts only residual batch peer copies when SM120_F023D9C_P2P_STATS is set.
+void qwen4_hc_peer_traffic_reset() noexcept;
+Qwen4HcPeerTraffic qwen4_hc_peer_traffic() noexcept;
 
 // Blocking diagnostic copy; the view and producer event must remain live.
 std::vector<float> qwen4_download_activation(Qwen4DeviceActivation activation);
@@ -50,6 +56,14 @@ public:
     void combine_resident(std::span<const float> output);
     Qwen4DeviceActivation combine_device(Qwen4DeviceActivation output);
 #ifdef SM120_F019B_RESIDENT_MOE
+    // Attention batch buffers are private to this HC instance and remain valid
+    // until the next attention batch; consumers must join before reuse.
+    void begin_attention_batch(size_t count);
+    void save_attention_batch_row(size_t row);
+    Qwen4DeviceActivation attention_batch_input() const;
+    Qwen4DeviceSnapshotPtr snapshot_attention_batch();
+    static Qwen4DeviceActivation snapshot_attention_row(const Qwen4DeviceSnapshotPtr&, size_t row, size_t width);
+    void combine_attention_batch_row(size_t row, Qwen4DeviceActivation output);
     void begin_ffn_batch(size_t count);
     void save_ffn_batch_row(size_t row);
     Qwen4DeviceActivation ffn_batch_input() const;
@@ -57,6 +71,7 @@ public:
 #ifdef SM120_F019C_DEVICE_CHAIN
     void load_resident_batch_row(Qwen4DeviceActivation source, size_t row);
     Qwen4DeviceActivation finish_ffn_batch_device(Qwen4DeviceActivation output);
+    void wait_for_batch_consumer(Qwen4DeviceActivation consumer);
     std::vector<std::vector<float>> download_resident_batch(Qwen4DeviceActivation source);
 #endif
 #endif

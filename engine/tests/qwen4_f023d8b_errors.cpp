@@ -20,6 +20,7 @@ struct FaultDraft {
  auto propose(int anchor,size_t p){position=p;expected.emplace(graph.checkpoint());caches=graph.read_valid_qsa_caches();auto x=draft.propose(anchor,p);draft_cache=draft.prefix_cache(p);return x;}
  auto conditional_candidates(size_t s,int t){if(correction)return std::vector<Qwen4Dflash2Candidate>{{0,0.0}};return draft.conditional_candidates(s,t);}
  void capture_host(size_t l,size_t p,std::span<const float> x){draft.capture_host(l,p,x);if(armed && !correction){armed=false;throw std::runtime_error("injected accepted tap failure");}}
+ void capture(size_t l,size_t p,Qwen4DeviceActivation x){draft.capture(l,p,x);if(armed && !correction){armed=false;throw std::runtime_error("injected accepted tap failure");}}
 };
 int main(int argc,char** argv) try {
  if(argc!=4 && argc!=5)throw std::invalid_argument("expected target draft config [correction]");

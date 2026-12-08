@@ -568,6 +568,45 @@ public:
         return {std::move(outputs), std::move(result)};
     }
 
+    struct TreeDeviceResult {
+        Qwen4DeviceActivation output;
+        Qwen4CudaQsaCache::TreeHostResult suffix;
+    };
+    TreeDeviceResult forward_tree_device(std::span<const int> parents, Qwen4DeviceActivation input) {
+        if (!resident_ || !cuda_cache_ || projections_tp2_ || parents.empty() || !input.data || !input.ready ||
+            input.size != parents.size()*hidden_)
+            throw std::invalid_argument("invalid device QSA tree input");
+        std::vector<size_t> positions(parents.size(), size());
+        for (size_t i = 0; i < parents.size(); ++i) {
+            if ((i == 0 && parents[i] != -1) || (i && (parents[i] < 0 || size_t(parents[i]) >= i)))
+                throw std::invalid_argument("invalid QSA tree parent");
+            if (i) positions[i] = positions[parents[i]] + 1;
+        }
+        const bool sparse = (*std::max_element(positions.begin(), positions.end()) + 1) / block_size_ > block_budget_;
+        const std::array weights{&query_, &key_, &value_, &gate_, &index_key_, &index_query_};
+        const auto used = std::span(weights).first(sparse ? weights.size() : weights.size() - 1);
+        Qwen4CudaQsaCache::TreeHostResult result;
+        try {
+            auto projections = Qwen4DenseMatrix::project_device_batch(used, input, parents.size());
+            result.owned = cuda_cache_->tree_forward_owned(size(), parents, positions, projections);
+            const std::array out_weights{&output_};
+            auto output = Qwen4DenseMatrix::project_device_batch(out_weights, result.owned.gated(), parents.size());
+            if (output.size()!=1) throw std::runtime_error("invalid device QSA projection count");
+            result.owned.finish_gated(output.front());
+            return {output.front(), std::move(result)};
+        } catch (...) {
+            try {
+                output_.synchronize_device_checked();
+                result.owned.cancel_gated_after_sync();
+            } catch (...) {
+                query_.synchronize_device(); cuda_cache_->synchronize();
+                throw std::runtime_error("QSA output consumer could not be drained; suffix remains unavailable");
+            }
+            query_.synchronize_device(); cuda_cache_->synchronize(); throw;
+        }
+    }
+    void finish_tree_device(Qwen4DeviceActivation consumer) { output_.wait_device_consumer(consumer); }
+
     Qwen4QsaTreePrefixView tree_prefix_view() {
         if (!resident_ || !cuda_cache_) throw std::logic_error("QSA tree prefix requires a resident cache");
         return cuda_cache_->tree_prefix_view(cuda_position_);
