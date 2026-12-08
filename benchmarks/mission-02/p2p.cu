@@ -1,4 +1,9 @@
 #include <cuda_runtime.h>
+#if __has_include("../../engine/common/splitmix64.hpp")
+#include "../../engine/common/splitmix64.hpp"
+#else
+#include "splitmix64.hpp" // The isolated Mission 02 runner stages this header.
+#endif
 
 #include <algorithm>
 #include <array>
@@ -396,10 +401,7 @@ struct PinnedBuffer {
 };
 
 __host__ __device__ Word pattern(std::size_t index, Word seed) {
-    Word value = static_cast<Word>(index) + seed;
-    value = (value ^ (value >> 30)) * 0xbf58476d1ce4e5b9ULL;
-    value = (value ^ (value >> 27)) * 0x94d049bb133111ebULL;
-    return value ^ (value >> 31);
+    return sm120::splitmix64_mix(static_cast<Word>(index) + seed);
 }
 
 __global__ void init_words(Word* data, std::size_t count, Word seed, bool poison) {
