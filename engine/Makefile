@@ -643,5 +643,9 @@ $(BUILD)/qwen4-f023d5-layer0.o: tests/qwen4_f023d5_layer0.cpp $(wildcard runtime
 	mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) $(QWEN4_PROFILE_FLAGS) -DSM120_QWEN4_CUDA -DSM120_F007_TEST -c $< -o $@
 
-$(BUILD)/test-qwen4-f023d5-layer0: $(BUILD)/qwen4-f023d5-layer0.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-gdn-prepare-cuda.o $(BUILD)/qwen4-experts-cuda.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o
+$(BUILD)/test-qwen4-f023d5-layer0: $(BUILD)/qwen4-gdn-tree-host.o $(BUILD)/qwen4-f023d5-layer0.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-gdn-prepare-cuda.o $(BUILD)/qwen4-experts-cuda.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o
 	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@
+
+$(BUILD)/qwen4-gdn-tree-host.o: backends/qwen4_gdn_tree_host.cu backends/qwen4_gdn_tree_host.hpp backends/qwen4_gdn_tree_workspace.cuh
+	mkdir -p $(BUILD)
+	$(NVCC) -std=c++20 -O3 -arch=sm_120 --fmad=false -c $< -o $@

@@ -19,6 +19,9 @@
 #include "../backends/qwen4_gdn_cuda.hpp"
 #include "../backends/qwen4_gdn_prepare_cuda.hpp"
 #include "../backends/qwen4_hc_cuda.hpp"
+#ifdef SM120_F023D5_TREE
+#include "../backends/qwen4_gdn_tree_host.hpp"
+#endif
 #endif
 
 namespace sm120 {
@@ -571,6 +574,39 @@ public:
     }
 
     Qwen4CudaGdn* cuda_recurrence() const noexcept { return cuda_gdn_.get(); }
+
+#ifdef SM120_F023D5_TREE
+    struct GdnTreeBatch {
+        std::vector<std::vector<float>> outputs;
+        Qwen4GdnTreeHostResult states;
+    };
+    GdnTreeBatch tree_gdn_batch(std::span<const int> parents,
+                                 std::span<const std::vector<float>> activations) {
+        if (!cuda_prepare_ || !cuda_gdn_ || parents.empty() || activations.size() != parents.size())
+            throw std::invalid_argument("invalid GDN tree batch");
+        std::vector<float> flat;
+        flat.reserve(activations.size() * hidden_);
+        for (const auto& row : activations) {
+            if (row.size() != hidden_) throw std::invalid_argument("invalid tree activation width");
+            flat.insert(flat.end(), row.begin(), row.end());
+        }
+        const std::array weights{&a_, &b_, &query_, &key_, &value_, &z_};
+        const auto projections = Qwen4DenseMatrix::forward_group(weights, flat, parents.size());
+        const auto history = cuda_prepare_->checkpoint();
+        const auto state = cuda_gdn_->checkpoint();
+        auto tree = qwen4_gdn_tree_host(0, key_heads_, dk_, value_heads_, value_width_, taps_, epsilon_,
+                                        parents, projections, convolution_, a_log_, dt_bias_, norm_, history, state);
+        const std::array output_weights{&output_};
+        auto output = Qwen4DenseMatrix::forward_group(output_weights, tree.gated, parents.size());
+        if (output.size() != 1 || output[0].size() != parents.size() * hidden_)
+            throw std::runtime_error("invalid GDN tree output projection");
+        std::vector<std::vector<float>> rows;
+        rows.reserve(parents.size());
+        for (size_t i = 0; i < parents.size(); ++i)
+            rows.emplace_back(output[0].begin()+i*hidden_, output[0].begin()+(i+1)*hidden_);
+        return {std::move(rows), std::move(tree)};
+    }
+#endif
 
     // Independent recurrent state for the experimental layer-zero tree path.
     // Parent states are replayed in node order; the live target is never mutated.

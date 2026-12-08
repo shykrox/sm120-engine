@@ -28,7 +28,7 @@ int main(int argc,char** argv) try {
     auto root=graph.checkpoint();const size_t position=graph.position();
     const std::array<uint64_t,8> ids{5631,1725,56485,13,1900,271,13682,59};
     const std::array<int,8> parents{-1,0,0,1,2,3,4,0};
-    const auto result=graph.tree_layer0_readonly(parents,ids);
+    const auto result=graph.tree_layer0_parallel(parents,ids);
     if(result.residuals.size()!=8||graph.position()!=position||!root.bitwise_equivalent(graph.checkpoint()))throw std::runtime_error("tree changed prefix");
     for(size_t node=0;node<ids.size();++node){
         graph.restore_benchmark_prefix(root);
@@ -39,7 +39,18 @@ int main(int argc,char** argv) try {
         if(!equal_bits(state.first,sm120::qwen4_snapshot_read(result.recurrent[node]))||!equal_bits(state.second,sm120::qwen4_snapshot_read(result.convolution[node])))throw std::runtime_error("layer0 state differs at node "+std::to_string(node));
     }
     graph.restore_benchmark_prefix(root);
-    auto bad=ids;bad.back()=UINT64_MAX;bool rejected=false;try{(void)graph.tree_layer0_readonly(parents,bad);}catch(const std::exception&){rejected=true;}
+    auto bad=ids;bad.back()=UINT64_MAX;bool rejected=false;try{(void)graph.tree_layer0_parallel(parents,bad);}catch(const std::exception&){rejected=true;}
     if(!rejected||graph.position()!=position||!root.bitwise_equivalent(graph.checkpoint()))throw std::runtime_error("failed tree changed prefix");
+    auto badparents=parents;badparents[4]=4;rejected=false;
+    try{(void)graph.tree_layer0_parallel(badparents,ids);}catch(const std::invalid_argument&){rejected=true;}
+    if(!rejected||graph.position()!=position||!root.bitwise_equivalent(graph.checkpoint()))throw std::runtime_error("invalid parent changed prefix");
+    const auto again=graph.tree_layer0_parallel(parents,ids);
+    for(size_t node=0;node<ids.size();++node){
+        if(!equal_bits(result.residuals[node],again.residuals[node])||
+           !equal_bits(sm120::qwen4_snapshot_read(result.recurrent[node]),sm120::qwen4_snapshot_read(again.recurrent[node]))||
+           !equal_bits(sm120::qwen4_snapshot_read(result.convolution[node]),sm120::qwen4_snapshot_read(again.convolution[node])))
+            throw std::runtime_error("tree reuse changed results");
+    }
+    if(graph.position()!=position||!root.bitwise_equivalent(graph.checkpoint()))throw std::runtime_error("tree reuse changed prefix");
     std::cout<<"F023D5_REAL_LAYER0 prefix="<<prefix<<" nodes=8 residuals_states_bitwise=1 prefix_preserved=1 errors=1 PASS\n";
 } catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}

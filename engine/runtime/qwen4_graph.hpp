@@ -749,6 +749,49 @@ public:
         return {layers_[0]->block.cuda_recurrence()->checkpoint(),
                 layers_[0]->block.cuda_gdn_prepare()->checkpoint()};
     }
+#ifdef SM120_F023D5_TREE
+    // F023D2 kernels run the parent-aware GDN; host staging is intentional in
+    // this qualification path and does not mutate the target GDN state.
+    Layer0TreeResult tree_layer0_parallel(std::span<const int> parents, std::span<const uint64_t> tokens) {
+        validate_cache_position();
+        if (tokens.empty() || tokens.size() > 8 || parents.size() != tokens.size() || parents[0] != -1 ||
+            !resident_residual_ || !device_route_ || layers_.empty() || !layers_[0]->block.uses_cuda_gdn_device() ||
+            !expert_projection_[0] || !expert_projection_[0]->supports_device_batch())
+            throw std::invalid_argument("invalid parallel layer-zero tree");
+        for (size_t i = 1; i < parents.size(); ++i)
+            if (parents[i] < 0 || static_cast<size_t>(parents[i]) >= i)
+                throw std::invalid_argument("invalid layer-zero tree parent");
+        auto& layer = *layers_[0];
+        auto& hc = layer.block.cuda_residual();
+        auto* expert = expert_projection_[0];
+        std::vector<std::vector<float>> inputs;
+        inputs.reserve(tokens.size());
+        for (auto token : tokens) inputs.push_back(layer.block.embed(token));
+        auto activations = tree_layer0_hc_inputs(tokens);
+        auto tree = layer.block.tree_gdn_batch(parents, activations);
+        try {
+            hc.begin_ffn_batch(tokens.size());
+            for (size_t i = 0; i < tokens.size(); ++i) {
+                hc.upload_residual(inputs[i]);
+                (void)hc.mix_device(false);
+                hc.combine_resident(tree.outputs[i]);
+                // combine_resident uses a shared pinned host staging row.
+                hc.synchronize();
+                hc.save_ffn_batch_row(i);
+            }
+            const auto output = expert->project_device_batch_output(0, *layer.router, *layer.shared,
+                                                                      hc.ffn_batch_input(), tokens.size());
+            auto residuals = hc.finish_ffn_batch(output);
+            expert->wait_device_output(hc.residual_device());
+            return {std::move(residuals), std::move(tree.states.recurrent), std::move(tree.states.convolution)};
+        } catch (...) {
+            hc.synchronize();
+            layer.block.synchronize_gdn_device();
+            expert->drain_device_token();
+            throw;
+        }
+    }
+#endif
 #endif
 #ifdef SM120_F011_RESIDUAL_TRACE
     void observe_resident_residuals(Qwen4ResidentResidualTrace& trace) noexcept {
