@@ -173,3 +173,7 @@ Les primitives QSA par branche et un commit de cache sont disponibles ; les essa
 ## F023D2 — états GDN et PLE arborescents expérimentaux
 
 Préparation et récurrence GDN testées localement sur les 30 couches et les deux GPU ; PLE par branche validée sur son pack. Le commit GDN et le forward arborescent complet restent ouverts. [Rapport](reports/fixes/f023d2.md)
+
+## F023D3 — intégration DDTree encore ouverte
+
+Les snapshots GDN par nœud sont testés, mais la publication atomique et le forward DDTree sur 40 couches ne sont pas intégrés. [Rapport](reports/fixes/f023d3.md)

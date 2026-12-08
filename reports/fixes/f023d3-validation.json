@@ -1,0 +1,26 @@
+{
+  "base": "66d6d04e07af424be4d273752f35e4824df573e1",
+  "tests": {
+    "memcheck": {
+      "returncode": 0,
+      "container_removed": true,
+      "scope": "synthetic, both GPUs; 8 node snapshots, workspace reuse, cross stream, pool exhaustion; 0 errors"
+    },
+    "real": {
+      "returncode": 0,
+      "container_removed": true,
+      "scope": "30 layers, both GPUs, real weights and embeddings, synthetic initial states; 8 snapshots"
+    },
+    "oracle_short": {
+      "returncode": 0,
+      "container_removed": true,
+      "scope": "sequential historical oracle, 40 layers; not integrated tree"
+    }
+  },
+  "binaries": {
+    "test-qwen4-f023d3-gdn-snapshot": "52914f4a0b8bf25b9d002c4875251f673cf28a33759c8c5d9a52b862a39b4dc1",
+    "test-qwen4-f023d3-gdn-real": "0547c0b9c8d41304df4d53b9d9969bdbfedd5abd2a83bfe0ac857b550576eae8"
+  },
+  "full_tree_integrated": false,
+  "benchmark_ddtree_measured": false
+}

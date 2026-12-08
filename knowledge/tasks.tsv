@@ -147,3 +147,4 @@ F023C3-Q6	cuda_kernel_specialist	Review	reports/fixes/f023c3.md	Tête Q6 et top-
 F023D-DDTREE	speculative_decoding_specialist	Review	reports/fixes/f023d.md	Oracle séquentiel jusqu'à 8K et primitives GDN/QSA isolées ; forward arborescent complet, commit direct et benchmarks restent ouverts
 F023D1-TREE-QSA	attention_specialist	Review	reports/fixes/f023d1.md	Primitives GPU et témoins QSA ciblés ; intégrer et qualifier le forward arborescent complet
 F023D2-TREE-GDN-PLE	cuda_kernel_specialist	Review	reports/fixes/f023d2.md	Primitives GDN et PLE testées ; intégrer commit GDN, états réels et forward DDTree
+F023D3-DDTREE-INTEGRATION	speculative_decoding_specialist	Review	reports/fixes/f023d3.md	Snapshots GDN testés ; intégrer QSA/GDN/PLE, taps et publication atomique sur les 40 couches
