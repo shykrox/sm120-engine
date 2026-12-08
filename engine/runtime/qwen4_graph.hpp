@@ -212,6 +212,7 @@ public:
         struct DeviceState {
             Qwen4CudaGdn* state;
 #ifdef SM120_F024B_GDN_TP2
+            Qwen4CudaGdnLayerTp2* tp2_layer = nullptr;
             int tp2_rank = -1; size_t tp2_key_width = 0, tp2_value_width = 0;
 #endif
             std::vector<float> saved;
@@ -441,13 +442,13 @@ public:
                 if (tp2->failed()) throw std::logic_error("failed GDN TP2 requires reconstruction");
                 for (int r=0;r<2;++r) {
                     typename Checkpoint::DeviceState state{};
-                    state.state=&tp2->rank_recurrence(r);state.prepare=&tp2->rank_prepare(r);
+                    state.state=nullptr;state.prepare=nullptr;state.tp2_layer=tp2;
                     state.tp2_rank=r;state.tp2_key_width=tp2->key_width();state.tp2_value_width=tp2->value_width();
                     if (!std::getenv("SM120_F021_HOST_CHECKPOINT")) {
-                        state.image=state.state->checkpoint_device();if(state.image)state.convolution_image=state.prepare->checkpoint_device();
+                        state.image=tp2->checkpoint_recurrent_device(r);if(state.image)state.convolution_image=tp2->checkpoint_convolution_device(r);
                     }
                     if (!state.image || !state.convolution_image) {
-                        state.image.reset();state.convolution_image.reset();state.saved=state.state->checkpoint();state.convolution=state.prepare->checkpoint();
+                        state.image.reset();state.convolution_image.reset();state.saved=tp2->checkpoint_recurrent(r);state.convolution=tp2->checkpoint_convolution(r);
                     }
                     result.device_.push_back(std::move(state));
                 }
@@ -518,6 +519,7 @@ public:
             }
         failed_ = true;
 #ifdef SM120_F024B_GDN_TP2
+        Qwen4CudaGdnLayerTp2* recovered_tp2 = nullptr;
         for (const auto& layer : layers_)
             if (auto* tp2 = layer->block.full_gdn_tp2(); tp2 && tp2->failed()) {
                 std::array<Qwen4DeviceSnapshotPtr,2> recurrent{}, convolution{};
@@ -525,16 +527,27 @@ public:
                 std::array<bool,2> found{};
                 for(const auto& item:saved.device_) if(item.tp2_rank>=0) {
                     const size_t r=item.tp2_rank;
-                    if(r>=2||found[r]||item.state!=&tp2->rank_recurrence(r)||item.prepare!=&tp2->rank_prepare(r))
+                    if(r>=2||found[r]||item.tp2_layer!=tp2)
                         throw std::invalid_argument("invalid GDN TP2 checkpoint ownership");
                     found[r]=true;recurrent[r]=item.image;convolution[r]=item.convolution_image;
                     host_recurrent[r]=item.saved;host_convolution[r]=item.convolution;
                 }
                 if(!found[0]||!found[1])throw std::invalid_argument("incomplete GDN TP2 checkpoint");
                 tp2->recover(recurrent,convolution,host_recurrent,host_convolution);
+                recovered_tp2 = tp2;
             }
 #endif
         for (const auto& item : saved.device_) {
+#ifdef SM120_F024B_GDN_TP2
+            if (item.tp2_layer) {
+                if (item.tp2_layer == recovered_tp2) continue;
+                if (item.image) item.tp2_layer->restore_recurrent_device(item.tp2_rank, item.image);
+                else item.tp2_layer->restore_recurrent(item.tp2_rank, item.saved);
+                if (item.convolution_image) item.tp2_layer->restore_convolution_device(item.tp2_rank, item.convolution_image);
+                else item.tp2_layer->restore_convolution(item.tp2_rank, item.convolution);
+                continue;
+            }
+#endif
             if (item.image) item.state->restore_device(item.image);
             else item.state->restore(item.saved);
             if (item.prepare) {

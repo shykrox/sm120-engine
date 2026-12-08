@@ -1,0 +1,7 @@
+BENCH pair=0 mode=full_gdn_tp2 mean_us=66.5095 count=32
+BENCH pair=0 mode=historical_gdn mean_us=82.4998 count=32
+BENCH pair=1 mode=historical_gdn mean_us=82.5405 count=32
+BENCH pair=1 mode=full_gdn_tp2 mean_us=66.1785 count=32
+BENCH pair=2 mode=full_gdn_tp2 mean_us=65.1729 count=32
+BENCH pair=2 mode=historical_gdn mean_us=82.9848 count=32
+F024B complete GDN resident two-rank real weights and states: bitwise PASS
