@@ -572,6 +572,58 @@ public:
 
     Qwen4CudaGdn* cuda_recurrence() const noexcept { return cuda_gdn_.get(); }
 
+    // Independent recurrent state for the experimental layer-zero tree path.
+    // Parent states are replayed in node order; the live target is never mutated.
+    struct GdnTreeContext {
+        std::unique_ptr<Qwen4CudaGdn> recurrent;
+        std::unique_ptr<Qwen4CudaGdnPrepare> prepare;
+        Qwen4DeviceSnapshotPtr root_recurrent, root_convolution;
+        std::vector<Qwen4DeviceSnapshotPtr> recurrent_nodes, convolution_nodes;
+    };
+
+    GdnTreeContext make_gdn_tree_context(int device) {
+        if (!cuda_prepare_ || !cuda_gdn_ || !is_gdn_)
+            throw std::logic_error("GDN tree requires a resident GDN block");
+        GdnTreeContext tree;
+        tree.root_recurrent = cuda_gdn_->checkpoint_device();
+        tree.root_convolution = cuda_prepare_->checkpoint_device();
+        if (!tree.root_recurrent || !tree.root_convolution)
+            throw std::runtime_error("GDN tree prefix snapshot pool exhausted");
+        tree.recurrent = std::make_unique<Qwen4CudaGdn>(device, key_heads_, value_heads_, dk_, dv_);
+        tree.prepare = std::make_unique<Qwen4CudaGdnPrepare>(device, key_heads_, dk_, value_width_,
+                                                            taps_, convolution_, a_log_, dt_bias_);
+        tree.recurrent->prepare_output(norm_, epsilon_);
+        return tree;
+    }
+
+    Qwen4DeviceActivation tree_gdn_device(GdnTreeContext& tree, int parent, Qwen4DeviceActivation input) {
+        if (parent < -1 || (parent >= 0 && static_cast<size_t>(parent) >= tree.recurrent_nodes.size()))
+            throw std::invalid_argument("invalid GDN tree parent");
+        const auto& recurrent = parent < 0 ? tree.root_recurrent : tree.recurrent_nodes[parent];
+        const auto& convolution = parent < 0 ? tree.root_convolution : tree.convolution_nodes[parent];
+        tree.recurrent->restore_device(recurrent);
+        tree.prepare->restore_device(convolution);
+        const std::array weights{&a_, &b_, &query_, &key_, &value_, &z_};
+        const auto projections = Qwen4DenseMatrix::project_device_group(weights, input);
+        const auto prepared = tree.prepare->prepare(std::span(projections).first(5));
+        a_.wait_device_consumer(prepared.q);
+        const auto state_output = tree.recurrent->step_device(prepared.q, prepared.k, prepared.v,
+                                                               prepared.alpha, prepared.beta, recurrent_scale());
+        tree.prepare->wait_for_consumer(state_output);
+        const auto gated = tree.recurrent->gate_device(state_output, projections[5]);
+        a_.wait_device_consumer(gated);
+        const std::array output_weights{&output_};
+        const auto output = Qwen4DenseMatrix::project_device_group(output_weights, gated).front();
+        tree.recurrent->wait_for_consumer(output);
+        auto next_recurrent = tree.recurrent->checkpoint_device();
+        auto next_convolution = tree.prepare->checkpoint_device();
+        if (!next_recurrent || !next_convolution)
+            throw std::runtime_error("GDN tree node snapshot pool exhausted");
+        tree.recurrent_nodes.push_back(std::move(next_recurrent));
+        tree.convolution_nodes.push_back(std::move(next_convolution));
+        return output;
+    }
+
     std::span<std::byte> convolution_state() {
         return std::as_writable_bytes(std::span(conv_history_));
     }

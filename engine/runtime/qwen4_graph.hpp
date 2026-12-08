@@ -695,6 +695,61 @@ public:
         }
         return result;
     }
+
+#if defined(SM120_F019B_RESIDENT_MOE) && defined(SM120_F016_GROUPED) && !defined(SM120_F016_NO_MOE)
+    struct Layer0TreeResult {
+        std::vector<std::vector<float>> residuals;
+        std::vector<Qwen4DeviceSnapshotPtr> recurrent, convolution;
+    };
+
+    // Experimental read-only layer-zero path. Recurrent work is replayed per
+    // parent on an independent GDN instance; only the MoE is grouped.
+    Layer0TreeResult tree_layer0_readonly(std::span<const int> parents, std::span<const uint64_t> tokens) {
+        validate_cache_position();
+        if (tokens.empty() || tokens.size() > 8 || parents.size() != tokens.size() || parents[0] != -1 ||
+            !resident_residual_ || !device_route_ || layers_.empty() || !layers_[0]->block.uses_cuda_gdn_device() ||
+            !expert_projection_[0] || !expert_projection_[0]->supports_device_batch())
+            throw std::invalid_argument("invalid resident layer-zero tree");
+        for (size_t i = 1; i < parents.size(); ++i)
+            if (parents[i] < 0 || static_cast<size_t>(parents[i]) >= i)
+                throw std::invalid_argument("invalid layer-zero tree parent");
+        auto& layer = *layers_[0];
+        auto& hc = layer.block.cuda_residual();
+        auto* expert = expert_projection_[0];
+        std::vector<std::vector<float>> inputs;
+        inputs.reserve(tokens.size());
+        for (auto token : tokens) inputs.push_back(layer.block.embed(token));
+        auto tree = layer.block.make_gdn_tree_context(0);
+        try {
+            hc.begin_ffn_batch(tokens.size());
+            for (size_t i = 0; i < tokens.size(); ++i) {
+                hc.upload_residual(inputs[i]);
+                const auto activation = hc.mix_device(false);
+                const auto attention = layer.block.tree_gdn_device(tree, parents[i], activation);
+                const auto consumed = hc.combine_device(attention);
+                layer.block.finish_gdn_device(consumed);
+                hc.save_ffn_batch_row(i);
+            }
+            const auto output = expert->project_device_batch_output(0, *layer.router, *layer.shared,
+                                                                      hc.ffn_batch_input(), tokens.size());
+            auto residuals = hc.finish_ffn_batch(output);
+            expert->wait_device_output(hc.residual_device());
+            return {std::move(residuals), std::move(tree.recurrent_nodes), std::move(tree.convolution_nodes)};
+        } catch (...) {
+            hc.synchronize();
+            layer.block.synchronize_gdn_device();
+            expert->drain_device_token();
+            throw;
+        }
+    }
+
+    std::pair<std::vector<float>, std::vector<float>> layer0_gdn_values() const {
+        if (layers_.empty() || !layers_[0]->block.uses_cuda_gdn_device())
+            throw std::logic_error("layer zero has no resident GDN state");
+        return {layers_[0]->block.cuda_recurrence()->checkpoint(),
+                layers_[0]->block.cuda_gdn_prepare()->checkpoint()};
+    }
+#endif
 #ifdef SM120_F011_RESIDUAL_TRACE
     void observe_resident_residuals(Qwen4ResidentResidualTrace& trace) noexcept {
         residual_trace_ = &trace;
