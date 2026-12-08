@@ -245,6 +245,12 @@ void Qwen4CudaDense::synchronize() const noexcept {
     cudaSetDevice(previous);
 }
 
+void Qwen4CudaDense::synchronize_checked() const {
+    const auto& w = *weights_;
+    DeviceScope current(w.device);
+    check(cudaStreamSynchronize(w.stream), "drain Q8 consumer stream");
+}
+
 void Qwen4CudaDense::wait_for_consumer(Qwen4DeviceActivation consumer) const {
     const auto& w = *weights_;
     if (consumer.device != w.device || !consumer.ready)

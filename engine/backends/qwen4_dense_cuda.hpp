@@ -24,6 +24,7 @@ public:
                    std::span<const unsigned char> codes, std::span<const unsigned char> scales);
     ~Qwen4CudaDense();
     void synchronize() const noexcept;
+    void synchronize_checked() const;
     void wait_for_consumer(Qwen4DeviceActivation consumer) const;
     std::vector<float> forward(std::span<const float> activation) const;
     // Borrowed outputs remain valid until these matrices are reused or destroyed.

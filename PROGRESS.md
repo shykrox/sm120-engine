@@ -221,3 +221,7 @@ Le backend QSA possède les suffixes et les commet directement après contrôle 
 ## F023D9B4 — suffixes QSA propriétaires intégrés
 
 Le mode expérimental `SM120_F023D9B4_OWNED=1` raccorde le forward et le commit GPU aux 40 couches ; le repli F023D9B reste disponible. Voir le [rapport](reports/fixes/f023d9b4.md) pour les validations et leurs limites.
+
+## F023D9B5 — workspaces QSA persistants
+
+Un pool expérimental de quatre suffixes et des buffers de travail QSA réutilisables suppriment les allocations CUDA du forward chaud observé. Les événements des consommateurs protègent la réutilisation ; le [rapport](reports/fixes/f023d9b5.md) détaille les validations, mesures et limites.

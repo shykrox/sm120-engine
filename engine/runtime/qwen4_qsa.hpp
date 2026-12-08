@@ -520,6 +520,14 @@ public:
                     result.owned = cuda_cache_->tree_forward_owned(size(), parents, positions, projections);
                     const std::array out_weights{&output_};
                     const auto output = Qwen4DenseMatrix::project_device_batch(out_weights, result.owned.gated(), inputs.size());
+#ifdef SM120_F023D9B5_INJECT
+                    if (std::getenv("SM120_F023D9B5_INJECT_Q8_FAILURE")) {
+                        unsetenv("SM120_F023D9B5_INJECT_Q8_FAILURE");
+                        throw std::runtime_error("injected QSA Q8 consumer failure");
+                    }
+#endif
+                    if (output.size() != 1) throw std::runtime_error("invalid owned QSA output view");
+                    result.owned.finish_gated(output.front());
                     auto rows = Qwen4CudaDense::read_device_group(output);
                     if (rows.size() != 1 || rows[0].size() != inputs.size() * hidden_)
                         throw std::runtime_error("invalid owned QSA projection");
@@ -530,7 +538,14 @@ public:
                 }
                 result = cuda_cache_->tree_forward_device(size(), parents, positions, projections);
             } catch (...) {
-                output_.synchronize_device();
+                try {
+                    output_.synchronize_device_checked();
+                    result.owned.cancel_gated_after_sync();
+                } catch (...) {
+                    query_.synchronize_device();
+                    cuda_cache_->synchronize();
+                    throw std::runtime_error("QSA output consumer could not be drained; suffix remains unavailable");
+                }
                 query_.synchronize_device();
                 cuda_cache_->synchronize();
                 throw;

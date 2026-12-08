@@ -1,0 +1,281 @@
+{
+  "base": "e2588d531b82356e13bc9e24b9b9f0682ed87754",
+  "modes": {
+    "0": "F023D9B",
+    "1": "F023D9B4",
+    "2": "F023D9B5 scratch+pool"
+  },
+  "forward_ms": {
+    "1": {
+      "0": [
+        164.177,
+        163.761,
+        164.844
+      ],
+      "1": [
+        163.948,
+        164.072,
+        164.151
+      ],
+      "2": [
+        163.565,
+        164.377,
+        164.461
+      ]
+    },
+    "4096": {
+      "0": [
+        168.049,
+        167.892,
+        167.965
+      ],
+      "1": [
+        167.459,
+        166.93,
+        166.797
+      ],
+      "2": [
+        166.043,
+        165.744,
+        165.907
+      ]
+    },
+    "8192": {
+      "0": [
+        170.798,
+        168.887,
+        168.37
+      ],
+      "1": [
+        167.107,
+        167.33,
+        167.397
+      ],
+      "2": [
+        166.739,
+        166.724,
+        166.466
+      ]
+    }
+  },
+  "commit_ms": {
+    "1": {
+      "0": [
+        0.909423,
+        0.896739,
+        0.982992
+      ],
+      "1": [
+        0.713943,
+        0.628521,
+        0.630485
+      ],
+      "2": [
+        0.62287,
+        0.633239,
+        0.634673
+      ]
+    },
+    "4096": {
+      "0": [
+        0.928348,
+        1.01244,
+        0.940281
+      ],
+      "1": [
+        0.651945,
+        0.597482,
+        0.640894
+      ],
+      "2": [
+        0.640573,
+        0.674698,
+        0.611569
+      ]
+    },
+    "8192": {
+      "0": [
+        0.940752,
+        0.950811,
+        0.971721
+      ],
+      "1": [
+        0.61742,
+        0.637237,
+        0.621337
+      ],
+      "2": [
+        0.655633,
+        0.631025,
+        0.677444
+      ]
+    }
+  },
+  "nsys": {
+    "b9b": {
+      "copies": {
+        "Host-to-Device": {
+          "count": 1018,
+          "bytes": 27590656
+        },
+        "Device-to-Host": {
+          "count": 828,
+          "bytes": 25213920
+        },
+        "Device-to-Device": {
+          "count": 2910,
+          "bytes": 632104960
+        }
+      },
+      "runtime": {
+        "cudaEventSynchronize_v3020": 320,
+        "cudaFree_v3020": 90,
+        "cudaMalloc_v3020": 90,
+        "cudaStreamSynchronize_v3020": 468
+      },
+      "physical_kernels": 9418,
+      "peak_vram_MiB": [
+        13319,
+        12222
+      ]
+    },
+    "b4": {
+      "copies": {
+        "Host-to-Device": {
+          "count": 1008,
+          "bytes": 26279936
+        },
+        "Device-to-Host": {
+          "count": 768,
+          "bytes": 23677600
+        },
+        "Device-to-Device": {
+          "count": 2910,
+          "bytes": 632104960
+        }
+      },
+      "runtime": {
+        "cudaEventSynchronize_v3020": 320,
+        "cudaFree_v3020": 30,
+        "cudaMalloc_v3020": 90,
+        "cudaStreamSynchronize_v3020": 468
+      },
+      "physical_kernels": 9418,
+      "peak_vram_MiB": [
+        13319,
+        12222
+      ]
+    },
+    "b5": {
+      "copies": {
+        "Host-to-Device": {
+          "count": 1008,
+          "bytes": 26279936
+        },
+        "Device-to-Host": {
+          "count": 768,
+          "bytes": 23677600
+        },
+        "Device-to-Device": {
+          "count": 2910,
+          "bytes": 632104960
+        }
+      },
+      "runtime": {
+        "cudaEventSynchronize_v3020": 320,
+        "cudaStreamSynchronize_v3020": 468
+      },
+      "physical_kernels": 9418,
+      "peak_vram_MiB": [
+        13319,
+        12234
+      ]
+    }
+  },
+  "validation": {
+    "pool_short_memcheck": "pass; 0 errors on both GPUs, including delayed consumer",
+    "integrated_short_memcheck": "pass; 0 errors",
+    "variable_nodes_1_8_short": "pass, residuals and full logits",
+    "variable_nodes_1_8_8192": "pass; residuals and logits",
+    "variable_nodes_4096": "pass; three modes, residuals and full logits",
+    "p2p_bytes": "not distinguishable in trace",
+    "natural_128_ids_all_36_runs": "pass",
+    "guard_refused_transient_gpu_activity": "three attempts, preserved and retried",
+    "target_draft_error_recovery": "capture and correction injections pass on final binary",
+    "consumer_lifetime": "two CUDA consumer streams joined, delayed consumer prevents reuse; sanitizer pass",
+    "pool_saturation": "4 live suffixes accepted; fifth rejected; reuse after completion",
+    "injected_q8_error": "pass under final graph memcheck; 0 errors",
+    "generation_final_short": "128 IDs and logits match greedy"
+  },
+  "generation_128_decode_ms": {
+    "1": {
+      "b9b": [
+        2429.51,
+        2397.61,
+        2405.26
+      ],
+      "b4": [
+        2386.94,
+        2382.95,
+        2392.87
+      ],
+      "b5": [
+        2350.94,
+        2338.1,
+        2336.59
+      ]
+    },
+    "2": {
+      "b9b": [
+        5158.5,
+        4930.63,
+        4934.6
+      ],
+      "b4": [
+        4902.52,
+        4910.06,
+        4910.57
+      ],
+      "b5": [
+        4807.1,
+        4801.47,
+        4797.42
+      ]
+    },
+    "3": {
+      "b9b": [
+        3322.19,
+        3255.81,
+        3266.99
+      ],
+      "b4": [
+        3241.82,
+        3246.81,
+        3243.41
+      ],
+      "b5": [
+        3174.55,
+        3171.66,
+        3163.34
+      ]
+    },
+    "4": {
+      "b9b": [
+        2287.54,
+        2295.76,
+        2303.23
+      ],
+      "b4": [
+        2275.99,
+        2285.42,
+        2287.11
+      ],
+      "b5": [
+        2239.88,
+        2235.12,
+        2230.43
+      ]
+    }
+  },
+  "benchmark_provenance": "forward and Nsight rerun after final checked Q8 error-drain; generation and commit were measured before this error-only change"
+}

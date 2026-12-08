@@ -52,7 +52,12 @@ public:
         friend class Qwen4CudaQsaCache;
         std::shared_ptr<OwnedStorage> storage_;
     public:
+        // The borrowed view stays valid while this suffix is alive. For a pooled
+        // suffix, finish_gated requires an event joining all consumers before release.
         Qwen4DeviceActivation gated() const;
+        void finish_gated(Qwen4DeviceActivation consumer) const;
+        // Only valid after the consumer stream has been drained on an error path.
+        void cancel_gated_after_sync() const noexcept;
         bool matches(size_t prefix, std::span<const int> parents) const noexcept;
         explicit operator bool() const noexcept { return bool(storage_); }
     };

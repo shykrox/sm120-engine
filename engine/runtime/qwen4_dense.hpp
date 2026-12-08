@@ -51,6 +51,10 @@ public:
             cuda_->synchronize();
     }
 
+    void synchronize_device_checked() const {
+        if (cuda_) cuda_->synchronize_checked();
+    }
+
     static std::vector<Qwen4DeviceActivation> project_device_group(
         std::span<const Qwen4DenseMatrix* const> matrices, Qwen4DeviceActivation input) {
         std::vector<const Qwen4CudaDense*> cuda;

@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <numeric>
 #include <stdexcept>
 #include <string>
@@ -337,6 +338,11 @@ struct Qwen4CudaQsaCache::Storage {
     uint64_t tree_borrow_epoch = 0;
     size_t tree_borrow_prefix = 0;
     cudaEvent_t ready = nullptr;
+    cudaStream_t tree_scratch_stream = nullptr;
+    cudaEvent_t tree_scratch_input = nullptr;
+    std::vector<void*> tree_scratch_buffers;
+    std::vector<size_t> tree_scratch_sizes;
+    std::vector<std::shared_ptr<OwnedStorage>> tree_suffix_pool;
 #ifdef SM120_F007_QSA_TRACE
     float* trace_rows = nullptr;
     size_t captured_position = size_t(-1);
@@ -360,6 +366,10 @@ struct Qwen4CudaQsaCache::Storage {
         if (cudaGetDevice(&previous) != cudaSuccess ||
             (previous != device && cudaSetDevice(device) != cudaSuccess))
             return;
+        if (tree_scratch_stream) cudaStreamSynchronize(tree_scratch_stream);
+        for (auto ptr : tree_scratch_buffers) if (ptr) cudaFree(ptr);
+        if (tree_scratch_input) cudaEventDestroy(tree_scratch_input);
+        if (tree_scratch_stream) cudaStreamDestroy(tree_scratch_stream);
         if (stream)
             cudaStreamDestroy(stream);
         if (ready)
@@ -390,11 +400,19 @@ struct Qwen4CudaQsaCache::OwnedStorage {
     std::array<int, 8> parents{};
     void *keys = nullptr, *values = nullptr, *pools = nullptr, *raw = nullptr, *invalid = nullptr, *gated = nullptr;
     size_t gated_size = 0;
+    std::array<size_t, 6> capacities{};
+    bool pooled = false, gated_borrowed = false, consumer_pending = false;
+    cudaStream_t consumer_stream = nullptr;
+    cudaEvent_t consumer_ready = nullptr;
     cudaEvent_t ready = nullptr;
     ~OwnedStorage() {
         int prior = 0;
         if (cudaGetDevice(&prior) != cudaSuccess || cudaSetDevice(device) != cudaSuccess) return;
+        if (gated_borrowed) cudaDeviceSynchronize();
+        if (consumer_pending && consumer_ready) cudaEventSynchronize(consumer_ready);
         if (ready) cudaEventSynchronize(ready);
+        if (consumer_ready) cudaEventDestroy(consumer_ready);
+        if (consumer_stream) cudaStreamDestroy(consumer_stream);
         cudaFree(keys); cudaFree(values); cudaFree(pools); cudaFree(raw); cudaFree(invalid); cudaFree(gated);
         if (ready) cudaEventDestroy(ready);
         cudaSetDevice(prior);
@@ -408,7 +426,29 @@ bool Qwen4CudaQsaCache::OwnedTreeSuffix::matches(size_t prefix, std::span<const 
 
 Qwen4DeviceActivation Qwen4CudaQsaCache::OwnedTreeSuffix::gated() const {
     if (!storage_ || !storage_->gated || !storage_->ready) throw std::logic_error("missing QSA gated activation");
+    if (storage_->pooled) {
+        if (storage_->gated_borrowed) throw std::logic_error("QSA gated activation already borrowed");
+        storage_->gated_borrowed = true;
+    }
     return {static_cast<const float*>(storage_->gated), storage_->gated_size, storage_->device, storage_->ready};
+}
+
+void Qwen4CudaQsaCache::OwnedTreeSuffix::finish_gated(Qwen4DeviceActivation consumer) const {
+    if (!storage_ || !storage_->pooled) return;
+    auto& w = *storage_;
+    if (!w.gated_borrowed || !consumer.ready || consumer.device != w.device)
+        throw std::invalid_argument("invalid QSA gated consumer");
+    const DeviceScope current(w.device);
+    if (!w.consumer_stream) check(cudaStreamCreateWithFlags(&w.consumer_stream, cudaStreamNonBlocking), "create QSA consumer stream");
+    if (!w.consumer_ready) check(cudaEventCreateWithFlags(&w.consumer_ready, cudaEventDisableTiming), "create QSA consumer event");
+    check(cudaStreamWaitEvent(w.consumer_stream, static_cast<cudaEvent_t>(consumer.ready), 0), "wait QSA gated consumer");
+    check(cudaEventRecord(w.consumer_ready, w.consumer_stream), "record QSA gated consumer");
+    w.consumer_pending = true;
+    w.gated_borrowed = false;
+}
+
+void Qwen4CudaQsaCache::OwnedTreeSuffix::cancel_gated_after_sync() const noexcept {
+    if (storage_ && storage_->pooled) storage_->gated_borrowed = false;
 }
 
 Qwen4CudaQsaCache::Qwen4CudaQsaCache(int device, Shape s) : storage_(std::make_unique<Storage>(device, s)) {
@@ -508,24 +548,71 @@ Qwen4CudaQsaCache::TreeHostResult Qwen4CudaQsaCache::tree_forward_impl(
         std::vector<void*> allocations;
         cudaStream_t stream = nullptr;
         cudaEvent_t ready = nullptr, input_ready = nullptr;
+        bool persistent = false, pooled_ready = false;
         ~Scratch() {
             if (stream) cudaStreamSynchronize(stream);
-            for (auto ptr : allocations) cudaFree(ptr);
-            if (ready) cudaEventDestroy(ready);
-            if (input_ready) cudaEventDestroy(input_ready);
-            if (stream) cudaStreamDestroy(stream);
+            if (!persistent) for (auto ptr : allocations) cudaFree(ptr);
+            if (ready && !pooled_ready) cudaEventDestroy(ready);
+            if (!persistent && input_ready) cudaEventDestroy(input_ready);
+            if (!persistent && stream) cudaStreamDestroy(stream);
         }
     } scratch;
+    scratch.persistent = owned && std::getenv("SM120_F023D9B5_SCRATCH");
+    const bool use_pool = scratch.persistent && std::getenv("SM120_F023D9B5_POOL");
+    std::shared_ptr<OwnedStorage> pooled;
+    if (use_pool) {
+        for (auto& candidate : w.tree_suffix_pool) {
+            if (candidate.use_count() != 1 || candidate->gated_borrowed) continue;
+            if (candidate->consumer_pending) {
+                const auto status = cudaEventQuery(candidate->consumer_ready);
+                if (status == cudaErrorNotReady) continue;
+                check(status, "query QSA gated consumer");
+                candidate->consumer_pending = false;
+            }
+            pooled = candidate; break;
+        }
+        if (!pooled) {
+            if (w.tree_suffix_pool.size() >= 4) throw std::runtime_error("QSA tree suffix pool exhausted");
+            pooled = std::make_shared<OwnedStorage>(); pooled->device = w.device; pooled->pooled = true;
+            w.tree_suffix_pool.push_back(pooled);
+        }
+        if (!pooled->ready) check(cudaEventCreateWithFlags(&pooled->ready, cudaEventDisableTiming), "create pooled QSA suffix event");
+        scratch.ready = pooled->ready; scratch.pooled_ready = true;
+    }
+    size_t scratch_slot = 0;
     auto allocate = [&](size_t bytes) -> void* {
+        if (!scratch.persistent) {
+            if (!bytes) return nullptr;
+            void* ptr = nullptr;
+            check(cudaMalloc(&ptr, bytes), "allocate QSA tree workspace");
+            scratch.allocations.push_back(ptr);
+            return ptr;
+        }
+        const size_t slot = scratch_slot++;
+        if (slot >= w.tree_scratch_buffers.size()) {
+            w.tree_scratch_sizes.resize(slot + 1, 0);
+            w.tree_scratch_buffers.resize(slot + 1, nullptr);
+        }
         if (!bytes) return nullptr;
-        void* ptr = nullptr;
-        check(cudaMalloc(&ptr, bytes), "allocate QSA tree workspace");
+        if (w.tree_scratch_sizes[slot] < bytes) {
+            if (w.tree_scratch_buffers[slot]) check(cudaFree(w.tree_scratch_buffers[slot]), "resize QSA tree scratch");
+            w.tree_scratch_buffers[slot] = nullptr; w.tree_scratch_sizes[slot] = 0;
+            check(cudaMalloc(&w.tree_scratch_buffers[slot], bytes), "allocate persistent QSA tree scratch");
+            w.tree_scratch_sizes[slot] = bytes;
+        }
+        auto ptr = w.tree_scratch_buffers[slot];
         scratch.allocations.push_back(ptr);
         return ptr;
     };
-    check(cudaStreamCreateWithFlags(&scratch.stream, cudaStreamNonBlocking), "create QSA tree stream");
-    check(cudaEventCreateWithFlags(&scratch.ready, cudaEventDisableTiming), "create QSA tree event");
-    check(cudaEventCreateWithFlags(&scratch.input_ready, cudaEventDisableTiming), "create QSA tree input event");
+    if (scratch.persistent) {
+        if (!w.tree_scratch_stream) check(cudaStreamCreateWithFlags(&w.tree_scratch_stream, cudaStreamNonBlocking), "create persistent QSA tree stream");
+        if (!w.tree_scratch_input) check(cudaEventCreateWithFlags(&w.tree_scratch_input, cudaEventDisableTiming), "create persistent QSA tree input event");
+        scratch.stream = w.tree_scratch_stream; scratch.input_ready = w.tree_scratch_input;
+    } else {
+        check(cudaStreamCreateWithFlags(&scratch.stream, cudaStreamNonBlocking), "create QSA tree stream");
+        check(cudaEventCreateWithFlags(&scratch.input_ready, cudaEventDisableTiming), "create QSA tree input event");
+    }
+    if (!scratch.ready) check(cudaEventCreateWithFlags(&scratch.ready, cudaEventDisableTiming), "create QSA tree event");
     const auto sizes = qwen4_qsa_tree_forward_sizes(w.shape, prefix, parents, positions, scratch.stream);
     if (sizes.sparse_stride && count != 6)
         throw std::invalid_argument("QSA tree sparse query missing");
@@ -543,11 +630,26 @@ Qwen4CudaQsaCache::TreeHostResult Qwen4CudaQsaCache::tree_forward_impl(
     if (!device_projections.empty()) operands.assign(device_projections.begin(), device_projections.end());
     check(cudaEventRecord(scratch.input_ready, scratch.stream), "publish QSA tree projections");
     const size_t entries = n * sizes.sparse_stride;
+    auto reserve_suffix = [&](void*& ptr, size_t index, size_t bytes) -> void* {
+        if (!pooled) return allocate(bytes);
+        if (pooled->capacities[index] < bytes) {
+            if (ptr) check(cudaFree(ptr), "resize pooled QSA suffix");
+            ptr = nullptr; pooled->capacities[index] = 0;
+            check(cudaMalloc(&ptr, bytes), "allocate pooled QSA suffix");
+            pooled->capacities[index] = bytes;
+        }
+        return ptr;
+    };
+    auto suffix_key = [&] { return static_cast<__nv_bfloat16*>(pooled ? reserve_suffix(pooled->keys, 0, n*kv*sizeof(__nv_bfloat16)) : b(n*kv)); };
+    auto suffix_value = [&] { return static_cast<__half*>(pooled ? reserve_suffix(pooled->values, 1, n*kv*sizeof(__half)) : h(n*kv)); };
+    auto suffix_raw = [&] { return static_cast<float*>(pooled ? reserve_suffix(pooled->raw, 2, n*w.shape.index_dim*sizeof(float)) : f(n*w.shape.index_dim)); };
+    auto suffix_pools = [&] { return static_cast<__half*>(pooled ? reserve_suffix(pooled->pools, 3, n*w.shape.index_dim*sizeof(__half)) : h(n*w.shape.index_dim)); };
+    auto suffix_invalid = [&] { return static_cast<int*>(pooled ? reserve_suffix(pooled->invalid, 4, n*sizeof(int)) : allocate(n*sizeof(int))); };
+    auto suffix_gated = [&] { return static_cast<float*>(pooled ? reserve_suffix(pooled->gated, 5, n*qw*sizeof(float)) : f(n*qw)); };
     Qwen4QsaTreeForwardWorkspace workspace{
-        {f(n * qw), b(n * kv), h(n * kv), f(n * iw), f(n * w.shape.index_dim),
-         h(n * w.shape.index_dim), static_cast<int*>(allocate(n * sizeof(int)))},
+        {f(n * qw), suffix_key(), suffix_value(), f(n * iw), suffix_raw(), suffix_pools(), suffix_invalid()},
         {f(entries), f(entries), u(entries), u(entries), allocate(sizes.sparse_sort_bytes), sizes.sparse_sort_bytes},
-        f(n * qw), f(sizes.attention_floats), sizes.attention_floats, entries, scratch.ready};
+        suffix_gated(), f(sizes.attention_floats), sizes.attention_floats, entries, scratch.ready};
     check(cudaMemsetAsync(workspace.prepared.pools, 0, n * w.shape.index_dim * sizeof(__half), scratch.stream),
           "initialize QSA tree pools");
     if (entries) check(cudaMemsetAsync(workspace.sparse.block_ids, 0, entries * sizeof(unsigned), scratch.stream),
@@ -560,7 +662,7 @@ Qwen4CudaQsaCache::TreeHostResult Qwen4CudaQsaCache::tree_forward_impl(
             prefix_view, parents, positions, operands, workspace);
         TreeHostResult host;
         if (owned) {
-            auto saved = std::make_shared<OwnedStorage>();
+            auto saved = pooled ? pooled : std::make_shared<OwnedStorage>();
             saved->device = w.device; saved->owner = prefix_view.owner; saved->identity = w.tree_identity;
             saved->version = prefix_view.version; saved->prefix = prefix; saved->nodes = n;
             std::ranges::copy(parents, saved->parents.begin());
@@ -570,16 +672,24 @@ Qwen4CudaQsaCache::TreeHostResult Qwen4CudaQsaCache::tree_forward_impl(
                 auto it = std::find(scratch.allocations.begin(), scratch.allocations.end(), ptr);
                 if (it == scratch.allocations.end()) throw std::logic_error("QSA allocation ownership lost");
                 scratch.allocations.erase(it);
+                if (scratch.persistent) {
+                    const auto found = std::find(w.tree_scratch_buffers.begin(), w.tree_scratch_buffers.end(), ptr);
+                    if (found == w.tree_scratch_buffers.end()) throw std::logic_error("persistent QSA allocation ownership lost");
+                    const auto slot = size_t(found - w.tree_scratch_buffers.begin());
+                    w.tree_scratch_buffers[slot] = nullptr; w.tree_scratch_sizes[slot] = 0;
+                }
                 return ptr;
             };
-            saved->keys = transfer(workspace.prepared.key);
-            saved->values = transfer(workspace.prepared.value);
-            saved->pools = transfer(workspace.prepared.pools);
-            saved->raw = transfer(workspace.prepared.raw_index);
-            saved->invalid = transfer(workspace.prepared.invalid);
-            saved->gated = transfer(workspace.output);
+            if (!pooled) {
+                saved->keys = transfer(workspace.prepared.key);
+                saved->values = transfer(workspace.prepared.value);
+                saved->pools = transfer(workspace.prepared.pools);
+                saved->raw = transfer(workspace.prepared.raw_index);
+                saved->invalid = transfer(workspace.prepared.invalid);
+                saved->gated = transfer(workspace.output);
+                saved->ready = std::exchange(scratch.ready, nullptr);
+            }
             saved->gated_size = n * qw;
-            saved->ready = std::exchange(scratch.ready, nullptr);
             owned->storage_ = std::move(saved);
             return host;
         }
