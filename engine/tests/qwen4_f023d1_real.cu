@@ -189,6 +189,12 @@ void test_real(const char* pack_path, size_t prefix, size_t layer) {
     }
     const auto before = committed.read_valid_cache(prefix);
     require(before == sequential.read_valid_cache(prefix), "two independent sequential prefixes differ");
+    // F023D7: exercise the owned, read-only workspace using the same real projections.
+    std::vector<std::vector<float>> tree_inputs;
+    for (size_t i = 0; i < operands.size(); ++i)
+        tree_inputs.emplace_back(operands[i].begin(), operands[i].begin() + nodes * widths[i]);
+    const auto integrated = committed.tree_forward_host(prefix, parents, positions, tree_inputs);
+    require(committed.read_valid_cache(prefix) == before, "owned tree workspace changed prefix");
     const auto prefix_view = committed.tree_prefix_view(prefix);
 
     const auto sizes = qwen4_qsa_tree_forward_sizes(geometry, prefix, parents, positions, stream.handle);
@@ -229,6 +235,7 @@ void test_real(const char* pack_path, size_t prefix, size_t layer) {
     const auto value_rows = value.read(), pool_rows = pools.read();
     const auto attention_rows = ungated.read(), score_rows = scores.read();
     const auto gated_rows = Qwen4CudaDense::read_device_group(std::array{tree.gated}).front();
+    compare("owned tree gated", 0, integrated.gated, gated_rows);
     require(gated_rows.size() == nodes * query_width, "wrong gated QSA tree activation size");
     const auto blocks = block_ids.read();
     const auto status = invalid.read();

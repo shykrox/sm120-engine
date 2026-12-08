@@ -46,6 +46,10 @@ public:
 #endif
     void wait_for_consumer(Qwen4DeviceActivation consumer);
     void synchronize() noexcept;
+    struct TreeHostResult { std::vector<float> gated; };
+    TreeHostResult tree_forward_host(size_t prefix, std::span<const int> parents,
+                                    std::span<const size_t> positions,
+                                    std::span<const std::vector<float>> projections);
     Qwen4QsaTreePrefixView tree_prefix_view(size_t prefix);
     // End a read-only loan by joining its final consumer onto the cache stream.
     // A caller which does not commit must call this even after invalidation.

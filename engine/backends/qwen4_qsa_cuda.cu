@@ -1,4 +1,5 @@
 #include "qwen4_qsa_cuda.hpp"
+#include "qwen4_qsa_tree_forward.cuh"
 
 #ifdef SM120_F007_QSA_TRACE
 #include "../runtime/qwen4_qsa_trace.hpp"
@@ -415,6 +416,93 @@ Qwen4CudaQsaCache::Qwen4CudaQsaCache(int device, Shape s) : storage_(std::make_u
 }
 
 Qwen4CudaQsaCache::~Qwen4CudaQsaCache() = default;
+
+Qwen4CudaQsaCache::TreeHostResult Qwen4CudaQsaCache::tree_forward_host(
+    size_t prefix, std::span<const int> parents, std::span<const size_t> positions,
+    std::span<const std::vector<float>> projections) {
+    auto& w = *storage_;
+    const DeviceScope current(w.device);
+    if (parents.empty() || parents.size() > 8 || parents.size() != positions.size() ||
+        projections.size() < 5 || projections.size() > 6 || !w.frequency || !w.ready)
+        throw std::invalid_argument("invalid QSA host tree inputs");
+    const size_t n = parents.size(), qw = w.query_width(), kv = w.kv_width(), iw = w.index_width();
+    const std::array widths{qw, kv, kv, qw, w.shape.index_dim, iw};
+    for (size_t i = 0; i < projections.size(); ++i)
+        if (projections[i].size() != n * widths[i])
+            throw std::invalid_argument("invalid QSA host tree projection shape");
+    struct Scratch {
+        std::vector<void*> allocations;
+        cudaStream_t stream = nullptr;
+        cudaEvent_t ready = nullptr, input_ready = nullptr;
+        ~Scratch() {
+            if (stream) cudaStreamSynchronize(stream);
+            for (auto ptr : allocations) cudaFree(ptr);
+            if (ready) cudaEventDestroy(ready);
+            if (input_ready) cudaEventDestroy(input_ready);
+            if (stream) cudaStreamDestroy(stream);
+        }
+    } scratch;
+    auto allocate = [&](size_t bytes) -> void* {
+        if (!bytes) return nullptr;
+        void* ptr = nullptr;
+        check(cudaMalloc(&ptr, bytes), "allocate QSA tree workspace");
+        scratch.allocations.push_back(ptr);
+        return ptr;
+    };
+    check(cudaStreamCreateWithFlags(&scratch.stream, cudaStreamNonBlocking), "create QSA tree stream");
+    check(cudaEventCreateWithFlags(&scratch.ready, cudaEventDisableTiming), "create QSA tree event");
+    check(cudaEventCreateWithFlags(&scratch.input_ready, cudaEventDisableTiming), "create QSA tree input event");
+    const auto sizes = qwen4_qsa_tree_forward_sizes(w.shape, prefix, parents, positions, scratch.stream);
+    if (sizes.sparse_stride && projections.size() != 6)
+        throw std::invalid_argument("QSA tree sparse query missing");
+    auto f = [&](size_t count) { return static_cast<float*>(allocate(count * sizeof(float))); };
+    auto h = [&](size_t count) { return static_cast<__half*>(allocate(count * sizeof(__half))); };
+    auto b = [&](size_t count) { return static_cast<__nv_bfloat16*>(allocate(count * sizeof(__nv_bfloat16))); };
+    auto u = [&](size_t count) { return static_cast<unsigned*>(allocate(count * sizeof(unsigned))); };
+    std::vector<Qwen4DeviceActivation> operands;
+    for (const auto& row : projections) {
+        auto ptr = f(row.size());
+        check(cudaMemcpyAsync(ptr, row.data(), row.size() * sizeof(float), cudaMemcpyHostToDevice, scratch.stream),
+              "upload QSA tree projection");
+        operands.push_back({ptr, row.size(), w.device, scratch.input_ready});
+    }
+    check(cudaEventRecord(scratch.input_ready, scratch.stream), "publish QSA tree projections");
+    const size_t entries = n * sizes.sparse_stride;
+    Qwen4QsaTreeForwardWorkspace workspace{
+        {f(n * qw), b(n * kv), h(n * kv), f(n * iw), f(n * w.shape.index_dim),
+         h(n * w.shape.index_dim), static_cast<int*>(allocate(n * sizeof(int)))},
+        {f(entries), f(entries), u(entries), u(entries), allocate(sizes.sparse_sort_bytes), sizes.sparse_sort_bytes},
+        f(n * qw), f(sizes.attention_floats), sizes.attention_floats, entries, scratch.ready};
+    auto prefix_view = tree_prefix_view(prefix);
+    bool borrowed = true;
+    try {
+        auto result = launch_qwen4_qsa_tree_forward(scratch.stream, w.shape,
+            {w.frequency, w.q_norm, w.k_norm, w.iq_norm, w.ik_norm, w.pairs, w.epsilon},
+            prefix_view, parents, positions, operands, workspace);
+        TreeHostResult host;
+        host.gated.resize(n * qw);
+        check(cudaMemcpyAsync(host.gated.data(), result.gated.data, host.gated.size() * sizeof(float),
+                              cudaMemcpyDeviceToHost, scratch.stream), "read QSA tree output");
+        std::vector<int> invalid(n);
+        check(cudaMemcpyAsync(invalid.data(), workspace.prepared.invalid, n * sizeof(int),
+                              cudaMemcpyDeviceToHost, scratch.stream), "read QSA tree status");
+        check(cudaStreamSynchronize(scratch.stream), "finish QSA tree workspace");
+        finish_tree_read(prefix_view, scratch.ready);
+        borrowed = false;
+        if (std::ranges::any_of(invalid, [](int value) { return value != 0; }))
+            throw std::runtime_error("invalid QSA tree result");
+        return host;
+    } catch (...) {
+        cudaStreamSynchronize(scratch.stream);
+        if (borrowed) {
+            // Publish a completed event even if validation failed before the launch.
+            if (cudaEventRecord(scratch.ready, scratch.stream) == cudaSuccess)
+                finish_tree_read(prefix_view, scratch.ready);
+        }
+        throw;
+    }
+}
+
 
 Qwen4QsaTreePrefixView Qwen4CudaQsaCache::tree_prefix_view(size_t prefix) {
     auto& w=*storage_;

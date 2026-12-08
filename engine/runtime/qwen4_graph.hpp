@@ -797,6 +797,46 @@ public:
         }
     }
 
+    Layer0TreeResult tree_qsa_layer_parallel(size_t index, std::span<const int> parents,
+                                              std::span<const std::vector<float>> inputs) {
+        validate_cache_position();
+        if (inputs.empty() || inputs.size() > 8 || parents.size() != inputs.size() ||
+            index >= layers_.size() || !resident_residual_ || !device_route_ ||
+            !layers_[index]->qsa || !layers_[index]->qsa->uses_cuda_device() ||
+            !expert_projection_[index % expert_projection_.size()] ||
+            !expert_projection_[index % expert_projection_.size()]->supports_device_batch())
+            throw std::invalid_argument("invalid parallel QSA tree layer");
+        auto& layer = *layers_[index];
+        auto& hc = layer.block.cuda_residual();
+        auto* expert = expert_projection_[index % expert_projection_.size()];
+        std::vector<std::vector<float>> activations;
+        try {
+            for (const auto& input : inputs) {
+                hc.upload_residual(input);
+                activations.push_back(qwen4_download_activation(hc.mix_device(false)));
+            }
+            const auto attention = layer.qsa->forward_tree(parents, activations);
+            hc.begin_ffn_batch(inputs.size());
+            for (size_t i = 0; i < inputs.size(); ++i) {
+                hc.upload_residual(inputs[i]);
+                (void)hc.mix_device(false);
+                hc.combine_resident(attention[i]);
+                hc.synchronize();
+                hc.save_ffn_batch_row(i);
+            }
+            const auto output = expert->project_device_batch_output(index, *layer.router, *layer.shared,
+                                                                      hc.ffn_batch_input(), inputs.size());
+            auto residuals = hc.finish_ffn_batch(output);
+            expert->wait_device_output(hc.residual_device());
+            return {std::move(residuals), {}, {}};
+        } catch (...) {
+            hc.synchronize();
+            layer.qsa->synchronize_device();
+            expert->drain_device_token();
+            throw;
+        }
+    }
+
     Layer0TreeResult tree_layer0_parallel(std::span<const int> parents, std::span<const uint64_t> tokens) {
         if (tokens.empty() || tokens.size() > 8 || layers_.empty())
             throw std::invalid_argument("invalid layer-zero tree");
@@ -811,18 +851,16 @@ public:
         std::vector<typename Ple::TreeState> ple_states;
     };
 
-    ThreeGdnTreeResult tree_three_gdn_layers(std::span<const int> parents, std::span<const uint64_t> tokens) {
+    ThreeGdnTreeResult tree_prefix_layers(std::span<const int> parents, std::span<const uint64_t> tokens, size_t count) {
         validate_cache_position();
-        if (layers_.size() < 3 || tokens.empty() || tokens.size() > 8 || !ple_ || ple_layer_ >= 3)
+        if (!count || count > layers_.size() || tokens.empty() || tokens.size() > 8 || !ple_ || ple_layer_ >= count)
             throw std::invalid_argument("three GDN tree layers and PLE required");
-        for (size_t i = 0; i < 3; ++i)
-            if (!layers_[i]->block.is_gdn()) throw std::invalid_argument("tree layer is not GDN");
         std::vector<std::vector<float>> inputs;
         inputs.reserve(tokens.size());
         for (auto token : tokens) inputs.push_back(layers_[0]->block.embed(token));
         ThreeGdnTreeResult result;
-        result.layers.reserve(3);
-        for (size_t layer = 0; layer < 3; ++layer) {
+        result.layers.reserve(count);
+        for (size_t layer = 0; layer < count; ++layer) {
             if (layer == ple_layer_) {
                 const size_t width = inputs.front().size();
                 std::vector<float> flat;
@@ -836,10 +874,17 @@ public:
                 for (size_t i = 0; i < inputs.size(); ++i)
                     std::copy_n(ple.output.begin() + i * width, width, inputs[i].begin());
             }
-            result.layers.push_back(tree_gdn_layer_parallel(layer, parents, inputs));
+            result.layers.push_back(layers_[layer]->block.is_gdn() ? tree_gdn_layer_parallel(layer, parents, inputs)
+                                                               : tree_qsa_layer_parallel(layer, parents, inputs));
             inputs = result.layers.back().residuals;
         }
         return result;
+    }
+
+    ThreeGdnTreeResult tree_three_gdn_layers(std::span<const int> parents, std::span<const uint64_t> tokens) {
+        if (layers_.size() < 3 || !layers_[0]->block.is_gdn() || !layers_[1]->block.is_gdn() ||
+            !layers_[2]->block.is_gdn()) throw std::invalid_argument("three GDN layers required");
+        return tree_prefix_layers(parents, tokens, 3);
     }
 
     std::pair<std::vector<float>, std::vector<float>> layer_gdn_values(size_t index) const {
