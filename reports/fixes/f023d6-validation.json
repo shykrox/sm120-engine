@@ -1,0 +1,37 @@
+{
+  "base": "5ac323d7075814a98a7680d5f484a2972ea756c9",
+  "tests": {
+    "short": {
+      "returncode": 0,
+      "container_removed": true
+    },
+    "4096": {
+      "returncode": 0,
+      "container_removed": true
+    },
+    "8192": {
+      "returncode": 0,
+      "container_removed": true
+    },
+    "layer0_regression": {
+      "returncode": 0,
+      "container_removed": true
+    },
+    "memcheck": {
+      "returncode": 0,
+      "container_removed": true,
+      "scope": "three real layers, eight nodes and repeated invocation; zero errors"
+    }
+  },
+  "binary_sha256": "cdee51eba784819aeb539a746dc931dad46ce78fd9e1e04503a5d972400b86b7",
+  "scope": "Qwen4 layers 0,1,2 with PLE, real pack, eight fixed nodes, target prefix unchanged",
+  "nodes": 8,
+  "layers": 3,
+  "snapshot_devices": [
+    0,
+    1,
+    0
+  ],
+  "host_staging": true,
+  "full_model_tree": false
+}

@@ -185,3 +185,7 @@ Les entrées HC couche 0 sont accessibles et vérifiées en lecture seule ; le G
 ## F023D5 — couche 0 arborescente expérimentale
 
 Les huit résidus et états GDN de couche 0 passent la comparaison bit à bit aux préfixes court, 4K et 8K ; le chemin utilise encore une staging hôte. [Rapport](reports/fixes/f023d5.md)
+
+## F023D6 — GDN générique et PLE arborescents
+
+Les trois premières couches et la PLE passent la comparaison bit à bit sur huit nœuds aux préfixes court, 4K et 8K ; le chemin utilise une staging hôte. [Rapport](reports/fixes/f023d6.md)
