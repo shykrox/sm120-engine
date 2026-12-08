@@ -169,3 +169,7 @@ Le draft Basalt épinglé a été exécuté à poids et captures identiques : qu
 ## F023D1 — QSA arborescente expérimentale
 
 Les primitives QSA par branche et un commit de cache sont disponibles ; les essais à poids réels restent ciblés et le forward complet n’est pas intégré ni qualifié. [Rapport](reports/fixes/f023d1.md)
+
+## F023D2 — états GDN et PLE arborescents expérimentaux
+
+Préparation et récurrence GDN testées localement sur les 30 couches et les deux GPU ; PLE par branche validée sur son pack. Le commit GDN et le forward arborescent complet restent ouverts. [Rapport](reports/fixes/f023d2.md)

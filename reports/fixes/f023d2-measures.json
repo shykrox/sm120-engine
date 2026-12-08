@@ -1,0 +1,687 @@
+{
+  "base": "27f32061f315c0eae5f681ad3a33568813ad214c",
+  "scope": "Q8 embeddings and real layer weights; synthetic initial GDN states; isolated tree, not full graph",
+  "warmups": 1,
+  "repetitions": 3,
+  "timing": "CUDA event elapsed: preparation + D2D unpack + recurrence + gate; excludes Q8 projections and commit",
+  "records": [
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.118208,
+        0.12304,
+        0.116096
+      ],
+      "gpu": 0,
+      "layer": 0
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.122784,
+        0.125184,
+        0.118464
+      ],
+      "gpu": 1,
+      "layer": 0
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.123872,
+        0.123008,
+        0.122144
+      ],
+      "gpu": 0,
+      "layer": 1
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.124192,
+        0.12528,
+        0.120288
+      ],
+      "gpu": 1,
+      "layer": 1
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.122336,
+        0.12288,
+        0.119328
+      ],
+      "gpu": 0,
+      "layer": 2
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.12208,
+        0.123072,
+        0.11792
+      ],
+      "gpu": 1,
+      "layer": 2
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.124256,
+        0.121888,
+        0.117184
+      ],
+      "gpu": 0,
+      "layer": 4
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.122912,
+        0.12496,
+        0.12656
+      ],
+      "gpu": 1,
+      "layer": 4
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.11936,
+        0.12544,
+        0.125312
+      ],
+      "gpu": 0,
+      "layer": 5
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.120448,
+        0.11872,
+        0.125312
+      ],
+      "gpu": 1,
+      "layer": 5
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.122432,
+        0.12432,
+        0.119264
+      ],
+      "gpu": 0,
+      "layer": 6
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.119264,
+        0.119136,
+        0.120416
+      ],
+      "gpu": 1,
+      "layer": 6
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.125312,
+        0.120448,
+        0.119968
+      ],
+      "gpu": 0,
+      "layer": 8
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.121984,
+        0.121824,
+        0.121216
+      ],
+      "gpu": 1,
+      "layer": 8
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.119328,
+        0.126304,
+        0.125536
+      ],
+      "gpu": 0,
+      "layer": 9
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.120736,
+        0.126368,
+        0.126304
+      ],
+      "gpu": 1,
+      "layer": 9
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.124224,
+        0.119456,
+        0.119392
+      ],
+      "gpu": 0,
+      "layer": 10
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.124576,
+        0.121664,
+        0.120384
+      ],
+      "gpu": 1,
+      "layer": 10
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.117184,
+        0.121184,
+        0.125376
+      ],
+      "gpu": 0,
+      "layer": 12
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.120416,
+        0.119616,
+        0.12432
+      ],
+      "gpu": 1,
+      "layer": 12
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.119296,
+        0.12528,
+        0.12032
+      ],
+      "gpu": 0,
+      "layer": 13
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.126848,
+        0.1264,
+        0.12048
+      ],
+      "gpu": 1,
+      "layer": 13
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.119424,
+        0.120416,
+        0.1256
+      ],
+      "gpu": 0,
+      "layer": 14
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.12128,
+        0.122016,
+        0.124448
+      ],
+      "gpu": 1,
+      "layer": 14
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.11888,
+        0.125184,
+        0.118848
+      ],
+      "gpu": 0,
+      "layer": 16
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.120384,
+        0.125376,
+        0.12048
+      ],
+      "gpu": 1,
+      "layer": 16
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.122624,
+        0.118336,
+        0.117888
+      ],
+      "gpu": 0,
+      "layer": 17
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.123488,
+        0.119328,
+        0.119968
+      ],
+      "gpu": 1,
+      "layer": 17
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.118784,
+        0.125376,
+        0.117632
+      ],
+      "gpu": 0,
+      "layer": 18
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.120416,
+        0.122304,
+        0.119488
+      ],
+      "gpu": 1,
+      "layer": 18
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.124704,
+        0.117792,
+        0.118176
+      ],
+      "gpu": 0,
+      "layer": 20
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.124512,
+        0.119008,
+        0.119072
+      ],
+      "gpu": 1,
+      "layer": 20
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.118432,
+        0.124384,
+        0.124512
+      ],
+      "gpu": 0,
+      "layer": 21
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.120288,
+        0.122304,
+        0.125408
+      ],
+      "gpu": 1,
+      "layer": 21
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.12384,
+        0.118432,
+        0.118304
+      ],
+      "gpu": 0,
+      "layer": 22
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.124864,
+        0.120512,
+        0.11968
+      ],
+      "gpu": 1,
+      "layer": 22
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.11808,
+        0.119104,
+        0.123488
+      ],
+      "gpu": 0,
+      "layer": 24
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.123904,
+        0.120448,
+        0.122176
+      ],
+      "gpu": 1,
+      "layer": 24
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.123872,
+        0.12336,
+        0.118432
+      ],
+      "gpu": 0,
+      "layer": 25
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.118976,
+        0.1264,
+        0.11968
+      ],
+      "gpu": 1,
+      "layer": 25
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.125536,
+        0.117696,
+        0.117888
+      ],
+      "gpu": 0,
+      "layer": 26
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.11856,
+        0.11936,
+        0.125568
+      ],
+      "gpu": 1,
+      "layer": 26
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.119264,
+        0.125184,
+        0.125408
+      ],
+      "gpu": 0,
+      "layer": 28
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.121376,
+        0.127456,
+        0.127616
+      ],
+      "gpu": 1,
+      "layer": 28
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.124672,
+        0.12736,
+        0.120384
+      ],
+      "gpu": 0,
+      "layer": 29
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.125472,
+        0.12048,
+        0.120416
+      ],
+      "gpu": 1,
+      "layer": 29
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.118432,
+        0.123328,
+        0.125472
+      ],
+      "gpu": 0,
+      "layer": 30
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.118784,
+        0.125312,
+        0.119424
+      ],
+      "gpu": 1,
+      "layer": 30
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.118528,
+        0.124288,
+        0.118464
+      ],
+      "gpu": 0,
+      "layer": 32
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.124352,
+        0.12528,
+        0.12048
+      ],
+      "gpu": 1,
+      "layer": 32
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.119424,
+        0.122208,
+        0.126592
+      ],
+      "gpu": 0,
+      "layer": 33
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.121504,
+        0.1208,
+        0.126528
+      ],
+      "gpu": 1,
+      "layer": 33
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.125792,
+        0.1264,
+        0.12048
+      ],
+      "gpu": 0,
+      "layer": 34
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.120736,
+        0.12224,
+        0.122368
+      ],
+      "gpu": 1,
+      "layer": 34
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.118528,
+        0.118464,
+        0.1184
+      ],
+      "gpu": 0,
+      "layer": 36
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.11856,
+        0.119808,
+        0.119968
+      ],
+      "gpu": 1,
+      "layer": 36
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.120832,
+        0.126336,
+        0.120288
+      ],
+      "gpu": 0,
+      "layer": 37
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.12656,
+        0.12608,
+        0.122528
+      ],
+      "gpu": 1,
+      "layer": 37
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.124256,
+        0.119456,
+        0.120032
+      ],
+      "gpu": 0,
+      "layer": 38
+    },
+    {
+      "workspace_bytes": 18352128,
+      "vram_delta_bytes": 18874368,
+      "samples_ms": [
+        0.126304,
+        0.12048,
+        0.12144
+      ],
+      "gpu": 1,
+      "layer": 38
+    }
+  ],
+  "linear_sequential_oracle": {
+    "short": {
+      "returncode": 0,
+      "container_removed": true
+    },
+    "4096": {
+      "returncode": 0,
+      "container_removed": true
+    },
+    "8192": {
+      "returncode": 0,
+      "container_removed": true
+    }
+  },
+  "sanitizer": "zero errors on both GPUs, synthetic small and Feyd89 geometries",
+  "ple": "real pack weights and table; synthetic residuals; all 8 commits and EOS passed",
+  "real_test_sha256": "d16a53ff24f1eb5014b8d92d32bab21e3141668e9727a69368b6f10b3cf3768c",
+  "full_tree_integrated": false
+}
