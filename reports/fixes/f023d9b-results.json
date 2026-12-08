@@ -1,0 +1,185 @@
+{
+  "base": "3b7df30a39db47b72f9584b89919c7f70ddc1590",
+  "implementation": "partial: Q8 input device-to-device and grouped host-staged output; suffix and commit remain host-staged",
+  "warmed_full_tree_ms": {
+    "1": {
+      "host": [
+        166.246,
+        167.441,
+        166.053
+      ],
+      "device": [
+        164.946,
+        163.571,
+        165.255
+      ]
+    },
+    "2050": {
+      "host": [
+        171.556,
+        171.23,
+        171.586
+      ],
+      "device": [
+        167.683,
+        167.622,
+        167.626
+      ]
+    },
+    "4096": {
+      "host": [
+        171.816,
+        173.84,
+        171.579
+      ],
+      "device": [
+        169.278,
+        168.056,
+        170.441
+      ]
+    },
+    "8192": {
+      "host": [
+        172.27,
+        172.116,
+        172.268
+      ],
+      "device": [
+        168.853,
+        168.276,
+        169.169
+      ]
+    }
+  },
+  "validation": {
+    "eight_nodes_full_oracle_1_2050_4096_8192": "pass",
+    "variable_nodes_linear_branched_short": "pass",
+    "long_variable_nodes": "2050, 4096 and 8192 pass",
+    "p2p_bytes": "not measured",
+    "resident_suffix_commit": "not implemented",
+    "compute_sanitizer_commit_40_layers_short": "0 errors",
+    "natural_128_ids_all_24_runs": "pass",
+    "guard_refused_transient_gpu_activity": "one attempt, preserved and retried",
+    "variable_nodes_linear_branched_2050": "pass",
+    "variable_nodes_linear_branched_8192": "pass",
+    "variable_nodes_linear_branched_4096": "pass",
+    "commit_all_paths_and_software_injections_short": "pass",
+    "target_draft_post_commit_and_correction_software_errors": "pass"
+  },
+  "natural_128_decode_ms": {
+    "1": {
+      "host": [
+        2468.83,
+        2476.7,
+        2469.55
+      ],
+      "device": [
+        2398.95,
+        2392.73,
+        2395.18
+      ]
+    },
+    "2": {
+      "host": [
+        5074.45,
+        5097.47,
+        5080.29
+      ],
+      "device": [
+        4925.89,
+        4923.64,
+        4934.97
+      ]
+    },
+    "3": {
+      "host": [
+        3358.81,
+        3346.22,
+        3354.51
+      ],
+      "device": [
+        3267.66,
+        3255.63,
+        3258.02
+      ]
+    },
+    "4": {
+      "host": [
+        2357.66,
+        2359.74,
+        2367.32
+      ],
+      "device": [
+        2289.77,
+        2291.78,
+        2288.0
+      ]
+    }
+  },
+  "nsys": {
+    "host": {
+      "copies": {
+        "Host-to-Device": {
+          "count": 1138,
+          "bytes": 30580736
+        },
+        "Device-to-Host": {
+          "count": 948,
+          "bytes": 28204000
+        },
+        "Device-to-Device": {
+          "count": 2910,
+          "bytes": 632104960
+        }
+      },
+      "runtime": {
+        "cudaEventSynchronize_v3020": 320,
+        "cudaFree_v3020": 140,
+        "cudaMalloc_v3020": 140,
+        "cudaStreamSynchronize_v3020": 548
+      },
+      "physical_kernels": 9488
+    },
+    "device": {
+      "copies": {
+        "Host-to-Device": {
+          "count": 1018,
+          "bytes": 27590656
+        },
+        "Device-to-Host": {
+          "count": 828,
+          "bytes": 25213920
+        },
+        "Device-to-Device": {
+          "count": 2910,
+          "bytes": 632104960
+        }
+      },
+      "runtime": {
+        "cudaEventSynchronize_v3020": 320,
+        "cudaFree_v3020": 90,
+        "cudaMalloc_v3020": 90,
+        "cudaStreamSynchronize_v3020": 468
+      },
+      "physical_kernels": 9418
+    }
+  },
+  "vram_peak_MiB": {
+    "grouped-short": [
+      13685,
+      12398
+    ],
+    "grouped-2050": [
+      13685,
+      12500
+    ],
+    "grouped-4096": [
+      13685,
+      12582
+    ],
+    "grouped-8192": [
+      13685,
+      12674
+    ]
+  }
+}

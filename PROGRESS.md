@@ -205,3 +205,7 @@ Génération réelle à huit nœuds, quatre prompts comparés au greedy et rollb
 ## F023D9A — GDN arborescent résident
 
 Les 30 couches GDN utilisent leurs états et poids résidents, des workspaces réutilisables et les projections Q8 groupées. Les comparaisons bit à bit et les mesures appariées figurent dans le [rapport](reports/fixes/f023d9a.md) ; les frontières HC/QSA/PLE et la qualification du draft restent distinctes.
+
+## F023D9B — projections QSA arborescentes, étape partielle
+
+Les projections d'entrée Q8 alimentent le forward QSA depuis le GPU et la projection de sortie est groupée. Les suffixes et leur commit restent sur l'hôte ; le [rapport](reports/fixes/f023d9b.md) décrit les validations, mesures et travaux nécessaires à la résidence complète.
