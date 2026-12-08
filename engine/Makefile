@@ -768,3 +768,11 @@ $(BUILD)/test-qwen4-f023d9b-variable40: $(BUILD)/qwen4-gdn-tree-host.o $(BUILD)/
 $(BUILD)/test-qwen4-f023d9b2-versions: tests/qwen4_f023d9b2_versions.cu backends/qwen4_qsa_cuda.cu backends/qwen4_qsa_cuda.hpp backends/qwen4_qsa_tree_forward.cuh
 	mkdir -p $(BUILD)
 	$(NVCC) -DSM120_F019_CACHE_TRACE -std=c++20 -O3 -arch=sm_120 tests/qwen4_f023d9b2_versions.cu backends/qwen4_qsa_cuda.cu -o $@
+
+$(BUILD)/qwen4-f023d9b3-contract.o: tests/qwen4_f023d9b3_contract.cpp backends/qwen4_qsa_cuda.hpp
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+$(BUILD)/test-qwen4-f023d9b3-real: tests/qwen4_f023d9b3_real.cu backends/qwen4_qsa_cuda.cu backends/qwen4_dense_cuda.cu backends/qwen4_qsa_tree_forward.cuh backends/qwen4_qsa_tree_prepare.cuh backends/qwen4_qsa_tree_sparse.cuh backends/qwen4_qsa_tree_attention.cuh backends/qwen4_qsa_cuda.hpp
+	mkdir -p $(BUILD)
+	$(NVCC) -std=c++20 -O3 -arch=sm_120 -DSM120_QWEN4_CUDA -DSM120_F007_QSA_TRACE -DSM120_F019_CACHE_TRACE -Xcompiler=-fopenmp tests/qwen4_f023d9b3_real.cu backends/qwen4_qsa_cuda.cu backends/qwen4_dense_cuda.cu -lcublas -o $@

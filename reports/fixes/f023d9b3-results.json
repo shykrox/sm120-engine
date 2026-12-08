@@ -1,0 +1,9 @@
+{
+  "base": "427087c928339c3b115e0fff530e0cb3e4d8ee01",
+  "scope": "QSA backend only; no graph integration or performance claim",
+  "real_forward_layer": 3,
+  "devices": [0, 1],
+  "prefixes": {"1": "pass; compute-sanitizer memcheck 0 errors", "2050": "pass; sparse"},
+  "checks": ["three simultaneous owned suffixes", "sequential cache bitwise", "foreign and stale suffix rejection", "double commit rejection", "abandonment", "invalid path", "mutation and same-length rollback", "NaN status failure and recovery", "continuation bitwise"],
+  "transfers": "no suffix K/V/pools/raw/status downloads or reuploads; one derived 4-byte status read"
+}

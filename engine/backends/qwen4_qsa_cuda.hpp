@@ -19,6 +19,7 @@ struct Qwen4QsaTrace;
 
 class Qwen4CudaQsaCache {
     struct Storage;
+    struct OwnedStorage;
     std::unique_ptr<Storage> storage_;
 
 public:
@@ -47,6 +48,14 @@ public:
     void wait_for_consumer(Qwen4DeviceActivation consumer);
     void synchronize() noexcept;
     void synchronize_checked();
+    class OwnedTreeSuffix {
+        friend class Qwen4CudaQsaCache;
+        std::shared_ptr<OwnedStorage> storage_;
+    };
+    OwnedTreeSuffix tree_forward_owned(size_t prefix, std::span<const int> parents,
+                                       std::span<const size_t> positions,
+                                       std::span<const Qwen4DeviceActivation> projections);
+    void commit_tree_owned(const OwnedTreeSuffix& suffix, std::span<const size_t> path);
     struct TreeHostResult {
         std::vector<float> gated, raw_index;
         std::vector<uint16_t> keys, values, pools;
@@ -62,7 +71,8 @@ public:
     TreeHostResult tree_forward_impl(size_t prefix, std::span<const int> parents,
                                     std::span<const size_t> positions,
                                     std::span<const std::vector<float>> host,
-                                    std::span<const Qwen4DeviceActivation> device);
+                                    std::span<const Qwen4DeviceActivation> device,
+                                    OwnedTreeSuffix* owned = nullptr);
     void commit_tree_host(size_t prefix, std::span<const int> parents,
                           std::span<const size_t> path, const TreeHostResult& suffix);
     Qwen4QsaTreePrefixView tree_prefix_view(size_t prefix);

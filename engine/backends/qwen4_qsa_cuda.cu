@@ -17,6 +17,7 @@
 #include <numeric>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 namespace sm120 {
 namespace {
@@ -280,6 +281,14 @@ __global__ void merge_splits(const float* partial, const float* maxima, const fl
 
 struct TreeCommitPath { unsigned slots[8]; size_t count; };
 
+__global__ void check_owned_tree_path(const int* status, int* invalid, TreeCommitPath path) {
+    if (threadIdx.x == 0) {
+        int result = 0;
+        for (size_t i = 0; i < path.count; ++i) result |= status[path.slots[i]];
+        *invalid = result;
+    }
+}
+
 __global__ void commit_tree_rows(__nv_bfloat16* keys, __half* values, __half* pools, float* raw,
                                  const __nv_bfloat16* node_keys, const __half* node_values,
                                  const __half* node_pools, const float* node_raw,
@@ -321,6 +330,7 @@ struct Qwen4CudaQsaCache::Storage {
     size_t pairs = 0;
     float epsilon = 0.0f;
     int* invalid = nullptr;
+    std::shared_ptr<int> tree_identity = std::make_shared<int>(0);
     uint64_t tree_epoch = 1;
     uint64_t tree_version = 1;
     bool tree_borrowed = false;
@@ -368,6 +378,25 @@ struct Qwen4CudaQsaCache::Storage {
         cudaFree(keys);
         if (previous != device)
             cudaSetDevice(previous);
+    }
+};
+
+struct Qwen4CudaQsaCache::OwnedStorage {
+    int device = -1;
+    const void* owner = nullptr;
+    std::weak_ptr<int> identity;
+    uint64_t version = 0;
+    size_t prefix = 0, nodes = 0;
+    std::array<int, 8> parents{};
+    void *keys = nullptr, *values = nullptr, *pools = nullptr, *raw = nullptr, *invalid = nullptr;
+    cudaEvent_t ready = nullptr;
+    ~OwnedStorage() {
+        int prior = 0;
+        if (cudaGetDevice(&prior) != cudaSuccess || cudaSetDevice(device) != cudaSuccess) return;
+        if (ready) cudaEventSynchronize(ready);
+        cudaFree(keys); cudaFree(values); cudaFree(pools); cudaFree(raw); cudaFree(invalid);
+        if (ready) cudaEventDestroy(ready);
+        cudaSetDevice(prior);
     }
 };
 
@@ -439,9 +468,18 @@ Qwen4CudaQsaCache::TreeHostResult Qwen4CudaQsaCache::tree_forward_device(
     return tree_forward_impl(prefix, parents, positions, {}, projections);
 }
 
+Qwen4CudaQsaCache::OwnedTreeSuffix Qwen4CudaQsaCache::tree_forward_owned(
+    size_t prefix, std::span<const int> parents, std::span<const size_t> positions,
+    std::span<const Qwen4DeviceActivation> projections) {
+    OwnedTreeSuffix owned;
+    (void)tree_forward_impl(prefix, parents, positions, {}, projections, &owned);
+    return owned;
+}
+
 Qwen4CudaQsaCache::TreeHostResult Qwen4CudaQsaCache::tree_forward_impl(
     size_t prefix, std::span<const int> parents, std::span<const size_t> positions,
-    std::span<const std::vector<float>> projections, std::span<const Qwen4DeviceActivation> device_projections) {
+    std::span<const std::vector<float>> projections, std::span<const Qwen4DeviceActivation> device_projections,
+    OwnedTreeSuffix* owned) {
     auto& w = *storage_;
     const DeviceScope current(w.device);
     const size_t count = device_projections.empty() ? projections.size() : device_projections.size();
@@ -510,6 +548,28 @@ Qwen4CudaQsaCache::TreeHostResult Qwen4CudaQsaCache::tree_forward_impl(
             {w.frequency, w.q_norm, w.k_norm, w.iq_norm, w.ik_norm, w.pairs, w.epsilon},
             prefix_view, parents, positions, operands, workspace);
         TreeHostResult host;
+        if (owned) {
+            auto saved = std::make_shared<OwnedStorage>();
+            saved->device = w.device; saved->owner = prefix_view.owner; saved->identity = w.tree_identity;
+            saved->version = prefix_view.version; saved->prefix = prefix; saved->nodes = n;
+            std::ranges::copy(parents, saved->parents.begin());
+            check(cudaStreamSynchronize(scratch.stream), "finish owned QSA tree forward");
+            finish_tree_read(prefix_view, scratch.ready); borrowed = false;
+            auto transfer = [&](void* ptr) {
+                auto it = std::find(scratch.allocations.begin(), scratch.allocations.end(), ptr);
+                if (it == scratch.allocations.end()) throw std::logic_error("QSA allocation ownership lost");
+                scratch.allocations.erase(it);
+                return ptr;
+            };
+            saved->keys = transfer(workspace.prepared.key);
+            saved->values = transfer(workspace.prepared.value);
+            saved->pools = transfer(workspace.prepared.pools);
+            saved->raw = transfer(workspace.prepared.raw_index);
+            saved->invalid = transfer(workspace.prepared.invalid);
+            saved->ready = std::exchange(scratch.ready, nullptr);
+            owned->storage_ = std::move(saved);
+            return host;
+        }
         host.gated.resize(n * qw);
         check(cudaMemcpyAsync(host.gated.data(), result.gated.data, host.gated.size() * sizeof(float),
                               cudaMemcpyDeviceToHost, scratch.stream), "read QSA tree output");
@@ -626,6 +686,41 @@ void Qwen4CudaQsaCache::finish_tree_read(Qwen4QsaTreePrefixView view, void* cons
           "join CUDA QSA tree reader");
     w.tree_borrowed=false;
     ++w.tree_epoch;
+}
+
+void Qwen4CudaQsaCache::commit_tree_owned(const OwnedTreeSuffix& suffix, std::span<const size_t> path) {
+    auto& w = *storage_;
+    const auto saved = suffix.storage_;
+    if (!saved || saved->identity.lock() != w.tree_identity || saved->owner != &w ||
+        saved->device != w.device || saved->version != w.tree_version || w.tree_borrowed ||
+        !saved->ready || path.empty() || path.size() > saved->nodes || path[0] != 0 ||
+        saved->prefix > w.shape.capacity || path.size() > w.shape.capacity - saved->prefix)
+        throw std::invalid_argument("stale or foreign owned QSA suffix");
+    TreeCommitPath ordered{}; ordered.count = path.size();
+    for (size_t i = 0; i < path.size(); ++i) {
+        if (path[i] >= saved->nodes || (i && saved->parents[path[i]] != int(path[i-1])))
+            throw std::invalid_argument("invalid owned QSA commit ancestry");
+        ordered.slots[i] = unsigned(path[i]);
+    }
+    const DeviceScope current(w.device);
+    ++w.tree_epoch; ++w.tree_version;
+    int invalid = 0;
+    try {
+        check(cudaStreamWaitEvent(w.stream, saved->ready, 0), "wait owned QSA suffix");
+        check_owned_tree_path<<<1,1,0,w.stream>>>(static_cast<const int*>(saved->invalid), w.invalid, ordered);
+        check(cudaGetLastError(), "check owned QSA path status");
+        check(cudaMemcpyAsync(&invalid, w.invalid, sizeof(int), cudaMemcpyDeviceToHost, w.stream),
+              "read owned QSA path status");
+        check(cudaStreamSynchronize(w.stream), "validate owned QSA status");
+        if (invalid) throw std::runtime_error("invalid owned QSA node");
+        const size_t total = path.size() * (w.kv_width() + w.shape.index_dim);
+        commit_tree_rows<<<ceil_div(total,threads),threads,0,w.stream>>>(w.keys,w.values,w.pools,w.raw_index,
+            static_cast<const __nv_bfloat16*>(saved->keys),static_cast<const __half*>(saved->values),
+            static_cast<const __half*>(saved->pools),static_cast<const float*>(saved->raw),
+            saved->prefix,w.shape.capacity,saved->nodes,w.kv_width(),w.shape.index_dim,ordered);
+        check(cudaGetLastError(), "launch owned QSA commit");
+        check(cudaStreamSynchronize(w.stream), "finish owned QSA commit");
+    } catch (...) { cudaStreamSynchronize(w.stream); throw; }
 }
 
 void Qwen4CudaQsaCache::commit_tree(size_t prefix, std::span<const int> parents,

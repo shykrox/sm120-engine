@@ -213,3 +213,7 @@ Les projections d'entrée Q8 alimentent le forward QSA depuis le GPU et la proje
 ## F023D9B2 — version du préfixe QSA, étape incomplète
 
 Une génération de contenu distincte de l'époque des prêts est testée sur les deux GPU. La propriété des suffixes, les workspaces persistants et le commit direct restent ouverts ; voir le [rapport](reports/fixes/f023d9b2.md).
+
+## F023D9B3 — suffixes QSA propriétaires
+
+Le backend QSA possède les suffixes et les commet directement après contrôle de la version originale. Les tests GPU0/GPU1 utilisent le forward réel ; l'intégration au graphe reste hors périmètre. [Rapport](reports/fixes/f023d9b3.md)

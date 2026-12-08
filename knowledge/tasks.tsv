@@ -157,3 +157,4 @@ F023D8B-DDTREE-GENERATION	speculative_decoding_specialist	Review	reports/fixes/f
 F023D9A-RESIDENT-TREE-GDN	cuda_kernel_specialist	Review	reports/fixes/f023d9a.md	GDN arborescent résident intégré ; compléter profils par couche et qualification longue des erreurs physiques
 F023D9B-RESIDENT-TREE-QSA	cuda_kernel_specialist	Review	reports/fixes/f023d9b.md	Projections QSA device intégrées ; workspaces et commit des suffixes encore sur hôte
 F023D9B2-QSA-SUFFIX	cuda_kernel_specialist	Review	reports/fixes/f023d9b2.md	Version du préfixe ajoutée ; suffixes propriétaires, pool et commit direct non implémentés
+F023D9B3-OWNED-QSA	cuda_kernel_specialist	Review	reports/fixes/f023d9b3.md	Suffixe QSA propriétaire et commit direct testés sur les deux GPU ; intégration au graphe hors périmètre
