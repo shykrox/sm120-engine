@@ -2,6 +2,10 @@
 
 #include "qwen4_dense.hpp"
 
+#if defined(SM120_F024B_GDN_TP2) && (!defined(SM120_F024_TP2_OUTPUT) || !defined(SM120_F024A2_ROWS) || !defined(SM120_F017_DEVICE_GDN))
+#error "F024B requires resident GDN and the F024A2 output-row backend"
+#endif
+
 #if defined(SM120_F017_DIAG_TARGET) && (!defined(SM120_F006_VALIDATE) || !defined(SM120_F007_GDN_ALPHA_TRACE))
 #error "F017 target diagnostic requires F006 validation and F007 alpha trace"
 #endif
@@ -28,6 +32,9 @@
 #include "../backends/qwen4_q8_tp2_runtime.hpp"
 #ifdef SM120_F024A2_ROWS
 #include "../backends/qwen4_q8_rows_tp2.hpp"
+#ifdef SM120_F024B_GDN_TP2
+#include "../backends/qwen4_gdn_layer_tp2.hpp"
+#endif
 #endif
 #endif
 #ifdef SM120_F023D5_TREE
@@ -91,6 +98,9 @@ class Qwen4Block {
     std::unique_ptr<Qwen4CudaQ8Tp2> tp2_output_;
 #ifdef SM120_F024A2_ROWS
     std::unique_ptr<Qwen4CudaQ8RowsTp2> rows_tp2_output_;
+#ifdef SM120_F024B_GDN_TP2
+    std::unique_ptr<Qwen4CudaGdnLayerTp2> full_gdn_tp2_;
+#endif
 #endif
 #endif
 #endif
@@ -446,7 +456,25 @@ public:
         gdn_device_ = device;
     }
 
-    bool uses_cuda_gdn_device() const noexcept { return bool(cuda_prepare_); }
+    bool uses_cuda_gdn_device() const noexcept {
+#ifdef SM120_F024B_GDN_TP2
+        return bool(cuda_prepare_) || bool(full_gdn_tp2_);
+#else
+        return bool(cuda_prepare_);
+#endif
+    }
+#ifdef SM120_F024B_GDN_TP2
+    Qwen4CudaGdnLayerTp2* full_gdn_tp2() const noexcept { return full_gdn_tp2_.get(); }
+    void use_cuda_full_gdn_tp2_layer0() {
+        if (!is_gdn_ || !cuda_prepare_ || !cuda_gdn_ || gdn_device_ != 0 || tp2_output_ || rows_tp2_output_ || full_gdn_tp2_)
+            throw std::logic_error("F024B requires aligned GPU0 GDN");
+        auto next=std::make_unique<Qwen4CudaGdnLayerTp2>(pack_,hidden_,key_heads_,value_heads_,dk_,dv_,taps_,epsilon_,convolution_,a_log_,dt_bias_,norm_);
+        synchronize_gdn_device();
+        a_=Qwen4DenseMatrix{}; b_=Qwen4DenseMatrix{}; query_=Qwen4DenseMatrix{}; key_=Qwen4DenseMatrix{};
+        value_=Qwen4DenseMatrix{}; z_=Qwen4DenseMatrix{}; output_=Qwen4DenseMatrix{};
+        cuda_prepare_.reset(); cuda_gdn_.reset(); full_gdn_tp2_=std::move(next);
+    }
+#endif
 
 #ifdef SM120_F024_TP2_OUTPUT
     // Experimental layer-zero output projection only. The remainder of GDN
@@ -472,6 +500,9 @@ public:
 #endif
 
     void synchronize_gdn_device() noexcept {
+#ifdef SM120_F024B_GDN_TP2
+        if (full_gdn_tp2_) full_gdn_tp2_->synchronize();
+#endif
 #ifdef SM120_F024_TP2_OUTPUT
         if (tp2_output_) tp2_output_->synchronize();
 #ifdef SM120_F024A2_ROWS
@@ -505,6 +536,9 @@ public:
                                              , size_t position, size_t layer
 #endif
     ) {
+#ifdef SM120_F024B_GDN_TP2
+        if (full_gdn_tp2_) return full_gdn_tp2_->step(input, recurrent_scale());
+#endif
         if (!cuda_prepare_ || !cuda_gdn_)
             throw std::logic_error("Qwen4 GDN device path is not configured");
         const std::array weights{&a_, &b_, &query_, &key_, &value_, &z_};
@@ -658,6 +692,9 @@ public:
     }
 #endif
     void finish_gdn_device(Qwen4DeviceActivation consumer) {
+#ifdef SM120_F024B_GDN_TP2
+        if (full_gdn_tp2_) {full_gdn_tp2_->wait_for_consumer(consumer);return;}
+#endif
 #ifdef SM120_F024A2_ROWS
         if (rows_tp2_output_) {rows_tp2_output_->wait_for_consumer(consumer);return;}
 #endif

@@ -1,0 +1,783 @@
+{
+  "base_commit": "ce7882981e520c8989f6f20d41f00ed6dfe73c44",
+  "graph_binary_sha256": "3076e605c55cf0c02afbb6e6bed5bc231c270ad5df9102e08aacd2ef91c9c522",
+  "greedy_binary_sha256": "4f23d60387a13e17d349c9fa26f98295a8f64f015db44bcf89e5eb2e8fd60360",
+  "graph_tests": {
+    "short": {
+      "returncode": 0,
+      "container_removed": true,
+      "sampled_peak_gpu_mib": [
+        12493,
+        11770
+      ]
+    },
+    "4096": {
+      "returncode": 0,
+      "container_removed": true,
+      "sampled_peak_gpu_mib": [
+        12607,
+        12030
+      ]
+    },
+    "8192": {
+      "returncode": 0,
+      "container_removed": true,
+      "sampled_peak_gpu_mib": [
+        12647,
+        12154
+      ]
+    }
+  },
+  "graph_test_scope": "4 forced positions per prefix; 40 layer residuals and routes, full logits, GDN/convolution states, QSA caches and rollback; injected P2P API failure",
+  "layer_memcheck": {
+    "error_count": 0,
+    "returncode": 0,
+    "container_removed": true,
+    "sampled_peak_gpu_mib": [
+      863,
+      556
+    ]
+  },
+  "layer_benchmark": [
+    {
+      "pair": 0,
+      "mode": "full_gdn_tp2",
+      "mean_us": 92.9745,
+      "iterations": 32
+    },
+    {
+      "pair": 0,
+      "mode": "historical_gdn",
+      "mean_us": 83.1685,
+      "iterations": 32
+    },
+    {
+      "pair": 1,
+      "mode": "historical_gdn",
+      "mean_us": 82.6575,
+      "iterations": 32
+    },
+    {
+      "pair": 1,
+      "mode": "full_gdn_tp2",
+      "mean_us": 93.3788,
+      "iterations": 32
+    },
+    {
+      "pair": 2,
+      "mode": "full_gdn_tp2",
+      "mean_us": 91.2553,
+      "iterations": 32
+    },
+    {
+      "pair": 2,
+      "mode": "historical_gdn",
+      "mean_us": 82.7067,
+      "iterations": 32
+    }
+  ],
+  "short_greedy": [
+    {
+      "file": "short-0-base.json",
+      "input_ids": 10,
+      "generated_ids": [
+        1725,
+        13,
+        271,
+        2,
+        1900,
+        5631,
+        1725,
+        13,
+        271,
+        17,
+        15,
+        16,
+        20,
+        12,
+        15,
+        16,
+        12,
+        15,
+        16,
+        271,
+        28208,
+        155785,
+        1298,
+        423,
+        2822,
+        1668,
+        220,
+        16,
+        23,
+        220292,
+        220,
+        17
+      ],
+      "last_logits_sha256_f32le": "a6609552edc03cb4aa6bcd042d91314fb11225250ae6a70d774ae59b9193b0e4",
+      "decode_ms_median": 12.846678,
+      "decode_tokens_per_second": 80.19347903000151,
+      "prefill_ms": 134.428273,
+      "load_ms": 6275.85932
+    },
+    {
+      "file": "short-0-tp2.json",
+      "input_ids": 10,
+      "generated_ids": [
+        1725,
+        13,
+        271,
+        2,
+        1900,
+        5631,
+        1725,
+        13,
+        271,
+        17,
+        15,
+        16,
+        20,
+        12,
+        15,
+        16,
+        12,
+        15,
+        16,
+        271,
+        28208,
+        155785,
+        1298,
+        423,
+        2822,
+        1668,
+        220,
+        16,
+        23,
+        220292,
+        220,
+        17
+      ],
+      "last_logits_sha256_f32le": "a6609552edc03cb4aa6bcd042d91314fb11225250ae6a70d774ae59b9193b0e4",
+      "decode_ms_median": 11.079743,
+      "decode_tokens_per_second": 90.05102793785792,
+      "prefill_ms": 135.558354,
+      "load_ms": 6181.48308
+    },
+    {
+      "file": "short-1-base.json",
+      "input_ids": 10,
+      "generated_ids": [
+        1725,
+        13,
+        271,
+        2,
+        1900,
+        5631,
+        1725,
+        13,
+        271,
+        17,
+        15,
+        16,
+        20,
+        12,
+        15,
+        16,
+        12,
+        15,
+        16,
+        271,
+        28208,
+        155785,
+        1298,
+        423,
+        2822,
+        1668,
+        220,
+        16,
+        23,
+        220292,
+        220,
+        17
+      ],
+      "last_logits_sha256_f32le": "a6609552edc03cb4aa6bcd042d91314fb11225250ae6a70d774ae59b9193b0e4",
+      "decode_ms_median": 11.050036,
+      "decode_tokens_per_second": 90.19328919392079,
+      "prefill_ms": 134.327282,
+      "load_ms": 5590.00402
+    },
+    {
+      "file": "short-1-tp2.json",
+      "input_ids": 10,
+      "generated_ids": [
+        1725,
+        13,
+        271,
+        2,
+        1900,
+        5631,
+        1725,
+        13,
+        271,
+        17,
+        15,
+        16,
+        20,
+        12,
+        15,
+        16,
+        12,
+        15,
+        16,
+        271,
+        28208,
+        155785,
+        1298,
+        423,
+        2822,
+        1668,
+        220,
+        16,
+        23,
+        220292,
+        220,
+        17
+      ],
+      "last_logits_sha256_f32le": "a6609552edc03cb4aa6bcd042d91314fb11225250ae6a70d774ae59b9193b0e4",
+      "decode_ms_median": 11.088639,
+      "decode_tokens_per_second": 89.96316646781422,
+      "prefill_ms": 134.856124,
+      "load_ms": 6143.71705
+    },
+    {
+      "file": "short-2-base.json",
+      "input_ids": 10,
+      "generated_ids": [
+        1725,
+        13,
+        271,
+        2,
+        1900,
+        5631,
+        1725,
+        13,
+        271,
+        17,
+        15,
+        16,
+        20,
+        12,
+        15,
+        16,
+        12,
+        15,
+        16,
+        271,
+        28208,
+        155785,
+        1298,
+        423,
+        2822,
+        1668,
+        220,
+        16,
+        23,
+        220292,
+        220,
+        17
+      ],
+      "last_logits_sha256_f32le": "a6609552edc03cb4aa6bcd042d91314fb11225250ae6a70d774ae59b9193b0e4",
+      "decode_ms_median": 11.081906,
+      "decode_tokens_per_second": 90.11256297436525,
+      "prefill_ms": 136.318322,
+      "load_ms": 6153.45254
+    },
+    {
+      "file": "short-2-tp2.json",
+      "input_ids": 10,
+      "generated_ids": [
+        1725,
+        13,
+        271,
+        2,
+        1900,
+        5631,
+        1725,
+        13,
+        271,
+        17,
+        15,
+        16,
+        20,
+        12,
+        15,
+        16,
+        12,
+        15,
+        16,
+        271,
+        28208,
+        155785,
+        1298,
+        423,
+        2822,
+        1668,
+        220,
+        16,
+        23,
+        220292,
+        220,
+        17
+      ],
+      "last_logits_sha256_f32le": "a6609552edc03cb4aa6bcd042d91314fb11225250ae6a70d774ae59b9193b0e4",
+      "decode_ms_median": 11.098719,
+      "decode_tokens_per_second": 89.94682265503853,
+      "prefill_ms": 135.568783,
+      "load_ms": 6212.36463
+    }
+  ],
+  "long_greedy": [
+    {
+      "file": "long-4096-base.json",
+      "input_ids": 4096,
+      "generated_ids": [
+        2229,
+        5631,
+        1725,
+        13,
+        2229,
+        5631,
+        1725,
+        13,
+        2229,
+        5631,
+        1725,
+        13,
+        2229,
+        5631,
+        1725,
+        13,
+        2229,
+        5631,
+        1725,
+        13,
+        2229,
+        5631,
+        1725,
+        13,
+        2229,
+        5631,
+        1725,
+        13,
+        2229,
+        5631,
+        1725,
+        13
+      ],
+      "last_logits_sha256_f32le": "7d0ef3d40b3ced69efca9c5674ca9b7ee488448eca8e6095cf5bffe2c4168678",
+      "decode_ms_median": 11.872514,
+      "decode_tokens_per_second": 84.19259640888104,
+      "prefill_ms": 43902.4172,
+      "load_ms": 6268.99794
+    },
+    {
+      "file": "long-4096-tp2.json",
+      "input_ids": 4096,
+      "generated_ids": [
+        2229,
+        5631,
+        1725,
+        13,
+        2229,
+        5631,
+        1725,
+        13,
+        2229,
+        5631,
+        1725,
+        13,
+        2229,
+        5631,
+        1725,
+        13,
+        2229,
+        5631,
+        1725,
+        13,
+        2229,
+        5631,
+        1725,
+        13,
+        2229,
+        5631,
+        1725,
+        13,
+        2229,
+        5631,
+        1725,
+        13
+      ],
+      "last_logits_sha256_f32le": "7d0ef3d40b3ced69efca9c5674ca9b7ee488448eca8e6095cf5bffe2c4168678",
+      "decode_ms_median": 11.869147,
+      "decode_tokens_per_second": 84.16008490460302,
+      "prefill_ms": 43965.6166,
+      "load_ms": 6175.2344
+    },
+    {
+      "file": "long-8192-base.json",
+      "input_ids": 8192,
+      "generated_ids": [
+        2229,
+        5631,
+        1725,
+        13,
+        2229,
+        5631,
+        1725,
+        13,
+        2229,
+        5631,
+        1725,
+        13,
+        2229,
+        5631,
+        1725,
+        13,
+        2229,
+        5631,
+        1725,
+        13,
+        2229,
+        5631,
+        1725,
+        13,
+        2229,
+        5631,
+        1725,
+        13,
+        2229,
+        5631,
+        1725,
+        13
+      ],
+      "last_logits_sha256_f32le": "4aab8b94b66e3be24e11bb85704bd2e80b08966775b27ce9ef3af871045a92ea",
+      "decode_ms_median": 11.856673,
+      "decode_tokens_per_second": 84.33500076778857,
+      "prefill_ms": 89231.9345,
+      "load_ms": 5695.06154
+    },
+    {
+      "file": "long-8192-tp2.json",
+      "input_ids": 8192,
+      "generated_ids": [
+        2229,
+        5631,
+        1725,
+        13,
+        2229,
+        5631,
+        1725,
+        13,
+        2229,
+        5631,
+        1725,
+        13,
+        2229,
+        5631,
+        1725,
+        13,
+        2229,
+        5631,
+        1725,
+        13,
+        2229,
+        5631,
+        1725,
+        13,
+        2229,
+        5631,
+        1725,
+        13,
+        2229,
+        5631,
+        1725,
+        13
+      ],
+      "last_logits_sha256_f32le": "4aab8b94b66e3be24e11bb85704bd2e80b08966775b27ce9ef3af871045a92ea",
+      "decode_ms_median": 11.88095,
+      "decode_tokens_per_second": 84.10043077027386,
+      "prefill_ms": 89418.5033,
+      "load_ms": 6169.60031
+    }
+  ],
+  "nsys": {
+    "scope": "instrumented standalone mixed baseline/TP2 GDN fixture; not end-to-end inference",
+    "overlap": {
+      "recurrence": {
+        "gpu0_kernels": 216,
+        "gpu1_kernels": 108,
+        "gpu1_with_same_name_overlap": 108,
+        "total_overlap_ns": 1721915
+      },
+      "q8_rows_grouped": {
+        "gpu0_kernels": 216,
+        "gpu1_kernels": 108,
+        "gpu1_with_same_name_overlap": 107,
+        "total_overlap_ns": 883814
+      },
+      "convolve": {
+        "gpu0_kernels": 216,
+        "gpu1_kernels": 108,
+        "gpu1_with_same_name_overlap": 22,
+        "total_overlap_ns": 15991
+      },
+      "rms_gate": {
+        "gpu0_kernels": 216,
+        "gpu1_kernels": 108,
+        "gpu1_with_same_name_overlap": 2,
+        "total_overlap_ns": 2376
+      }
+    },
+    "peer_copies": [
+      {
+        "src_gpu": 0,
+        "dst_gpu": 1,
+        "bytes_each": 8192,
+        "count": 216,
+        "mean_duration_ns": 534.9768518518518
+      },
+      {
+        "src_gpu": 1,
+        "dst_gpu": 0,
+        "bytes_each": 4096,
+        "count": 108,
+        "mean_duration_ns": 593.1851851851852
+      },
+      {
+        "src_gpu": 1,
+        "dst_gpu": 0,
+        "bytes_each": 8192,
+        "count": 108,
+        "mean_duration_ns": 626.3981481481482
+      }
+    ]
+  },
+  "greedy_peaks": {
+    "short-0-base": [
+      12307,
+      12004
+    ],
+    "short-0-tp2": [
+      12293,
+      12028
+    ],
+    "short-1-base": [
+      12307,
+      12004
+    ],
+    "short-1-tp2": [
+      12293,
+      12028
+    ],
+    "short-2-base": [
+      12307,
+      12004
+    ],
+    "short-2-tp2": [
+      12293,
+      12028
+    ],
+    "long-4096-base": [
+      12307,
+      12182
+    ],
+    "long-4096-tp2": [
+      12293,
+      12206
+    ],
+    "long-8192-base": [
+      12307,
+      12282
+    ],
+    "long-8192-tp2": [
+      12293,
+      12306
+    ]
+  },
+  "full_nsys_base": {
+    "scope": "instrumented full forward, 10 prompt IDs and 4 emissions; not normal performance",
+    "kernel_count": 11008,
+    "recurrence": {
+      "gpu0_count": 260,
+      "gpu1_count": 130,
+      "gpu1_with_gpu0_overlap": 0,
+      "overlap_ns": 0
+    },
+    "top_kernel_sums": [
+      {
+        "name": "kernel",
+        "count": 2080,
+        "sum_ns": 23063413
+      },
+      {
+        "name": "q8_rows_grouped",
+        "count": 520,
+        "sum_ns": 17085915
+      },
+      {
+        "name": "inject_and_prepare_feyd",
+        "count": 1040,
+        "sum_ns": 12848267
+      },
+      {
+        "name": "recurrence",
+        "count": 390,
+        "sum_ns": 10196675
+      },
+      {
+        "name": "q8_rows_aligned",
+        "count": 546,
+        "sum_ns": 8701977
+      },
+      {
+        "name": "normalize_feyd_vectorized",
+        "count": 1040,
+        "sum_ns": 6560769
+      },
+      {
+        "name": "q6_vocabulary",
+        "count": 8,
+        "sum_ns": 2285754
+      },
+      {
+        "name": "attention_logits",
+        "count": 130,
+        "sum_ns": 1707855
+      },
+      {
+        "name": "collapse_gates",
+        "count": 1040,
+        "sum_ns": 1638523
+      },
+      {
+        "name": "head_down",
+        "count": 4,
+        "sum_ns": 1581648
+      }
+    ],
+    "peer_copies": [
+      {
+        "src_gpu": 0,
+        "dst_gpu": 1,
+        "bytes_each": 32768,
+        "count": 247
+      },
+      {
+        "src_gpu": 1,
+        "dst_gpu": 0,
+        "bytes_each": 8192,
+        "count": 4
+      },
+      {
+        "src_gpu": 1,
+        "dst_gpu": 0,
+        "bytes_each": 32768,
+        "count": 247
+      }
+    ]
+  },
+  "full_nsys_tp2": {
+    "scope": "instrumented full forward, 10 prompt IDs and 4 emissions; not normal performance",
+    "kernel_count": 11086,
+    "recurrence": {
+      "gpu0_count": 260,
+      "gpu1_count": 143,
+      "gpu1_with_gpu0_overlap": 12,
+      "overlap_ns": 198681
+    },
+    "top_kernel_sums": [
+      {
+        "name": "kernel",
+        "count": 2080,
+        "sum_ns": 23080076
+      },
+      {
+        "name": "q8_rows_grouped",
+        "count": 533,
+        "sum_ns": 17153684
+      },
+      {
+        "name": "inject_and_prepare_feyd",
+        "count": 1040,
+        "sum_ns": 12847620
+      },
+      {
+        "name": "recurrence",
+        "count": 403,
+        "sum_ns": 10548242
+      },
+      {
+        "name": "q8_rows_aligned",
+        "count": 559,
+        "sum_ns": 8806743
+      },
+      {
+        "name": "normalize_feyd_vectorized",
+        "count": 1040,
+        "sum_ns": 6563325
+      },
+      {
+        "name": "q6_vocabulary",
+        "count": 8,
+        "sum_ns": 2287068
+      },
+      {
+        "name": "attention_logits",
+        "count": 130,
+        "sum_ns": 1701300
+      },
+      {
+        "name": "collapse_gates",
+        "count": 1040,
+        "sum_ns": 1639348
+      },
+      {
+        "name": "head_down",
+        "count": 4,
+        "sum_ns": 1567089
+      }
+    ],
+    "peer_copies": [
+      {
+        "src_gpu": 0,
+        "dst_gpu": 1,
+        "bytes_each": 8192,
+        "count": 26
+      },
+      {
+        "src_gpu": 0,
+        "dst_gpu": 1,
+        "bytes_each": 32768,
+        "count": 247
+      },
+      {
+        "src_gpu": 1,
+        "dst_gpu": 0,
+        "bytes_each": 4096,
+        "count": 13
+      },
+      {
+        "src_gpu": 1,
+        "dst_gpu": 0,
+        "bytes_each": 8192,
+        "count": 17
+      },
+      {
+        "src_gpu": 1,
+        "dst_gpu": 0,
+        "bytes_each": 32768,
+        "count": 247
+      }
+    ]
+  }
+}

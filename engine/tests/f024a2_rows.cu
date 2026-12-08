@@ -22,6 +22,20 @@ int main(int argc,char** argv) try {
  bool invalid=false;try{(void)tp.project({dev,input.size(),1,ready});}catch(const std::invalid_argument&){invalid=true;}if(!invalid)throw std::runtime_error("wrong GPU accepted");
  for(int t=0;t<8;++t){auto out=tp.project({dev,input.size(),0,ready});check(cudaStreamWaitEvent(stream,static_cast<cudaEvent_t>(out.ready),0));std::vector<float> got(w.rows);check(cudaMemcpyAsync(got.data(),out.data,got.size()*sizeof(float),cudaMemcpyDeviceToHost,stream));check(cudaEventRecord(consumed,stream));tp.wait_for_consumer({dev,1,0,consumed});check(cudaStreamSynchronize(stream));
   for(size_t i=0;i<got.size();++i)if(std::bit_cast<uint32_t>(got[i])!=std::bit_cast<uint32_t>(expected[i]))throw std::runtime_error("projection differs from GPU reference");}
+ // The exact output-row kernel must accept the two resident GDN rank outputs.
+ check(cudaSetDevice(1)); float* right=nullptr; cudaStream_t right_stream=nullptr; cudaEvent_t right_ready=nullptr;
+ check(cudaMalloc(&right,input.size()/2*sizeof(float))); check(cudaStreamCreateWithFlags(&right_stream,cudaStreamNonBlocking));
+ check(cudaEventCreateWithFlags(&right_ready,cudaEventDisableTiming));
+ check(cudaMemcpyAsync(right,input.data()+input.size()/2,input.size()/2*sizeof(float),cudaMemcpyHostToDevice,right_stream));
+ check(cudaEventRecord(right_ready,right_stream));
+ for(int t=0;t<8;++t){
+  auto out=tp.project_sharded({dev,input.size()/2,0,ready},{right,input.size()/2,1,right_ready});
+  check(cudaSetDevice(0));check(cudaStreamWaitEvent(stream,static_cast<cudaEvent_t>(out.ready),0));
+  std::vector<float> got(w.rows);check(cudaMemcpyAsync(got.data(),out.data,got.size()*sizeof(float),cudaMemcpyDeviceToHost,stream));
+  check(cudaEventRecord(consumed,stream));tp.wait_for_consumer({dev,1,0,consumed});check(cudaStreamSynchronize(stream));
+  for(size_t i=0;i<got.size();++i)if(std::bit_cast<uint32_t>(got[i])!=std::bit_cast<uint32_t>(expected[i]))throw std::runtime_error("sharded input differs from GPU reference");
+ }
+ check(cudaSetDevice(1));check(cudaStreamSynchronize(right_stream));check(cudaEventDestroy(right_ready));check(cudaStreamDestroy(right_stream));check(cudaFree(right));check(cudaSetDevice(0));
 #ifdef SM120_F024A2_INJECT
  if(argc==4){tp.inject_p2p_error_once();bool failed=false;try{(void)tp.project({dev,input.size(),0,ready});}catch(const std::runtime_error&){failed=true;}if(!failed)throw std::runtime_error("P2P injection did not fail");bool blocked=false;try{(void)tp.project({dev,input.size(),0,ready});}catch(const std::logic_error&){blocked=true;}if(!blocked)throw std::runtime_error("failed backend accepted input");
   Qwen4CudaQ8RowsTp2 recovered(w);auto out=recovered.project({dev,input.size(),0,ready});check(cudaStreamWaitEvent(stream,static_cast<cudaEvent_t>(out.ready),0));std::vector<float> got(w.rows);check(cudaMemcpyAsync(got.data(),out.data,got.size()*sizeof(float),cudaMemcpyDeviceToHost,stream));check(cudaStreamSynchronize(stream));for(size_t i=0;i<got.size();++i)if(std::bit_cast<uint32_t>(got[i])!=std::bit_cast<uint32_t>(expected[i]))throw std::runtime_error("reconstructed backend differs");recovered.synchronize();std::cout<<"F024A2 P2P API failure poison and reconstruction PASS\n";}

@@ -27,6 +27,7 @@ struct Qwen4GdnTp2DeviceCheckpoint {
 // submit work to both CUDA streams without a host synchronization. The caller
 // owns projection sharding, output reduction, and transactional recovery.
 class Qwen4CudaGdnTp2 {
+    friend class Qwen4CudaGdnLayerTp2;
     std::array<int, 2> device_;
     size_t keys_, rows_, heads_, state_size_;
     bool prepared_ = false, poisoned_ = false, unusable_ = false;
@@ -131,6 +132,12 @@ public:
         catch (...) { unusable_ = true; poisoned_ = true; synchronize(); throw; }
         poisoned_ = false;
     }
+private:
+    // Called only by the layer owner after validating the enclosing graph checkpoint.
+    void restore_device_parts(const std::array<Qwen4DeviceSnapshotPtr,2>& images) {
+        restore_device(Qwen4GdnTp2DeviceCheckpoint{identity_, images});
+    }
+public:
     void synchronize_checked() {
         if (unusable_) throw std::logic_error("GDN TP2 requires reconstruction");
         try { for (auto& r : rank_) r->synchronize_checked(); }
@@ -144,6 +151,7 @@ public:
         catch (...) { unusable_ = true; poisoned_ = true; synchronize(); throw; }
         poisoned_ = false;
     }
+    Qwen4CudaGdn& rank(size_t index) { if (index >= 2) throw std::out_of_range("GDN TP2 rank"); return *rank_[index]; }
     void synchronize() noexcept { for (auto& r : rank_) r->synchronize(); }
 };
 } // namespace sm120

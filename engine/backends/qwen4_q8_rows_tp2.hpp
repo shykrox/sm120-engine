@@ -10,6 +10,8 @@ public:
  explicit Qwen4CudaQ8RowsTp2(const Qwen4Weights::Q8Rows& weights);
  ~Qwen4CudaQ8RowsTp2();
  Qwen4DeviceActivation project(Qwen4DeviceActivation input);
+ // Both halves remain owned by the caller until the returned event completes.
+ Qwen4DeviceActivation project_sharded(Qwen4DeviceActivation left, Qwen4DeviceActivation right);
  void wait_for_consumer(Qwen4DeviceActivation consumer);
  void synchronize() noexcept;
 #ifdef SM120_F024A2_INJECT

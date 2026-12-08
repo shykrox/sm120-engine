@@ -950,3 +950,33 @@ $(BUILD)/f024a2-bench.o: tests/f024a2_bench.cu backends/qwen4_q8_rows_tp2.hpp
 
 $(BUILD)/test-f024a2-bench: $(BUILD)/f024a2-bench.o $(BUILD)/qwen4-q8-rows-tp2.o $(BUILD)/qwen4-dense-cuda.o
 	$(NVCC) -arch=sm_120 $^ -lcublas -o $@
+
+$(BUILD)/qwen4-gdn-input-tp2.o: backends/qwen4_gdn_input_tp2.cu backends/qwen4_gdn_input_tp2.hpp backends/qwen4_dense_cuda.hpp model_formats/qwen4_weights.hpp
+	mkdir -p $(BUILD)
+	$(NVCC) $(QWEN4_PROFILE_FLAGS) -std=c++20 -O3 -arch=sm_120 -c $< -o $@
+
+$(BUILD)/f024b-gdn-input-test.o: tests/f024b_gdn_input.cu backends/qwen4_gdn_input_tp2.hpp
+	mkdir -p $(BUILD)
+	$(NVCC) $(QWEN4_PROFILE_FLAGS) -std=c++20 -O3 -arch=sm_120 -c $< -o $@
+
+$(BUILD)/test-f024b-gdn-input: $(BUILD)/f024b-gdn-input-test.o $(BUILD)/qwen4-gdn-input-tp2.o $(BUILD)/qwen4-dense-cuda.o
+	$(NVCC) -arch=sm_120 $^ -lcublas -o $@
+
+$(BUILD)/f024b-gdn-layer-test.o: tests/f024b_gdn_layer.cu backends/qwen4_gdn_layer_tp2.hpp backends/qwen4_gdn_tp2.hpp backends/qwen4_gdn_input_tp2.hpp backends/qwen4_q8_rows_tp2.hpp
+	mkdir -p $(BUILD)
+	$(NVCC) $(QWEN4_PROFILE_FLAGS) -std=c++20 -O3 -arch=sm_120 -c $< -o $@
+
+$(BUILD)/test-f024b-gdn-layer: $(BUILD)/f024b-gdn-layer-test.o $(BUILD)/qwen4-gdn-input-tp2.o $(BUILD)/qwen4-q8-rows-tp2.o $(BUILD)/qwen4-gdn-prepare-cuda.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-dense-cuda.o
+	$(NVCC) -arch=sm_120 $^ -lcublas -o $@
+
+$(BUILD)/f024b-graph.o: tests/f024b_graph.cpp $(wildcard runtime/qwen4_*.hpp) backends/qwen4_gdn_layer_tp2.hpp backends/qwen4_gdn_input_tp2.hpp backends/qwen4_gdn_tp2.hpp
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) $(QWEN4_PROFILE_FLAGS) -DSM120_QWEN4_CUDA -DSM120_F007_TEST -c $< -o $@
+
+$(BUILD)/test-f024b-graph: $(BUILD)/qwen4-head-cuda.o $(BUILD)/qwen4-gdn-tree-host.o $(BUILD)/f024b-graph.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-gdn-prepare-cuda.o $(BUILD)/qwen4-experts-cuda.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o $(BUILD)/qwen4-q8-tp2-runtime.o $(BUILD)/qwen4-q8-rows-tp2.o $(BUILD)/qwen4-gdn-input-tp2.o
+	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@
+
+ifneq ($(findstring -DSM120_F024B_GDN_TP2,$(QWEN4_PROFILE_FLAGS)),)
+$(BUILD)/qwen4-main-cuda.o: backends/qwen4_gdn_layer_tp2.hpp backends/qwen4_gdn_input_tp2.hpp backends/qwen4_gdn_tp2.hpp backends/qwen4_q8_rows_tp2.hpp
+$(BUILD)/sm120-qwen4-cuda: $(BUILD)/qwen4-q8-tp2-runtime.o $(BUILD)/qwen4-q8-rows-tp2.o $(BUILD)/qwen4-gdn-input-tp2.o
+endif

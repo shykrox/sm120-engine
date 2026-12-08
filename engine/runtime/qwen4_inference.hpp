@@ -188,6 +188,9 @@ Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>& 
         graph.use_cuda_residuals();
     if (mode.gdn_device)
         graph.use_cuda_gdn_device();
+#ifdef SM120_F024B_GDN_TP2
+    if (std::getenv("SM120_F024B_GDN_TP2")) graph.use_cuda_full_gdn_tp2_layer0();
+#endif
 #ifdef SM120_F015_LAYER_GRAPH
     if (mode.layer_graph) graph.use_cuda_layer0_graph();
 #else

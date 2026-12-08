@@ -11,15 +11,15 @@ struct Device {int old; explicit Device(int d){ck(cudaGetDevice(&old),"get devic
 }
 struct Qwen4CudaQ8RowsTp2::Storage {
  std::array<std::unique_ptr<Qwen4CudaDense>,2> matrix; size_t rows=0,columns=0;
- float *remote_input=nullptr,*output=nullptr; cudaStream_t input_stream=nullptr,gather_stream=nullptr;
- cudaEvent_t input_ready=nullptr,gather_ready=nullptr; bool failed=false,submitted=false;
+ float *remote_input=nullptr,*local_input=nullptr,*output=nullptr; cudaStream_t input_stream=nullptr,gather_stream=nullptr;
+ cudaEvent_t input_ready=nullptr,local_input_ready=nullptr,gather_ready=nullptr; bool failed=false,submitted=false;
 #ifdef SM120_F024A2_INJECT
  bool inject=false;
 #endif
  void drain() noexcept {int old=0;if(cudaGetDevice(&old)!=cudaSuccess)return;for(int i=0;i<2;++i){cudaSetDevice(i);if(matrix[i])matrix[i]->synchronize();if(i==1&&input_stream)cudaStreamSynchronize(input_stream);if(i==0&&gather_stream)cudaStreamSynchronize(gather_stream);}cudaSetDevice(old);}
  ~Storage() noexcept {drain();int old=0;if(cudaGetDevice(&old)!=cudaSuccess)return;
   if(cudaSetDevice(1)==cudaSuccess){if(input_ready)cudaEventDestroy(input_ready);if(input_stream)cudaStreamDestroy(input_stream);cudaFree(remote_input);}
-  if(cudaSetDevice(0)==cudaSuccess){if(gather_ready)cudaEventDestroy(gather_ready);if(gather_stream)cudaStreamDestroy(gather_stream);cudaFree(output);}
+  if(cudaSetDevice(0)==cudaSuccess){if(local_input_ready)cudaEventDestroy(local_input_ready);if(gather_ready)cudaEventDestroy(gather_ready);if(gather_stream)cudaStreamDestroy(gather_stream);cudaFree(local_input);cudaFree(output);}
   cudaSetDevice(old);
  }
 };
@@ -45,6 +45,46 @@ Qwen4DeviceActivation Qwen4CudaQ8RowsTp2::project(Qwen4DeviceActivation input){a
   {Device d(0);ck(cudaStreamWaitEvent(s.gather_stream,static_cast<cudaEvent_t>(left.ready),0),"wait local output");ck(cudaStreamWaitEvent(s.gather_stream,static_cast<cudaEvent_t>(right.ready),0),"wait peer output");ck(cudaMemcpyAsync(s.output,left.data,s.rows/2*sizeof(float),cudaMemcpyDeviceToDevice,s.gather_stream),"copy local rows");ck(cudaMemcpyPeerAsync(s.output+s.rows/2,0,right.data,1,s.rows/2*sizeof(float),s.gather_stream),"copy peer rows");ck(cudaEventRecord(s.gather_ready,s.gather_stream),"record gathered output");}
   s.matrix[0]->wait_for_consumer({s.output,s.rows,0,s.gather_ready});s.matrix[1]->wait_for_consumer({nullptr,0,1,s.gather_ready});s.submitted=true;
  }catch(...){s.failed=true;s.drain();throw;}return {s.output,s.rows,0,s.gather_ready};
+}
+Qwen4DeviceActivation Qwen4CudaQ8RowsTp2::project_sharded(Qwen4DeviceActivation left, Qwen4DeviceActivation right){
+ auto& s=*state_;
+ if(s.failed)throw std::logic_error("Q8 row TP2 needs reconstruction after failure");
+ if(s.columns%2 || !left.data || !right.data || !left.ready || !right.ready || left.device!=0 || right.device!=1 || left.size!=s.columns/2 || right.size!=s.columns/2)
+  throw std::invalid_argument("invalid sharded Q8 row TP2 input");
+ for (const auto& input : {left,right}) {
+  Device d(input.device); cudaPointerAttributes a{}; auto status=cudaPointerGetAttributes(&a,input.data);
+  if(status!=cudaSuccess){cudaGetLastError();throw std::invalid_argument("invalid sharded Q8 input pointer");}
+  if(a.type!=cudaMemoryTypeDevice||a.device!=input.device)throw std::invalid_argument("sharded Q8 input belongs to another GPU");
+ }
+ try {
+  if (!s.local_input_ready) { Device d(0); ck(cudaEventCreateWithFlags(&s.local_input_ready,cudaEventDisableTiming),"create local input event"); ck(cudaMalloc(&s.local_input,s.columns*sizeof(float)),"allocate local input"); }
+  const size_t bytes=s.columns/2*sizeof(float);
+  {Device d(1);if(s.submitted)ck(cudaStreamWaitEvent(s.input_stream,s.gather_ready,0),"wait peer input reuse");
+   ck(cudaStreamWaitEvent(s.input_stream,static_cast<cudaEvent_t>(left.ready),0),"wait left producer");
+   ck(cudaStreamWaitEvent(s.input_stream,static_cast<cudaEvent_t>(right.ready),0),"wait right producer");
+#ifdef SM120_F024A2_INJECT
+   if(s.inject){s.inject=false;ck(cudaMemcpyPeerAsync(nullptr,1,left.data,0,bytes,s.input_stream),"injected invalid sharded peer copy");throw std::logic_error("invalid peer copy unexpectedly succeeded");}
+#endif
+   ck(cudaMemcpyPeerAsync(s.remote_input,1,left.data,0,bytes,s.input_stream),"copy left input to GPU1");
+   ck(cudaMemcpyAsync(s.remote_input+s.columns/2,right.data,bytes,cudaMemcpyDeviceToDevice,s.input_stream),"copy right input locally");
+   ck(cudaEventRecord(s.input_ready,s.input_stream),"record GPU1 input");}
+  {Device d(0);ck(cudaStreamWaitEvent(s.gather_stream,static_cast<cudaEvent_t>(left.ready),0),"wait local producer");
+   ck(cudaStreamWaitEvent(s.gather_stream,static_cast<cudaEvent_t>(right.ready),0),"wait peer producer");
+   ck(cudaMemcpyAsync(s.local_input,left.data,bytes,cudaMemcpyDeviceToDevice,s.gather_stream),"copy left input locally");
+   ck(cudaMemcpyPeerAsync(s.local_input+s.columns/2,0,right.data,1,bytes,s.gather_stream),"copy right input to GPU0");
+   ck(cudaEventRecord(s.local_input_ready,s.gather_stream),"record GPU0 input");}
+  const std::array a{s.matrix[0].get()},b{s.matrix[1].get()};
+  auto lo=Qwen4CudaDense::project_device_group(a,{s.local_input,s.columns,0,s.local_input_ready}).front();
+  auto hi=Qwen4CudaDense::project_device_group(b,{s.remote_input,s.columns,1,s.input_ready}).front();
+  {Device d(0);ck(cudaStreamWaitEvent(s.gather_stream,static_cast<cudaEvent_t>(lo.ready),0),"wait local output");
+   ck(cudaStreamWaitEvent(s.gather_stream,static_cast<cudaEvent_t>(hi.ready),0),"wait peer output");
+   ck(cudaMemcpyAsync(s.output,lo.data,s.rows/2*sizeof(float),cudaMemcpyDeviceToDevice,s.gather_stream),"copy local rows");
+   ck(cudaMemcpyPeerAsync(s.output+s.rows/2,0,hi.data,1,s.rows/2*sizeof(float),s.gather_stream),"copy peer rows");
+   ck(cudaEventRecord(s.gather_ready,s.gather_stream),"record gathered output");}
+  s.matrix[0]->wait_for_consumer({s.output,s.rows,0,s.gather_ready});
+  s.matrix[1]->wait_for_consumer({nullptr,0,1,s.gather_ready});s.submitted=true;
+ }catch(...){s.failed=true;s.drain();throw;}
+ return {s.output,s.rows,0,s.gather_ready};
 }
 void Qwen4CudaQ8RowsTp2::wait_for_consumer(Qwen4DeviceActivation c){auto& s=*state_;if(s.failed)throw std::logic_error("Q8 row TP2 needs reconstruction");if(c.device!=0||!c.ready)throw std::invalid_argument("invalid Q8 row consumer");try{Device d(0);ck(cudaStreamWaitEvent(s.gather_stream,static_cast<cudaEvent_t>(c.ready),0),"wait Q8 row consumer");}catch(...){s.failed=true;s.drain();throw;}}
 void Qwen4CudaQ8RowsTp2::synchronize() noexcept {state_->drain();}
