@@ -14,4 +14,5 @@ using Qwen4DeviceSnapshotPtr = std::shared_ptr<Qwen4DeviceSnapshot>;
 void qwen4_snapshot_wait(const Qwen4DeviceSnapshotPtr& snapshot);
 std::vector<float> qwen4_snapshot_read(const Qwen4DeviceSnapshotPtr& snapshot);
 size_t qwen4_snapshot_bytes(const Qwen4DeviceSnapshotPtr& snapshot) noexcept;
+int qwen4_snapshot_device(const Qwen4DeviceSnapshotPtr& snapshot) noexcept;
 }

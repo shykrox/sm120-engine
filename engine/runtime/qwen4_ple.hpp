@@ -305,6 +305,7 @@ public:
         size_t oldest = 0;
         bool operator==(const TreeState&) const = default;
     };
+    TreeState tree_state() const { return {tokens_, convolution_state_, oldest_}; }
     struct TreeResult {
         const Qwen4Ple* owner = nullptr;
         uint64_t revision = 0;

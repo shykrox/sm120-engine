@@ -72,6 +72,7 @@ class Qwen4Block {
     std::unique_ptr<Qwen4CudaGdn> cuda_gdn_;
     std::unique_ptr<Qwen4CudaGdnPrepare> cuda_prepare_;
     std::unique_ptr<Qwen4CudaHc> cuda_hc_;
+    int gdn_device_ = -1;
 #endif
 
     static size_t dimension(const detail::Json& config, const char* name, size_t limit) {
@@ -422,6 +423,7 @@ public:
         cuda_prepare_ = std::make_unique<Qwen4CudaGdnPrepare>(
             device, key_heads_, dk_, value_width_, taps_, convolution_, a_log_, dt_bias_);
         cuda_gdn_->prepare_output(norm_, epsilon_);
+        gdn_device_ = device;
     }
 
     bool uses_cuda_gdn_device() const noexcept { return bool(cuda_prepare_); }
@@ -594,7 +596,8 @@ public:
         const auto projections = Qwen4DenseMatrix::forward_group(weights, flat, parents.size());
         const auto history = cuda_prepare_->checkpoint();
         const auto state = cuda_gdn_->checkpoint();
-        auto tree = qwen4_gdn_tree_host(0, key_heads_, dk_, value_heads_, value_width_, taps_, epsilon_,
+        if (gdn_device_ < 0) throw std::logic_error("GDN tree has no owning device");
+        auto tree = qwen4_gdn_tree_host(gdn_device_, key_heads_, dk_, value_heads_, value_width_, taps_, epsilon_,
                                         parents, projections, convolution_, a_log_, dt_bias_, norm_, history, state);
         const std::array output_weights{&output_};
         auto output = Qwen4DenseMatrix::forward_group(output_weights, tree.gated, parents.size());

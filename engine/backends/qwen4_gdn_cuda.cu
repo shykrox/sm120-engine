@@ -347,6 +347,9 @@ void qwen4_snapshot_wait(const Qwen4DeviceSnapshotPtr& snapshot) {
     DeviceScope scope(snapshot->device);
     snapshot_check(cudaEventSynchronize(snapshot->ready), "wait for device checkpoint");
 }
+int qwen4_snapshot_device(const Qwen4DeviceSnapshotPtr& snapshot) noexcept {
+    return snapshot ? snapshot->device : -1;
+}
 std::vector<float> qwen4_snapshot_read(const Qwen4DeviceSnapshotPtr& snapshot) {
     if (!snapshot) return {};
     DeviceScope scope(snapshot->device);

@@ -752,35 +752,40 @@ public:
 #ifdef SM120_F023D5_TREE
     // F023D2 kernels run the parent-aware GDN; host staging is intentional in
     // this qualification path and does not mutate the target GDN state.
-    Layer0TreeResult tree_layer0_parallel(std::span<const int> parents, std::span<const uint64_t> tokens) {
+    Layer0TreeResult tree_gdn_layer_parallel(size_t index, std::span<const int> parents,
+                                              std::span<const std::vector<float>> inputs) {
         validate_cache_position();
-        if (tokens.empty() || tokens.size() > 8 || parents.size() != tokens.size() || parents[0] != -1 ||
-            !resident_residual_ || !device_route_ || layers_.empty() || !layers_[0]->block.uses_cuda_gdn_device() ||
-            !expert_projection_[0] || !expert_projection_[0]->supports_device_batch())
-            throw std::invalid_argument("invalid parallel layer-zero tree");
+        if (inputs.empty() || inputs.size() > 8 || parents.size() != inputs.size() || parents[0] != -1 ||
+            !resident_residual_ || !device_route_ || index >= layers_.size() ||
+            !layers_[index]->block.uses_cuda_gdn_device() ||
+            !expert_projection_[index % expert_projection_.size()] ||
+            !expert_projection_[index % expert_projection_.size()]->supports_device_batch())
+            throw std::invalid_argument("invalid parallel GDN tree layer");
         for (size_t i = 1; i < parents.size(); ++i)
             if (parents[i] < 0 || static_cast<size_t>(parents[i]) >= i)
-                throw std::invalid_argument("invalid layer-zero tree parent");
-        auto& layer = *layers_[0];
+                throw std::invalid_argument("invalid GDN tree parent");
+        auto& layer = *layers_[index];
         auto& hc = layer.block.cuda_residual();
-        auto* expert = expert_projection_[0];
-        std::vector<std::vector<float>> inputs;
-        inputs.reserve(tokens.size());
-        for (auto token : tokens) inputs.push_back(layer.block.embed(token));
-        auto activations = tree_layer0_hc_inputs(tokens);
-        auto tree = layer.block.tree_gdn_batch(parents, activations);
+        auto* expert = expert_projection_[index % expert_projection_.size()];
+        std::vector<std::vector<float>> activations;
+        activations.reserve(inputs.size());
         try {
-            hc.begin_ffn_batch(tokens.size());
-            for (size_t i = 0; i < tokens.size(); ++i) {
+            for (const auto& input : inputs) {
+                hc.upload_residual(input);
+                activations.push_back(qwen4_download_activation(hc.mix_device(false)));
+            }
+            auto tree = layer.block.tree_gdn_batch(parents, activations);
+            hc.begin_ffn_batch(inputs.size());
+            for (size_t i = 0; i < inputs.size(); ++i) {
                 hc.upload_residual(inputs[i]);
                 (void)hc.mix_device(false);
                 hc.combine_resident(tree.outputs[i]);
-                // combine_resident uses a shared pinned host staging row.
+                // The pinned output staging is shared across rows.
                 hc.synchronize();
                 hc.save_ffn_batch_row(i);
             }
-            const auto output = expert->project_device_batch_output(0, *layer.router, *layer.shared,
-                                                                      hc.ffn_batch_input(), tokens.size());
+            const auto output = expert->project_device_batch_output(index, *layer.router, *layer.shared,
+                                                                      hc.ffn_batch_input(), inputs.size());
             auto residuals = hc.finish_ffn_batch(output);
             expert->wait_device_output(hc.residual_device());
             return {std::move(residuals), std::move(tree.states.recurrent), std::move(tree.states.convolution)};
@@ -791,6 +796,64 @@ public:
             throw;
         }
     }
+
+    Layer0TreeResult tree_layer0_parallel(std::span<const int> parents, std::span<const uint64_t> tokens) {
+        if (tokens.empty() || tokens.size() > 8 || layers_.empty())
+            throw std::invalid_argument("invalid layer-zero tree");
+        std::vector<std::vector<float>> inputs;
+        inputs.reserve(tokens.size());
+        for (auto token : tokens) inputs.push_back(layers_[0]->block.embed(token));
+        return tree_gdn_layer_parallel(0, parents, inputs);
+    }
+
+    struct ThreeGdnTreeResult {
+        std::vector<Layer0TreeResult> layers;
+        std::vector<typename Ple::TreeState> ple_states;
+    };
+
+    ThreeGdnTreeResult tree_three_gdn_layers(std::span<const int> parents, std::span<const uint64_t> tokens) {
+        validate_cache_position();
+        if (layers_.size() < 3 || tokens.empty() || tokens.size() > 8 || !ple_ || ple_layer_ >= 3)
+            throw std::invalid_argument("three GDN tree layers and PLE required");
+        for (size_t i = 0; i < 3; ++i)
+            if (!layers_[i]->block.is_gdn()) throw std::invalid_argument("tree layer is not GDN");
+        std::vector<std::vector<float>> inputs;
+        inputs.reserve(tokens.size());
+        for (auto token : tokens) inputs.push_back(layers_[0]->block.embed(token));
+        ThreeGdnTreeResult result;
+        result.layers.reserve(3);
+        for (size_t layer = 0; layer < 3; ++layer) {
+            if (layer == ple_layer_) {
+                const size_t width = inputs.front().size();
+                std::vector<float> flat;
+                flat.reserve(inputs.size() * width);
+                for (const auto& row : inputs) {
+                    if (row.size() != width) throw std::invalid_argument("inconsistent PLE input width");
+                    flat.insert(flat.end(), row.begin(), row.end());
+                }
+                auto ple = ple_->forward_tree(parents, tokens, flat);
+                result.ple_states = std::move(ple.states);
+                for (size_t i = 0; i < inputs.size(); ++i)
+                    std::copy_n(ple.output.begin() + i * width, width, inputs[i].begin());
+            }
+            result.layers.push_back(tree_gdn_layer_parallel(layer, parents, inputs));
+            inputs = result.layers.back().residuals;
+        }
+        return result;
+    }
+
+    std::pair<std::vector<float>, std::vector<float>> layer_gdn_values(size_t index) const {
+        if (index >= layers_.size() || !layers_[index]->block.uses_cuda_gdn_device())
+            throw std::invalid_argument("layer has no resident GDN state");
+        return {layers_[index]->block.cuda_recurrence()->checkpoint(),
+                layers_[index]->block.cuda_gdn_prepare()->checkpoint()};
+    }
+
+    typename Ple::TreeState ple_tree_state() const {
+        if (!ple_) throw std::logic_error("graph has no PLE");
+        return ple_->tree_state();
+    }
+
 #endif
 #endif
 #ifdef SM120_F011_RESIDUAL_TRACE
