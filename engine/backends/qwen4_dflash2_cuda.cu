@@ -149,6 +149,31 @@ void Qwen4CudaDflash2::capture(size_t boundary,size_t position,Qwen4DeviceActiva
     state.masks[slot] |= 1U << size_t(it-state.config.boundaries.begin());
     ++rank.traffic.captures;
 }
+void Qwen4CudaDflash2::capture_host(size_t boundary, size_t position, std::span<const float> input) {
+    auto& state = *storage_; auto& rank = state.rank;
+    const auto it = std::find(state.config.boundaries.begin(), state.config.boundaries.end(), boundary);
+    if (position < state.last_position || position >= state.capacity || it == state.config.boundaries.end() ||
+        input.size() != rank.pack.hidden_size())
+        throw std::invalid_argument("invalid DFlash host capture");
+    rank.select();
+    float* buffer = nullptr;
+    check_cuda(cudaMalloc(&buffer, input.size_bytes()), "allocate DFlash host capture");
+    try {
+        check_cuda(cudaMemcpyAsync(buffer, input.data(), input.size_bytes(), cudaMemcpyHostToDevice, rank.stream),
+                   "upload DFlash host capture");
+        state.draft.capture_boundary(boundary, position, buffer);
+        check_cuda(cudaStreamSynchronize(rank.stream), "complete DFlash host capture");
+    } catch (...) {
+        cudaStreamSynchronize(rank.stream);
+        cudaFree(buffer);
+        throw;
+    }
+    check_cuda(cudaFree(buffer), "release DFlash host capture");
+    const auto slot = position % state.ring;
+    if (state.positions[slot] != position) { state.positions[slot] = position; state.masks[slot] = 0; }
+    state.masks[slot] |= 1U << size_t(it - state.config.boundaries.begin());
+    ++rank.traffic.captures;
+}
 std::vector<int> Qwen4CudaDflash2::propose(int anchor,size_t position) {
     auto& state=*storage_;
     state.validate_prefix(position);

@@ -1053,6 +1053,41 @@ public:
         }
     }
 
+    // Keep an enclosing checkpoint usable after a successful tree commit or
+    // a verified rollback of a failed commit. The ancestor must be the exact
+    // unchanged prefix from which the tree was built.
+    TreeCommitResult commit_tree_preserving_ancestor(TreeTransaction& tx, std::span<const size_t> path,
+                                                    Checkpoint& ancestor) {
+        if (ancestor.owner_ != this || ancestor.position_ != tx.prefix_ ||
+            ancestor.revision_ != transaction_revision_ || tx.owner_ != this ||
+            tx.revision_ != transaction_revision_ || tx.prefix_ != position_)
+            throw std::invalid_argument("invalid enclosing tree checkpoint");
+        try {
+            auto result = commit_tree_transaction(tx, path);
+            ancestor.revision_ = transaction_revision_;
+            return result;
+        } catch (...) {
+            if (!failed_ && position_ == tx.prefix_) ancestor.revision_ = transaction_revision_;
+            throw;
+        }
+    }
+
+    void restore_tree_ancestor_checked(const Checkpoint& saved) {
+        try {
+            restore(saved);
+            for (auto& layer : layers_) {
+                if (layer->qsa) layer->qsa->synchronize_transaction_checked();
+                else {
+                    layer->block.cuda_recurrence()->synchronize_checked();
+                    layer->block.cuda_gdn_prepare()->synchronize_checked();
+                }
+            }
+        } catch (...) {
+            failed_ = true;
+            throw;
+        }
+    }
+
     ThreeGdnTreeResult tree_three_gdn_layers(std::span<const int> parents, std::span<const uint64_t> tokens) {
         if (layers_.size() < 3 || !layers_[0]->block.is_gdn() || !layers_[1]->block.is_gdn() ||
             !layers_[2]->block.is_gdn()) throw std::invalid_argument("three GDN layers required");

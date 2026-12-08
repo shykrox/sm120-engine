@@ -197,3 +197,7 @@ Les 40 couches, les états par nœud et les logits sont comparés à l’oracle 
 ## F023D8 — commit arborescent expérimental
 
 Les huit chemins sont commis sans replay avec retour arrière testé sur fautes logicielles ; limites CUDA et placement QSA précisées dans le [rapport](reports/fixes/f023d8.md).
+
+## F023D8B — génération DDTree expérimentale
+
+Génération réelle à huit nœuds, quatre prompts comparés au greedy et rollback cible/draft testé ; DDTree reste plus lent et le draft non qualifié. [Rapport](reports/fixes/f023d8b.md)

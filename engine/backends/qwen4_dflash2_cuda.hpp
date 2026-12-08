@@ -1,6 +1,7 @@
 #pragma once
 #include "qwen4_hc_cuda.hpp"
 #include <memory>
+#include <span>
 #include <cstdint>
 #include <vector>
 namespace sm120 {
@@ -31,6 +32,7 @@ public:
                      Qwen4CudaHead&, Qwen4CudaHead&, size_t capacity, int device);
     ~Qwen4CudaDflash2();
     void capture(size_t boundary, size_t position, Qwen4DeviceActivation);
+    void capture_host(size_t boundary, size_t position, std::span<const float> input);
     std::vector<int> propose(int anchor, size_t position);
     // Discard later taps and rebuild draft KV from the retained sliding window.
     void rewind(size_t position);

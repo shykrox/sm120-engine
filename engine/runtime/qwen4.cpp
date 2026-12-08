@@ -2,6 +2,9 @@
 #ifdef SM120_QWEN4_CUDA
 #include "qwen4_mtp_generation.hpp"
 #include "qwen4_dflash2_generation.hpp"
+#ifdef SM120_F023D5_TREE
+#include "qwen4_ddtree_generation.hpp"
+#endif
 #include "../backends/qwen4_dflash2_cuda.hpp"
 #include "../speculative/dflash2_config.hpp"
 #endif
@@ -484,7 +487,7 @@ struct F023c2TargetProjector {
     }
 #endif
 };
-static int run_f023c_dflash2(int argc,char** argv) {
+static int run_f023c_dflash2(int argc,char** argv, bool tree_mode=false) {
     if(argc<7) throw std::invalid_argument("generate-f023c-dflash2 requires TARGET BASALT CONFIG COUNT TOKEN_ID...");
     const size_t count=natural(argv[5]); if(!count) throw std::invalid_argument("DFlash2 generation count must be positive");
     std::vector<uint64_t> input; for(int i=6;i<argc;++i) input.push_back(natural(argv[i]));
@@ -531,6 +534,26 @@ static int run_f023c_dflash2(int argc,char** argv) {
         throw std::logic_error("F023C3 warmup requires the benchmark build");
 #endif
     }
+#ifdef SM120_F023D5_TREE
+    if (tree_mode) {
+        struct TreeHead {
+            F023c2TargetProjector& projector;
+            std::vector<float> forward(const std::vector<float>& input) { return projector(input).full; }
+        } tree_head{project};
+        auto choose=[&](const std::vector<float>& row){return uint64_t(policy.greedy(row));};
+        auto result=sm120::qwen4_generate_ddtree(graph,draft,input,count,tree_head,choose,stop);
+        std::cout << "{\"backend\":\"f023d8b-experimental-ddtree\",\"token_ids\":";array(input);
+        std::cout << ",\"generated_ids\":";array(result.ids);
+        std::cout << ",\"cycles\":" << result.cycles << ",\"proposed\":" << result.proposed
+                  << ",\"accepted\":" << result.accepted << ",\"nonlinear_cycles\":" << result.nonlinear_cycles << ",\"emitted_in_cycles\":" << result.emitted_in_cycles
+                  << ",\"draft_ms\":" << result.draft_ms << ",\"tree_ms\":" << result.tree_ms << ",\"forward_ms\":" << result.forward_ms
+                  << ",\"commit_ms\":" << result.commit_ms << ",\"maintenance_ms\":" << result.maintenance_ms
+                  << ",\"decode_ms\":" << result.decode_ms << "}\n";
+        return 0;
+    }
+#else
+    if (tree_mode) throw std::logic_error("DDTree requires SM120_F023D5_TREE");
+#endif
     const auto draft_before=draft.traffic();
     auto out=sm120::qwen4_generate_dflash2(graph,draft,input,count,project,greedy,stop);
     const auto draft_after=draft.traffic();
@@ -555,6 +578,7 @@ int main(int argc, char** argv) try {
     using Weights = sm120::Qwen4Weights;
     const std::string_view operation = argc > 1 ? argv[1] : "";
 #ifdef SM120_QWEN4_CUDA
+    if (operation == "generate-f023d8b-ddtree") return run_f023c_dflash2(argc, argv, true);
     if (operation == "generate-f023c-dflash2") return run_f023c_dflash2(argc, argv);
     if (operation == "generate-f022-mtp") return run_f022_mtp(argc, argv);
     if (operation == "generate-f022b-mtp") return run_f022_mtp(argc, argv, true);
