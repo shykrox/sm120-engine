@@ -925,3 +925,28 @@ $(BUILD)/f024a-trace.o: tests/f024a_trace.cpp $(wildcard runtime/qwen4_*.hpp)
 
 $(BUILD)/test-f024a-trace: $(BUILD)/qwen4-head-cuda.o $(BUILD)/qwen4-gdn-tree-host.o $(BUILD)/f024a-trace.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-gdn-prepare-cuda.o $(BUILD)/qwen4-experts-cuda.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o $(BUILD)/qwen4-q8-tp2-runtime.o
 	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@
+
+$(BUILD)/f024a2-graph.o: tests/f024a2_graph.cpp $(wildcard runtime/qwen4_*.hpp)
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) $(QWEN4_PROFILE_FLAGS) -DSM120_QWEN4_CUDA -DSM120_F007_TEST -c $< -o $@
+
+$(BUILD)/test-f024a2-graph: $(BUILD)/qwen4-head-cuda.o $(BUILD)/qwen4-gdn-tree-host.o $(BUILD)/f024a2-graph.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-gdn-prepare-cuda.o $(BUILD)/qwen4-experts-cuda.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o $(BUILD)/qwen4-q8-tp2-runtime.o $(BUILD)/qwen4-q8-rows-tp2.o
+	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@
+
+$(BUILD)/qwen4-q8-rows-tp2.o: backends/qwen4_q8_rows_tp2.cu backends/qwen4_q8_rows_tp2.hpp
+	mkdir -p $(BUILD)
+	$(NVCC) $(QWEN4_PROFILE_FLAGS) -std=c++20 -O3 -arch=sm_120 -c $< -o $@
+
+$(BUILD)/f024a2-rows.o: tests/f024a2_rows.cu backends/qwen4_q8_rows_tp2.hpp
+	mkdir -p $(BUILD)
+	$(NVCC) $(QWEN4_PROFILE_FLAGS) -std=c++20 -O3 -arch=sm_120 -c $< -o $@
+
+$(BUILD)/test-f024a2-rows: $(BUILD)/f024a2-rows.o $(BUILD)/qwen4-q8-rows-tp2.o $(BUILD)/qwen4-dense-cuda.o
+	$(NVCC) -arch=sm_120 $^ -lcublas -o $@
+
+$(BUILD)/f024a2-bench.o: tests/f024a2_bench.cu backends/qwen4_q8_rows_tp2.hpp
+	mkdir -p $(BUILD)
+	$(NVCC) $(QWEN4_PROFILE_FLAGS) -std=c++20 -O3 -arch=sm_120 -c $< -o $@
+
+$(BUILD)/test-f024a2-bench: $(BUILD)/f024a2-bench.o $(BUILD)/qwen4-q8-rows-tp2.o $(BUILD)/qwen4-dense-cuda.o
+	$(NVCC) -arch=sm_120 $^ -lcublas -o $@

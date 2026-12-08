@@ -26,6 +26,9 @@
 #include "../backends/qwen4_hc_cuda.hpp"
 #ifdef SM120_F024_TP2_OUTPUT
 #include "../backends/qwen4_q8_tp2_runtime.hpp"
+#ifdef SM120_F024A2_ROWS
+#include "../backends/qwen4_q8_rows_tp2.hpp"
+#endif
 #endif
 #ifdef SM120_F023D5_TREE
 #include "../backends/qwen4_gdn_tree_host.hpp"
@@ -86,6 +89,9 @@ class Qwen4Block {
     int gdn_device_ = -1;
 #ifdef SM120_F024_TP2_OUTPUT
     std::unique_ptr<Qwen4CudaQ8Tp2> tp2_output_;
+#ifdef SM120_F024A2_ROWS
+    std::unique_ptr<Qwen4CudaQ8RowsTp2> rows_tp2_output_;
+#endif
 #endif
 #endif
 
@@ -454,11 +460,23 @@ public:
         const auto view=[](const auto& w){return Qwen4Q8Tp2Shard{w.rows,w.columns,w.code_stride,w.scale_stride,w.codes,w.scales};};
         tp2_output_=std::make_unique<Qwen4CudaQ8Tp2>(view(left),view(right));
     }
+#ifdef SM120_F024A2_ROWS
+    void use_cuda_gdn_tp2_rows_layer0() {
+        if (!is_gdn_ || !cuda_prepare_ || !cuda_gdn_ || gdn_device_ != 0 || tp2_output_ || rows_tp2_output_)
+            throw std::logic_error("F024A2 requires aligned GPU0 GDN");
+        auto weights=pack_.packed_q8_rows("text/layers/0/gdn/output",hidden_,value_width_);
+        rows_tp2_output_=std::make_unique<Qwen4CudaQ8RowsTp2>(weights);
+        output_=Qwen4DenseMatrix{};
+    }
+#endif
 #endif
 
     void synchronize_gdn_device() noexcept {
 #ifdef SM120_F024_TP2_OUTPUT
         if (tp2_output_) tp2_output_->synchronize();
+#ifdef SM120_F024A2_ROWS
+        if (rows_tp2_output_) rows_tp2_output_->synchronize();
+#endif
 #endif
         a_.synchronize_device();
         output_.synchronize_device();
@@ -589,6 +607,10 @@ public:
 #endif
         a_.wait_device_consumer(gated);
         Qwen4DeviceActivation output;
+#ifdef SM120_F024A2_ROWS
+        if (rows_tp2_output_) output=rows_tp2_output_->project(gated);
+        else
+#endif
 #ifdef SM120_F024_TP2_OUTPUT
         if (tp2_output_) {
 #ifdef SM120_F024A_ROUTE_TRACE
@@ -636,6 +658,9 @@ public:
     }
 #endif
     void finish_gdn_device(Qwen4DeviceActivation consumer) {
+#ifdef SM120_F024A2_ROWS
+        if (rows_tp2_output_) {rows_tp2_output_->wait_for_consumer(consumer);return;}
+#endif
 #ifdef SM120_F024_TP2_OUTPUT
         if (tp2_output_) {tp2_output_->wait_for_consumers(consumer,consumer);return;}
 #endif

@@ -1,0 +1,59 @@
+{
+  "scope": "instrumented real-weight projection component; not a model benchmark",
+  "pairs": [
+    {
+      "gpu0_ns": 7520,
+      "gpu1_ns": 7873,
+      "overlap_ns": 0
+    },
+    {
+      "gpu0_ns": 7425,
+      "gpu1_ns": 7328,
+      "overlap_ns": 7328
+    },
+    {
+      "gpu0_ns": 7328,
+      "gpu1_ns": 7296,
+      "overlap_ns": 3389
+    },
+    {
+      "gpu0_ns": 7456,
+      "gpu1_ns": 7360,
+      "overlap_ns": 7360
+    },
+    {
+      "gpu0_ns": 7520,
+      "gpu1_ns": 7360,
+      "overlap_ns": 5981
+    },
+    {
+      "gpu0_ns": 7392,
+      "gpu1_ns": 7360,
+      "overlap_ns": 4318
+    },
+    {
+      "gpu0_ns": 7520,
+      "gpu1_ns": 7360,
+      "overlap_ns": 0
+    },
+    {
+      "gpu0_ns": 7616,
+      "gpu1_ns": 7456,
+      "overlap_ns": 4702
+    }
+  ],
+  "peer_copies": [
+    {
+      "from_gpu": 0,
+      "to_gpu": 1,
+      "bytes_each": 16384,
+      "count": 8
+    },
+    {
+      "from_gpu": 1,
+      "to_gpu": 0,
+      "bytes_each": 4096,
+      "count": 8
+    }
+  ]
+}

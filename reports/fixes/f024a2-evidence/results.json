@@ -1,0 +1,250 @@
+{
+  "base": "77fe284743b185bbfa164752fd76d6144b99fd8a",
+  "scope": "layer-0 output projection only; experimental",
+  "tests": {
+    "short": {
+      "returncode": 0,
+      "command": [
+        "podman",
+        "run",
+        "--rm",
+        "--name",
+        "f009-validation-434c3116",
+        "--network=none",
+        "--pull=never",
+        "--read-only",
+        "--cap-drop=ALL",
+        "--device",
+        "nvidia.com/gpu=all",
+        "-v",
+        "/srv/ai/research/sm120-engine/engine/build/f024a2-trace:/binary:ro,z",
+        "-v",
+        "/srv/ai/models/qwen4-35b-a3b-capy-flash-9b2eaac5:/models:ro,z",
+        "--entrypoint",
+        "/binary/test-f024a2-graph",
+        "711046230a9bffebb05cffe74b3b2d83f33ff16dc40e61e1d83ba1e71bc1ff60",
+        "/models/qwen4_35b_a3b_nvfp4_a16_vision.ninfer"
+      ],
+      "container_removed": true
+    },
+    "prefix_4096": {
+      "returncode": 0,
+      "command": [
+        "podman",
+        "run",
+        "--rm",
+        "--name",
+        "f009-validation-bda6d16b",
+        "--network=none",
+        "--pull=never",
+        "--read-only",
+        "--cap-drop=ALL",
+        "--device",
+        "nvidia.com/gpu=all",
+        "-v",
+        "/srv/ai/research/sm120-engine/engine/build/f024a2-trace:/binary:ro,z",
+        "-v",
+        "/srv/ai/models/qwen4-35b-a3b-capy-flash-9b2eaac5:/models:ro,z",
+        "--entrypoint",
+        "/binary/test-f024a2-graph",
+        "711046230a9bffebb05cffe74b3b2d83f33ff16dc40e61e1d83ba1e71bc1ff60",
+        "/models/qwen4_35b_a3b_nvfp4_a16_vision.ninfer",
+        "4096"
+      ],
+      "container_removed": true
+    },
+    "prefix_8192": {
+      "returncode": 0,
+      "command": [
+        "podman",
+        "run",
+        "--rm",
+        "--name",
+        "f009-validation-b795b7d7",
+        "--network=none",
+        "--pull=never",
+        "--read-only",
+        "--cap-drop=ALL",
+        "--device",
+        "nvidia.com/gpu=all",
+        "-v",
+        "/srv/ai/research/sm120-engine/engine/build/f024a2-trace:/binary:ro,z",
+        "-v",
+        "/srv/ai/models/qwen4-35b-a3b-capy-flash-9b2eaac5:/models:ro,z",
+        "--entrypoint",
+        "/binary/test-f024a2-graph",
+        "711046230a9bffebb05cffe74b3b2d83f33ff16dc40e61e1d83ba1e71bc1ff60",
+        "/models/qwen4_35b_a3b_nvfp4_a16_vision.ninfer",
+        "8192"
+      ],
+      "container_removed": true
+    },
+    "memcheck": {
+      "returncode": 0,
+      "command": [
+        "podman",
+        "run",
+        "--rm",
+        "--name",
+        "f009-validation-3e722557",
+        "--network=none",
+        "--pull=never",
+        "--read-only",
+        "--cap-drop=ALL",
+        "--device",
+        "nvidia.com/gpu=all",
+        "-v",
+        "/srv/ai/research/sm120-engine/engine/build/f024a2-trace:/binary:ro,z",
+        "-v",
+        "/srv/ai/models/qwen4-35b-a3b-capy-flash-9b2eaac5:/models:ro,z",
+        "--entrypoint",
+        "/usr/local/cuda/bin/compute-sanitizer",
+        "711046230a9bffebb05cffe74b3b2d83f33ff16dc40e61e1d83ba1e71bc1ff60",
+        "--tool",
+        "memcheck",
+        "--report-api-errors",
+        "no",
+        "--error-exitcode",
+        "42",
+        "/binary/test-f024a2-rows",
+        "/models/qwen4_35b_a3b_nvfp4_a16_vision.ninfer",
+        "/binary/gated-position9.txt"
+      ],
+      "container_removed": true
+    },
+    "p2p_api_injection": {
+      "returncode": 0,
+      "command": [
+        "podman",
+        "run",
+        "--rm",
+        "--name",
+        "f009-validation-c7e445a1",
+        "--network=none",
+        "--pull=never",
+        "--read-only",
+        "--cap-drop=ALL",
+        "--device",
+        "nvidia.com/gpu=all",
+        "-v",
+        "/srv/ai/research/sm120-engine/engine/build/f024a2-inject:/binary:ro,z",
+        "-v",
+        "/srv/ai/models/qwen4-35b-a3b-capy-flash-9b2eaac5:/models:ro,z",
+        "--entrypoint",
+        "/binary/test-f024a2-rows",
+        "711046230a9bffebb05cffe74b3b2d83f33ff16dc40e61e1d83ba1e71bc1ff60",
+        "/models/qwen4_35b_a3b_nvfp4_a16_vision.ninfer",
+        "/binary/gated-position9.txt",
+        "inject"
+      ],
+      "container_removed": true
+    },
+    "component_benchmark": {
+      "returncode": 0,
+      "command": [
+        "podman",
+        "run",
+        "--rm",
+        "--name",
+        "f009-validation-1834131e",
+        "--network=none",
+        "--pull=never",
+        "--read-only",
+        "--cap-drop=ALL",
+        "--device",
+        "nvidia.com/gpu=all",
+        "-v",
+        "/srv/ai/research/sm120-engine/engine/build/f024a2-bench:/binary:ro,z",
+        "-v",
+        "/srv/ai/models/qwen4-35b-a3b-capy-flash-9b2eaac5:/models:ro,z",
+        "--entrypoint",
+        "/binary/test-f024a2-bench",
+        "711046230a9bffebb05cffe74b3b2d83f33ff16dc40e61e1d83ba1e71bc1ff60",
+        "/models/qwen4_35b_a3b_nvfp4_a16_vision.ninfer",
+        "/binary/gated-position9.txt"
+      ],
+      "container_removed": true
+    },
+    "nsys": {
+      "returncode": 0,
+      "command": [
+        "podman",
+        "run",
+        "--rm",
+        "--name",
+        "f024a2-profile-fd1ce832",
+        "--network=none",
+        "--pull=never",
+        "--read-only",
+        "--cap-drop=ALL",
+        "--device",
+        "nvidia.com/gpu=all",
+        "-v",
+        "/srv/ai/research/sm120-engine/engine/build/f024a2-trace:/binary:ro,z",
+        "-v",
+        "/srv/ai/models/qwen4-35b-a3b-capy-flash-9b2eaac5:/models:ro,z",
+        "-v",
+        "/srv/ai/research/sm120-engine/engine/build/f024a2-profile:/results:rw,z",
+        "--entrypoint",
+        "/opt/nvidia/nsight-compute/2026.4.0/host/target-linux-x64/nsys",
+        "711046230a9bffebb05cffe74b3b2d83f33ff16dc40e61e1d83ba1e71bc1ff60",
+        "profile",
+        "--trace=cuda",
+        "--sample=none",
+        "--cpuctxsw=none",
+        "--export=sqlite",
+        "--stats=false",
+        "--output=/results/trace",
+        "/binary/test-f024a2-rows",
+        "/models/qwen4_35b_a3b_nvfp4_a16_vision.ninfer",
+        "/binary/gated-position9.txt"
+      ],
+      "container_removed": true
+    }
+  },
+  "projection_benchmark_us": {
+    "warmups_each": 8,
+    "iterations_per_pair": 32,
+    "historical_pair_means": [
+      17.9487,
+      17.484,
+      17.464
+    ],
+    "row_tp2_pair_means": [
+      29.8887,
+      29.2782,
+      29.4288
+    ]
+  },
+  "graph": {
+    "prefixes": [
+      0,
+      4096,
+      8192
+    ],
+    "checked_positions_per_prefix": 4,
+    "full_logits_per_position": 248320,
+    "different_logits": 0,
+    "routes_and_states": "bitwise_equal",
+    "rollback": "bitwise_equal"
+  },
+  "limitations": [
+    "8K and 4K used binary prior to destructor-only cleanup",
+    "no end-to-end matched performance",
+    "no full-graph P2P failure injection"
+  ],
+  "sampled_peak_vram_mib": {
+    "short": [
+      12535,
+      11788
+    ],
+    "4096": [
+      12701,
+      12052
+    ],
+    "8192": [
+      12575,
+      12092
+    ]
+  }
+}

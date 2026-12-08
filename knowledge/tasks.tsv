@@ -163,3 +163,4 @@ F023D9B5-PERSISTENT-QSA	cuda_kernel_specialist	Review	reports/fixes/f023d9b5.md	
 F023D9C-RESIDENT-BACKBONE	cuda_kernel_specialist	Review	reports/fixes/f023d9c.md	Backbone DDTree résident expérimental, snapshots des taps et dépendances P2P ; qualification documentée
 F023D9D-RESIDENT-TREE-HEAD	cuda_kernel_specialist	Review	reports/fixes/f023d9d.md	Tête Q6 DDTree résidente expérimentale et sélection compacte ; validation et mesures documentées
 F024A-TP2-NUMERICS	cuda_kernel_specialist	Review	reports/fixes/f024a.md	Divergence BF16 localisée et amplification MoE mesurée ; TP2 non qualifié
+F024A2-OUTPUT-SHARD	cuda_kernel_specialist	Review	reports/fixes/f024a2.md	Projection de sortie GDN par lignes bit à bit sur témoins ; performance locale en régression

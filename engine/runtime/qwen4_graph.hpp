@@ -25,7 +25,7 @@ struct Qwen4ResidentResidualTrace {
     size_t position;
     std::vector<std::vector<float>> layers;
     std::vector<std::vector<float>> attention;
-#ifdef SM120_F024A_ROUTE_TRACE
+#if defined(SM120_F024A_ROUTE_TRACE) || defined(SM120_F024A2_TRACE)
     std::vector<Qwen4RouteResult> routes;
 #endif
 };
@@ -558,6 +558,18 @@ public:
         f024_output_layer0_ = true;
         ++transaction_revision_;
     }
+#ifdef SM120_F024A2_ROWS
+    void use_cuda_gdn_tp2_rows_layer0() {
+        if (position_ || failed_ || f024_output_layer0_ || layers_.empty())
+            throw std::logic_error("F024A2 placement must precede inference");
+#ifdef SM120_F015_LAYER_GRAPH
+        if (layer0_graph_) throw std::logic_error("F024A2 is not CUDA-graph compatible");
+#endif
+        layers_.front()->block.use_cuda_gdn_tp2_rows_layer0();
+        f024_output_layer0_=true;
+        ++transaction_revision_;
+    }
+#endif
 #endif
 
     void use_cuda_hc_tp2(bool fast = false) {
@@ -1446,7 +1458,7 @@ public:
                     qwen4_profile::Scope phase("hc");
                     ffn = residual.mix_device_ffn();
                 }
-#if defined(SM120_F011_RESIDUAL_TRACE) && defined(SM120_F024A_ROUTE_TRACE)
+#if defined(SM120_F011_RESIDUAL_TRACE) && (defined(SM120_F024A_ROUTE_TRACE) || defined(SM120_F024A2_TRACE))
                 if (residual_trace_ && residual_trace_->position == position_)
                     residual_trace_->routes.push_back(layer.router->forward(qwen4_download_activation(ffn)));
 #endif

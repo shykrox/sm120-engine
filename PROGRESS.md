@@ -237,3 +237,7 @@ La variante expérimentale transmet les résidus arborescents à la tête Q6 gro
 ## F024A — diagnostic TP2
 
 La première divergence observée est un franchissement BF16 dans la projection GDN de couche 0 ; un changement d’expert au bloc 4 amplifie ensuite l’écart. Le chemin TP2 reste expérimental ; la méthode, les ablations et les limites figurent dans le [rapport](reports/fixes/f024a.md).
+
+## F024A2 — projection Q8 par lignes
+
+La projection GDN de couche 0 est découpée expérimentalement par lignes sur les deux GPU ; les témoins court, 4K et 8K conservent les logits et états contrôlés, mais la projection isolée est plus lente. Voir le [rapport](reports/fixes/f024a2.md).
