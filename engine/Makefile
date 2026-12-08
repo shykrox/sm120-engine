@@ -616,3 +616,11 @@ $(BUILD)/test-qwen4-f023d2-gdn-prepare: tests/qwen4_f023d2_gdn_prepare.cu backen
 $(BUILD)/test-qwen4-f023d2-gdn-real: tests/qwen4_f023d2_gdn_real.cu backends/qwen4_gdn_prepare_cuda.cu backends/qwen4_gdn_cuda.cu backends/qwen4_dense_cuda.cu backends/qwen4_gdn_tree_prepare.cuh backends/qwen4_gdn_tree.cuh backends/qwen4_gdn_tree_workspace.cuh
 	mkdir -p $(BUILD)
 	$(NVCC) -std=c++20 -O3 -arch=sm_120 --fmad=false -DSM120_QWEN4_CUDA -Xcompiler=-fopenmp tests/qwen4_f023d2_gdn_real.cu backends/qwen4_gdn_prepare_cuda.cu backends/qwen4_gdn_cuda.cu backends/qwen4_dense_cuda.cu -lcublas -o $@
+
+$(BUILD)/test-qwen4-f023d3-gdn-snapshot: tests/qwen4_f023d3_gdn_snapshot.cu backends/qwen4_gdn_prepare_cuda.cu backends/qwen4_gdn_cuda.cu backends/qwen4_gdn_tree_workspace.cuh
+	mkdir -p $(BUILD)
+	$(NVCC) -std=c++20 -O3 -arch=sm_120 --fmad=false tests/qwen4_f023d3_gdn_snapshot.cu backends/qwen4_gdn_prepare_cuda.cu backends/qwen4_gdn_cuda.cu -o $@
+
+$(BUILD)/test-qwen4-f023d3-gdn-real: tests/qwen4_f023d3_gdn_real.cu backends/qwen4_gdn_prepare_cuda.cu backends/qwen4_gdn_cuda.cu backends/qwen4_dense_cuda.cu backends/qwen4_gdn_tree_workspace.cuh
+	mkdir -p $(BUILD)
+	$(NVCC) -std=c++20 -O3 -arch=sm_120 --fmad=false -DSM120_QWEN4_CUDA -Xcompiler=-fopenmp tests/qwen4_f023d3_gdn_real.cu backends/qwen4_gdn_prepare_cuda.cu backends/qwen4_gdn_cuda.cu backends/qwen4_dense_cuda.cu -lcublas -o $@
