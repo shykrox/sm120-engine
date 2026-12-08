@@ -19,6 +19,9 @@
 #include "../backends/qwen4_gdn_cuda.hpp"
 #include "../backends/qwen4_gdn_prepare_cuda.hpp"
 #include "../backends/qwen4_hc_cuda.hpp"
+#ifdef SM120_F024_TP2_OUTPUT
+#include "../backends/qwen4_q8_tp2_runtime.hpp"
+#endif
 #ifdef SM120_F023D5_TREE
 #include "../backends/qwen4_gdn_tree_host.hpp"
 #endif
@@ -76,6 +79,9 @@ class Qwen4Block {
     std::unique_ptr<Qwen4GdnTreeResident> tree_resident_;
 #endif
     int gdn_device_ = -1;
+#ifdef SM120_F024_TP2_OUTPUT
+    std::unique_ptr<Qwen4CudaQ8Tp2> tp2_output_;
+#endif
 #endif
 
     static size_t dimension(const detail::Json& config, const char* name, size_t limit) {
@@ -431,7 +437,24 @@ public:
 
     bool uses_cuda_gdn_device() const noexcept { return bool(cuda_prepare_); }
 
+#ifdef SM120_F024_TP2_OUTPUT
+    // Experimental layer-zero output projection only. The remainder of GDN
+    // is still local; this is not a full TP2 GDN implementation.
+    void use_cuda_gdn_tp2_output_layer0() {
+        if (!is_gdn_ || !cuda_prepare_ || !cuda_gdn_ || gdn_device_ != 0 || tp2_output_ || value_width_%64)
+            throw std::logic_error("F024 layer-zero output requires aligned GPU0 GDN");
+        auto whole=pack_.packed_q8_rows("text/layers/0/gdn/output",hidden_,value_width_);
+        auto left=Qwen4Weights::q8_column_shard(whole,0,value_width_/2);
+        auto right=Qwen4Weights::q8_column_shard(whole,value_width_/2,value_width_);
+        const auto view=[](const auto& w){return Qwen4Q8Tp2Shard{w.rows,w.columns,w.code_stride,w.scale_stride,w.codes,w.scales};};
+        tp2_output_=std::make_unique<Qwen4CudaQ8Tp2>(view(left),view(right));
+    }
+#endif
+
     void synchronize_gdn_device() noexcept {
+#ifdef SM120_F024_TP2_OUTPUT
+        if (tp2_output_) tp2_output_->synchronize();
+#endif
         a_.synchronize_device();
         output_.synchronize_device();
         if (cuda_prepare_) cuda_prepare_->synchronize();
@@ -560,8 +583,15 @@ public:
                   << " max_abs=" << gate_max << '\n';
 #endif
         a_.wait_device_consumer(gated);
-        const std::array output_weights{&output_};
-        const auto output = Qwen4DenseMatrix::project_device_group(output_weights, gated).front();
+        Qwen4DeviceActivation output;
+#ifdef SM120_F024_TP2_OUTPUT
+        if (tp2_output_) output=tp2_output_->project(gated).rounded;
+        else
+#endif
+        {
+            const std::array output_weights{&output_};
+            output=Qwen4DenseMatrix::project_device_group(output_weights, gated).front();
+        }
         cuda_gdn_->wait_for_consumer(output);
         return output;
     }
@@ -575,6 +605,9 @@ public:
     }
 #endif
     void finish_gdn_device(Qwen4DeviceActivation consumer) {
+#ifdef SM120_F024_TP2_OUTPUT
+        if (tp2_output_) {tp2_output_->wait_for_consumers(consumer,consumer);return;}
+#endif
         output_.wait_device_consumer(consumer);
     }
 

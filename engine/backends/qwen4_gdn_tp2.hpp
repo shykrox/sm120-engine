@@ -17,6 +17,10 @@ struct Qwen4GdnTp2Output {
 struct Qwen4GdnTp2Checkpoint {
     std::array<std::vector<float>, 2> rank;
 };
+struct Qwen4GdnTp2DeviceCheckpoint {
+    std::shared_ptr<const unsigned char> owner;
+    std::array<Qwen4DeviceSnapshotPtr, 2> rank;
+};
 
 // A primitive for a pair of existing per-head recurrence kernels, not a
 // complete TP2 layer. Each rank owns half of the keys and value heads. Calls
@@ -26,6 +30,7 @@ class Qwen4CudaGdnTp2 {
     std::array<int, 2> device_;
     size_t keys_, rows_, heads_, state_size_;
     bool prepared_ = false, poisoned_ = false, unusable_ = false;
+    const std::shared_ptr<const unsigned char> identity_ = std::make_shared<const unsigned char>(0);
 #ifdef SM120_F013_GDN_INJECT
     int fail_rank_ = -1;
 #endif
@@ -101,6 +106,35 @@ public:
         Qwen4GdnTp2Checkpoint result;
         for (size_t r = 0; r < 2; ++r) result.rank[r] = rank_[r]->checkpoint();
         return result;
+    }
+    // Both rank images own their device storage. A failed or saturated pool
+    // returns no partial checkpoint; no recurrent state is modified.
+    Qwen4GdnTp2DeviceCheckpoint checkpoint_device() const {
+        if (poisoned_ || unusable_) throw std::logic_error("GDN TP2 checkpoint unavailable");
+        Qwen4GdnTp2DeviceCheckpoint result{identity_, {}};
+        for (size_t r = 0; r < 2; ++r) {
+            result.rank[r] = rank_[r]->checkpoint_device();
+            if (!result.rank[r]) throw std::runtime_error("GDN TP2 device checkpoint pool exhausted");
+        }
+        return result;
+    }
+    // Restores are enqueued on their rank streams. The transaction owner must
+    // call synchronize_checked before publishing if asynchronous errors matter.
+    void restore_device(const Qwen4GdnTp2DeviceCheckpoint& snapshot) {
+        if (snapshot.owner != identity_) throw std::invalid_argument("foreign GDN TP2 checkpoint");
+        for (size_t r = 0; r < 2; ++r)
+            if (!snapshot.rank[r] || qwen4_snapshot_device(snapshot.rank[r]) != device_[r] ||
+                qwen4_snapshot_bytes(snapshot.rank[r]) != state_size_ * sizeof(float))
+                throw std::invalid_argument("invalid GDN TP2 device checkpoint");
+        if (unusable_) throw std::logic_error("GDN TP2 requires reconstruction");
+        try { for (size_t r = 0; r < 2; ++r) rank_[r]->restore_device(snapshot.rank[r]); }
+        catch (...) { unusable_ = true; poisoned_ = true; synchronize(); throw; }
+        poisoned_ = false;
+    }
+    void synchronize_checked() {
+        if (unusable_) throw std::logic_error("GDN TP2 requires reconstruction");
+        try { for (auto& r : rank_) r->synchronize_checked(); }
+        catch (...) { unusable_ = true; poisoned_ = true; synchronize(); throw; }
     }
     void restore(const Qwen4GdnTp2Checkpoint& snapshot) {
         for (const auto& state : snapshot.rank)

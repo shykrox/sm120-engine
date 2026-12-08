@@ -87,6 +87,9 @@ class Qwen4Graph {
     size_t transaction_revision_ = 0;
     bool cuda_dense_ = false;
     bool device_route_ = false, route_graph_ = false, resident_residual_ = false, gdn_aligned_ = false;
+#ifdef SM120_F024_TP2_OUTPUT
+    bool f024_output_layer0_ = false;
+#endif
 #ifdef SM120_F016_GROUPED
     bool grouped_chunk_ = true;
 #ifdef SM120_F019B_RESIDENT_MOE
@@ -482,6 +485,9 @@ public:
 
 #ifdef SM120_F015_LAYER_GRAPH
     void use_cuda_layer0_graph() {
+#ifdef SM120_F024_TP2_OUTPUT
+        if (f024_output_layer0_) throw std::logic_error("F024 TP2 output is not CUDA-graph compatible");
+#endif
         if (position_ || failed_ || !resident_residual_ || layers_.empty() || !layers_.front()->block.uses_cuda_gdn_device())
             throw std::logic_error("F015 requires resident GDN layer zero");
         layer0_graph_ = true;
@@ -537,6 +543,19 @@ public:
             if (layers_[i]->block.is_gdn())
                 layers_[i]->block.use_cuda_gdn_device(static_cast<int>(i % 2));
     }
+
+#ifdef SM120_F024_TP2_OUTPUT
+    void use_cuda_gdn_tp2_output_layer0() {
+        if (position_ || failed_ || f024_output_layer0_ || layers_.empty())
+            throw std::logic_error("F024 TP2 output must be installed before inference");
+#ifdef SM120_F015_LAYER_GRAPH
+        if (layer0_graph_) throw std::logic_error("F024 TP2 output is not CUDA-graph compatible");
+#endif
+        layers_.front()->block.use_cuda_gdn_tp2_output_layer0();
+        f024_output_layer0_ = true;
+        ++transaction_revision_;
+    }
+#endif
 
     void use_cuda_hc_tp2(bool fast = false) {
         if (position_ || failed_)
@@ -964,6 +983,9 @@ public:
 
     ThreeGdnTreeResult tree_prefix_layers(std::span<const int> parents, std::span<const uint64_t> tokens, size_t count,
                                          std::function<void(Qwen4DeviceActivation)> final_consumer = {}) {
+#ifdef SM120_F024_TP2_OUTPUT
+        if (f024_output_layer0_) throw std::logic_error("F024 TP2 output is not integrated into tree execution");
+#endif
         validate_cache_position();
         if (!count || count > layers_.size() || tokens.empty() || tokens.size() > 8 || !ple_ || ple_layer_ >= count)
             throw std::invalid_argument("three GDN tree layers and PLE required");
@@ -1495,6 +1517,10 @@ public:
 
     // Process a causal slice layer by layer and publish its cursor after all layers finish.
     std::vector<std::vector<float>> step_chunk(std::span<const uint64_t> tokens) {
+#ifdef SM120_F024_TP2_OUTPUT
+        if (f024_output_layer0_ && tokens.size() != 1)
+            throw std::logic_error("F024 TP2 output is not integrated into grouped execution");
+#endif
         validate_cache_position();
         if (tokens.empty() || tokens.size() > max_chunk_tokens)
             throw std::invalid_argument("invalid Qwen4 prefill chunk size");
