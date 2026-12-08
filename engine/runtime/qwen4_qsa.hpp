@@ -507,13 +507,36 @@ public:
             flat.insert(flat.end(), inputs[i].begin(), inputs[i].end());
         }
         const bool sparse = (*std::max_element(positions.begin(), positions.end()) + 1) / block_size_ > block_budget_;
-        auto projections = project_input(flat, inputs.size(), sparse);
-        auto result = cuda_cache_->tree_forward_host(size(), parents, positions, projections);
+        Qwen4CudaQsaCache::TreeHostResult result;
+        if (std::getenv("SM120_F023D9B_HOST_QSA")) {
+            auto projections = project_input(flat, inputs.size(), sparse);
+            result = cuda_cache_->tree_forward_host(size(), parents, positions, projections);
+        } else {
+            const std::array weights{&query_, &key_, &value_, &gate_, &index_key_, &index_query_};
+            const auto used = std::span(weights).first(sparse ? weights.size() : weights.size() - 1);
+            try {
+                auto projections = Qwen4DenseMatrix::project_host_batch_device(used, flat, inputs.size());
+                result = cuda_cache_->tree_forward_device(size(), parents, positions, projections);
+            } catch (...) {
+                query_.synchronize_device();
+                cuda_cache_->synchronize();
+                throw;
+            }
+        }
         const size_t width = heads_ * head_dim_;
         std::vector<std::vector<float>> outputs;
         outputs.reserve(inputs.size());
-        for (size_t i = 0; i < inputs.size(); ++i)
-            outputs.push_back(output_.forward(std::span(result.gated).subspan(i * width, width)));
+        if (std::getenv("SM120_F023D9B_HOST_QSA")) {
+            for (size_t i = 0; i < inputs.size(); ++i)
+                outputs.push_back(output_.forward(std::span(result.gated).subspan(i * width, width)));
+        } else {
+            const std::array weights{&output_};
+            auto grouped = Qwen4DenseMatrix::forward_group(weights, result.gated, inputs.size());
+            if (grouped.size() != 1 || grouped[0].size() != inputs.size() * hidden_)
+                throw std::runtime_error("invalid QSA tree output projection");
+            for (size_t i = 0; i < inputs.size(); ++i)
+                outputs.emplace_back(grouped[0].begin() + i * hidden_, grouped[0].begin() + (i + 1) * hidden_);
+        }
         return {std::move(outputs), std::move(result)};
     }
 

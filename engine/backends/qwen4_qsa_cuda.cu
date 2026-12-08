@@ -429,16 +429,31 @@ extern "C" size_t qwen4_test_device_free_bytes(int device) {
 Qwen4CudaQsaCache::TreeHostResult Qwen4CudaQsaCache::tree_forward_host(
     size_t prefix, std::span<const int> parents, std::span<const size_t> positions,
     std::span<const std::vector<float>> projections) {
+    return tree_forward_impl(prefix, parents, positions, projections, {});
+}
+
+Qwen4CudaQsaCache::TreeHostResult Qwen4CudaQsaCache::tree_forward_device(
+    size_t prefix, std::span<const int> parents, std::span<const size_t> positions,
+    std::span<const Qwen4DeviceActivation> projections) {
+    return tree_forward_impl(prefix, parents, positions, {}, projections);
+}
+
+Qwen4CudaQsaCache::TreeHostResult Qwen4CudaQsaCache::tree_forward_impl(
+    size_t prefix, std::span<const int> parents, std::span<const size_t> positions,
+    std::span<const std::vector<float>> projections, std::span<const Qwen4DeviceActivation> device_projections) {
     auto& w = *storage_;
     const DeviceScope current(w.device);
-    if (parents.empty() || parents.size() > 8 || parents.size() != positions.size() ||
-        projections.size() < 5 || projections.size() > 6 || !w.frequency || !w.ready)
+    const size_t count = device_projections.empty() ? projections.size() : device_projections.size();
+    if ((!projections.empty() && !device_projections.empty()) || parents.empty() || parents.size() > 8 || parents.size() != positions.size() ||
+        count < 5 || count > 6 || !w.frequency || !w.ready)
         throw std::invalid_argument("invalid QSA host tree inputs");
     const size_t n = parents.size(), qw = w.query_width(), kv = w.kv_width(), iw = w.index_width();
     const std::array widths{qw, kv, kv, qw, w.shape.index_dim, iw};
-    for (size_t i = 0; i < projections.size(); ++i)
-        if (projections[i].size() != n * widths[i])
-            throw std::invalid_argument("invalid QSA host tree projection shape");
+    for (size_t i = 0; i < count; ++i)
+        if (device_projections.empty() ? projections[i].size() != n * widths[i] :
+            (!device_projections[i].data || !device_projections[i].ready || device_projections[i].device != w.device ||
+             device_projections[i].size != n * widths[i]))
+            throw std::invalid_argument("invalid QSA tree projection shape or device");
     struct Scratch {
         std::vector<void*> allocations;
         cudaStream_t stream = nullptr;
@@ -462,7 +477,7 @@ Qwen4CudaQsaCache::TreeHostResult Qwen4CudaQsaCache::tree_forward_host(
     check(cudaEventCreateWithFlags(&scratch.ready, cudaEventDisableTiming), "create QSA tree event");
     check(cudaEventCreateWithFlags(&scratch.input_ready, cudaEventDisableTiming), "create QSA tree input event");
     const auto sizes = qwen4_qsa_tree_forward_sizes(w.shape, prefix, parents, positions, scratch.stream);
-    if (sizes.sparse_stride && projections.size() != 6)
+    if (sizes.sparse_stride && count != 6)
         throw std::invalid_argument("QSA tree sparse query missing");
     auto f = [&](size_t count) { return static_cast<float*>(allocate(count * sizeof(float))); };
     auto h = [&](size_t count) { return static_cast<__half*>(allocate(count * sizeof(__half))); };
@@ -475,6 +490,7 @@ Qwen4CudaQsaCache::TreeHostResult Qwen4CudaQsaCache::tree_forward_host(
               "upload QSA tree projection");
         operands.push_back({ptr, row.size(), w.device, scratch.input_ready});
     }
+    if (!device_projections.empty()) operands.assign(device_projections.begin(), device_projections.end());
     check(cudaEventRecord(scratch.input_ready, scratch.stream), "publish QSA tree projections");
     const size_t entries = n * sizes.sparse_stride;
     Qwen4QsaTreeForwardWorkspace workspace{

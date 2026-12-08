@@ -56,6 +56,13 @@ public:
     TreeHostResult tree_forward_host(size_t prefix, std::span<const int> parents,
                                     std::span<const size_t> positions,
                                     std::span<const std::vector<float>> projections);
+    TreeHostResult tree_forward_device(size_t prefix, std::span<const int> parents,
+                                      std::span<const size_t> positions,
+                                      std::span<const Qwen4DeviceActivation> projections);
+    TreeHostResult tree_forward_impl(size_t prefix, std::span<const int> parents,
+                                    std::span<const size_t> positions,
+                                    std::span<const std::vector<float>> host,
+                                    std::span<const Qwen4DeviceActivation> device);
     void commit_tree_host(size_t prefix, std::span<const int> parents,
                           std::span<const size_t> path, const TreeHostResult& suffix);
     Qwen4QsaTreePrefixView tree_prefix_view(size_t prefix);
