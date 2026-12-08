@@ -134,6 +134,12 @@ $(BUILD)/qwen4-gpu-checkpoint-test.o: tests/qwen4_gpu_checkpoint.cpp $(wildcard 
 	mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) -DSM120_QWEN4_CUDA -c $< -o $@
 
+# The PLE header includes this shared SplitMix implementation. Preserve
+# incremental rebuilds for every target that compiles the Qwen4 graph.
+$(BUILD)/sm120-qwen4 $(BUILD)/qwen4-main-cuda.o $(BUILD)/test-qwen4-graph-transaction \
+$(BUILD)/test-qwen4-prefill $(BUILD)/qwen4-gpu-checkpoint-test.o \
+$(BUILD)/qwen4-resident-transaction.o $(BUILD)/qwen4-gpu-prefill-test.o: common/splitmix64.hpp
+
 $(BUILD)/test-qwen4-gpu-checkpoint: $(BUILD)/qwen4-gpu-checkpoint-test.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o
 	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@
 

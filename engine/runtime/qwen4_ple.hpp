@@ -1,6 +1,7 @@
 #pragma once
 
 #include "qwen4_dense.hpp"
+#include "../common/splitmix64.hpp"
 
 #include <charconv>
 #include <numeric>
@@ -51,13 +52,6 @@ private:
             !std::isfinite(epsilon) || epsilon <= 0)
             throw std::runtime_error("invalid Qwen4 PLE RMS epsilon");
         return epsilon;
-    }
-
-    static uint64_t splitmix64(uint64_t word) {
-        word += 0x9e3779b97f4a7c15ull;
-        word = (word ^ (word >> 30)) * 0xbf58476d1ce4e5b9ull;
-        word = (word ^ (word >> 27)) * 0x94d049bb133111ebull;
-        return word ^ (word >> 31);
     }
 
     static bool is_prime(uint64_t candidate) {
@@ -188,7 +182,7 @@ public:
         const uint64_t seed = config.at("seed").integer();
         const uint64_t bound = (std::numeric_limits<int64_t>::max() / vocab) / 2;
         for (size_t i = 0; i < ngram_; ++i)
-            multipliers_.push_back(2 * (splitmix64(seed + 0x9e3779b97f4a7c15ull * (i + 1)) % bound) + 1);
+            multipliers_.push_back(2 * (splitmix64_next(seed + 0x9e3779b97f4a7c15ull * (i + 1)) % bound) + 1);
         uint64_t candidate = dimension(config, "ngram_vocab_size_base", 100'000'000);
         const uint64_t divisor = dimension(config, "make_ngram_vocab_size_divisible_by", 1'000'000);
         uint64_t offset = 0;

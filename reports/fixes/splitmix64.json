@@ -1,0 +1,28 @@
+{
+  "base": "99b583799d1a4daadc3c5fc1f4823b70b4d46e86",
+  "source": "https://prng.di.unimi.it/splitmix.c",
+  "source_sha256": "920282fcf60da413d5d823b4049b4962db16816de59d5cc63507d816f2938742",
+  "source_notice": "public-domain dedication to extent possible, permission and warranty disclaimer retained in engine/common/splitmix64.hpp",
+  "host_parity_cases": 200144,
+  "host_test": "historical PLE and P2P function bodies extracted from base with git show",
+  "p2p": {
+    "case": "copy_peer ab 8192 bytes",
+    "exit": 0,
+    "status": "ran",
+    "temporary_removed": true,
+    "dependency_sha256": "66dd885486e02c86490d7e6953adf5bad52020d83b8db4d289cb77c5a4793529"
+  },
+  "ple": {
+    "reference": "reports/mission-11/ple-numerics.json",
+    "json_exact_match": true,
+    "sha256": "6da4f40aa473fb4e3c3dabe5046f7d7c56573ca33df8dcfcbb70900270055299",
+    "synthetic_tokens": 14,
+    "real_tokens": 10,
+    "rollback_accepted": [
+      0,
+      1,
+      3
+    ]
+  },
+  "qwen4_fixture_tests": 11
+}
