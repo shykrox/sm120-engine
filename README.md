@@ -27,6 +27,8 @@ The published measurements were obtained on Fedora with two RTX 5080 GPUs and th
 - [Source inventory and pinned references](sources/README.md)
 - [Third-party license audit](audit/licenses/components.md) and [reuse notes](audit/licenses/reuse.md)
 
-## License status
+## License
 
-A repository-wide license has not yet been declared. Apache-2.0 is under consideration, pending a file-level review of third-party provenance and any required notices. Model checkpoints, tokenizer files and external dependencies have their own terms.
+Once adopted on the default branch, the original SM120 Engine source code under `engine/` in revisions containing this notice is available under the [Apache License 2.0](LICENSE). Publication on a review branch does not grant that license.
+
+Third-party material retains its applicable terms and notices, including the [SplitMix64 attribution](engine/common/splitmix64.hpp). This license does not cover model weights, tokenizers, external dependencies, or research materials outside `engine/`. Model weights are not distributed in this repository.
