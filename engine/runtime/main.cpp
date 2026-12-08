@@ -40,21 +40,20 @@ template<class T> void array(std::ostream& out, const std::vector<T>& values) {
 
 int main(int argc, char** argv) try {
     if (argc < 2) throw std::runtime_error(
-        "Usage: sm120-run MODEL --ids ID[,ID...] [--generate N] [--seed N] [--temperature T] [--logits] [--forced-prefill N] [--json] [--nvfp4 [--packed DIR] [--modelopt [--cuda-head] | --fouroversix]]");
+        "Usage: sm120-run MODEL --ids ID[,ID...] [--generate N] [--seed N] [--temperature T] [--logits] [--forced-prefill N] [--json] [--nvfp4 [--packed DIR] [--modelopt [--cuda-head]]]");
     std::vector<size_t> ids, generated;
     std::filesystem::path packed_directory;
     std::string accumulator_probe;
     size_t count = 1, seed = 0, trace_prefill = 0;
     double temperature = 0;
     bool logits = false, cuda = false, fp4 = false, fp32_head = false, timings = false, modelopt = false;
-    bool cuda_head = false, fouroversix = false, trace_projections = false;
+    bool cuda_head = false, trace_projections = false;
     for (int i = 2; i < argc; ++i) {
         std::string_view flag(argv[i]);
         if (flag == "--json") continue;
         if (flag == "--cuda-head") { cuda_head = true; continue; }
         if (flag == "--fp32-head") { fp32_head = true; continue; }
         if (flag == "--modelopt") { modelopt = true; continue; }
-        if (flag == "--fouroversix") { fouroversix = true; continue; }
         if (flag == "--nvfp4") { fp4 = true; continue; }
         if (flag == "--cuda") { cuda = true; continue; }
         if (flag == "--timings") { timings = true; continue; }
@@ -85,8 +84,6 @@ int main(int argc, char** argv) try {
     const auto start = Clock::now();
     if (cuda_head && (!modelopt || fp32_head))
         throw std::runtime_error("--cuda-head requires --modelopt and conflicts with --fp32-head");
-    if (fouroversix && (!fp4 || modelopt))
-        throw std::runtime_error("--fouroversix requires dynamic NVFP4 activations");
     if (modelopt && (!fp4 || packed_directory.empty() ||
                      !std::filesystem::equivalent(argv[1], packed_directory)))
         throw std::runtime_error("--modelopt requires --nvfp4 and --packed with the same model directory");
@@ -119,7 +116,7 @@ int main(int argc, char** argv) try {
         else projection = sm120::cuda_linear;
     }
     if (fp4) {
-        sm120::nvfp4_select(true, fouroversix);
+        sm120::nvfp4_select(true);
         cuda_scope.fp4 = true;
         projection = sm120::nvfp4_linear;
     }

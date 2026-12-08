@@ -9,15 +9,12 @@ from run_sglang import ROOT, guard, run_guarded
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("modelopt-probe", "fouroversix-probe", "nsys-modelopt"))
+    parser.add_argument("mode", choices=("modelopt-probe", "nsys-modelopt"))
     parser.add_argument("engine", type=Path)
-    parser.add_argument("--probe", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     out = args.output.resolve()
     out.mkdir(exist_ok=True)
-    if args.mode == "fouroversix-probe" and not args.probe:
-        parser.error("--probe is required for Four-over-Six")
     name = "m06-projection-" + uuid4().hex[:12]
     command = [
         "podman", "run", "--rm", "--name", name, "--pull=never", "--network=none",
@@ -29,10 +26,6 @@ def main():
     ]
     if args.mode == "modelopt-probe":
         entry, parameters = "/src/build/m06-modelopt-projection", ["/dev/shm/m06-projection-fixture"]
-    elif args.mode == "fouroversix-probe":
-        binary = args.probe.resolve(strict=True)
-        command += ["-v", f"{binary}:/m06-fos-probe:ro,z"]
-        entry, parameters = "/m06-fos-probe", []
     else:
         entry = "/usr/local/bin/nsys"
         parameters = [

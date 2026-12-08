@@ -27,13 +27,12 @@ def main():
     parser.add_argument("--manifest", type=Path, default=ROOT / "engine/build/cuda-manifest.json")
     parser.add_argument("--checkpoint-root", "--checkpoints", type=Path, default=ROOT / "engine/checkpoints")
     options, forward = parser.parse_known_args()
+    if any(arg == "--fouroversix" or arg.startswith("--fouroversix=") for arg in forward):
+        parser.error("--fouroversix has been removed")
     if "--cuda-head" in forward and (not options.modelopt or "--fp32-head" in forward):
         parser.error("--cuda-head requires --modelopt and conflicts with --fp32-head")
     tp2_modelopt = options.tp2_modelopt is not None
     modelopt_checkpoint = options.tp2_modelopt if tp2_modelopt else options.modelopt
-    if "--fouroversix" in forward and (modelopt_checkpoint is not None or options.resident or options.tp2 or
-                                      options.tp2_nccl or "--nvfp4" not in forward):
-        parser.error("--fouroversix requires the dynamic --nvfp4 backend")
     checkpoint_root = options.checkpoint_root.resolve()
     if not checkpoint_root.is_dir():
         parser.error("--checkpoint-root must be a directory")

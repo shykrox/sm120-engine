@@ -13,8 +13,6 @@ PROFILES = {
     "bf16": ["--tp2", "--fused-projections"],
     "m04": ["--nvfp4", "--packed", "/src/checkpoints/Qwen3-8B-sm120p41"],
     "modelopt": ["--modelopt", "Qwen3-8B-modelopt-p42", "--cuda-head"],
-    "fos-weights": ["--nvfp4", "--packed", "/src/checkpoints/Qwen3-8B-sm120p41-fouroversix"],
-    "fos-both": ["--nvfp4", "--fouroversix", "--packed", "/src/checkpoints/Qwen3-8B-sm120p41-fouroversix"],
 }
 DECODE = """
 import json, sys

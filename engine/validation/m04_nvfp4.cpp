@@ -20,13 +20,12 @@ constexpr size_t group_width = 16;
 constexpr size_t row_tile = 128;
 constexpr size_t compact_tile = row_tile * 4;
 constexpr std::array<float, 8> magnitudes{0, 0.5f, 1, 1.5f, 2, 3, 4, 6};
-constexpr std::array<const char*, 6> modes{
-    "reference", "weights_only", "activations_only", "w4a4_fp32_output",
-    "w4a4_bf16_output", "adaptive_46_bf16_output"
+constexpr std::array<const char*, 5> modes{
+    "reference", "weights_only", "activations_only", "w4a4_fp32_output", "w4a4_bf16_output"
 };
-constexpr std::array<const char*, 7> local_modes{
+constexpr std::array<const char*, 6> local_modes{
     "weights_only", "activations_only", "w4a4_fp32_output", "w4a4_bf16_output",
-    "bf16_output_only", "adaptive_46_bf16_output", "interaction"
+    "bf16_output_only", "interaction"
 };
 
 void require(bool condition, const char* message) {
@@ -118,8 +117,7 @@ struct Codes {
 };
 
 struct QuantizedBlock {
-    Codes standard, adaptive;
-    bool chose_four = false;
+    Codes standard;
 };
 
 QuantizedBlock quantize_block(const float* original, float tensor_scale) {
@@ -129,26 +127,16 @@ QuantizedBlock quantize_block(const float* original, float tensor_scale) {
         values[i] = original[i] / tensor_scale;
         maximum = std::max(maximum, std::abs(values[i]));
     }
-    auto candidate = [&](float limit, Codes& out) {
-        out.scale = e4m3(maximum / limit);
-        const float rounded = e4m3_values[out.scale];
-        const float inverse = rounded > 0 ? 1.0f / rounded : 0;
-        float squared = 0;
-        for (size_t i = 0; i < group_width; i += 2) {
-            const auto code_a = e2m1(values[i] * inverse);
-            const auto code_b = e2m1(values[i + 1] * inverse);
-            out.data[i / 2] = pack_pair(code_a, code_b);
-            const float a = values[i] - decode_e2m1(code_a) * rounded;
-            const float b = values[i + 1] - decode_e2m1(code_b) * rounded;
-            squared += a * a + b * b;
-        }
-        return squared;
-    };
     QuantizedBlock result;
-    const auto six = candidate(6, result.standard);
-    const auto four = candidate(4, result.adaptive);
-    result.chose_four = four < six;
-    if (!result.chose_four) result.adaptive = result.standard;
+    auto& out = result.standard;
+    out.scale = e4m3(maximum / 6.0f);
+    const float rounded = e4m3_values[out.scale];
+    const float inverse = rounded > 0 ? 1.0f / rounded : 0;
+    for (size_t i = 0; i < group_width; i += 2) {
+        const auto code_a = e2m1(values[i] * inverse);
+        const auto code_b = e2m1(values[i + 1] * inverse);
+        out.data[i / 2] = pack_pair(code_a, code_b);
+    }
     return result;
 }
 
@@ -161,25 +149,23 @@ void decode(const Codes& packed, float global, float* row) {
 }
 
 struct ScaleCounts {
-    size_t blocks{}, four{}, zero{}, subnormal{}, max_code{};
+    size_t blocks{}, zero{}, subnormal{}, max_code{};
 
     void add(const QuantizedBlock& block) {
         ++blocks;
-        four += block.chose_four;
         zero += block.standard.scale == 0;
         subnormal += (block.standard.scale > 0 && block.standard.scale < 8);
         max_code += block.standard.scale == 126;
     }
 
     void write(std::ostream& out) const {
-        out << "{\"blocks\":" << blocks << ",\"chose_four\":" << four
-            << ",\"zero_scale\":" << zero << ",\"subnormal_scale\":" << subnormal
+        out << "{\"blocks\":" << blocks << ",\"zero_scale\":" << zero << ",\"subnormal_scale\":" << subnormal
             << ",\"max_scale_code\":" << max_code << '}';
     }
 };
 
 struct Activation {
-    Vector standard, adaptive;
+    Vector standard;
     float global;
     ScaleCounts scales;
 };
@@ -190,12 +176,11 @@ Activation quantize_activation(const Vector& value) {
         require(std::isfinite(v), "non-finite activation");
         maximum = std::max(maximum, std::abs(v));
     }
-    Activation result{Vector(value.size()), Vector(value.size()), make_tensor_scale(maximum), {}};
+    Activation result{Vector(value.size()), make_tensor_scale(maximum), {}};
     for (size_t i = 0; i < value.size(); i += group_width) {
         const auto block = quantize_block(value.data() + i, result.global);
         result.scales.add(block);
         decode(block.standard, result.global, result.standard.data() + i);
-        decode(block.adaptive, result.global, result.adaptive.data() + i);
     }
     return result;
 }
@@ -268,7 +253,7 @@ struct Projected {
     Paths outputs;
     struct Diagnostic {
         std::array<Error, local_modes.size()> outputs;
-        Error standard_input, adaptive_input;
+        Error standard_input;
         ScaleCounts activation_scales;
         float global_activation_scale{};
     };
@@ -300,7 +285,7 @@ Projected project(Matrix& matrix, const Paths& input, bool diagnostics, bool ref
 
     std::array<std::vector<Activation>, modes.size()> activations;
     if (!reference_only) {
-        for (const auto path : {0, 2, 3, 4, 5}) {
+        for (const auto path : {0, 2, 3, 4}) {
             if (path == 0 && !diagnostics) continue;
             for (const auto& value : input[path]) activations[path].push_back(quantize_activation(value));
         }
@@ -314,7 +299,7 @@ Projected project(Matrix& matrix, const Paths& input, bool diagnostics, bool ref
         matrix.read(start, count, compact);
         #pragma omp parallel
         {
-            Vector raw(width), w4(width), w46(width);
+            Vector raw(width), w4(width);
             #pragma omp for
             for (size_t local = 0; local < count; ++local) {
                 const size_t row = start + local;
@@ -324,7 +309,6 @@ Projected project(Matrix& matrix, const Paths& input, bool diagnostics, bool ref
                         const auto block = quantize_block(raw.data() + i, result.weight_scale);
                         result.row_scales[row].add(block);
                         decode(block.standard, result.weight_scale, w4.data() + i);
-                        decode(block.adaptive, result.weight_scale, w46.data() + i);
                     }
                 }
                 for (size_t t = 0; t < tokens; ++t) {
@@ -335,7 +319,6 @@ Projected project(Matrix& matrix, const Paths& input, bool diagnostics, bool ref
                     result.outputs[2][t][row] = dot(raw.data(), activations[2][t].standard);
                     result.outputs[3][t][row] = dot(w4.data(), activations[3][t].standard);
                     result.outputs[4][t][row] = round_bf16(dot(w4.data(), activations[4][t].standard));
-                    result.outputs[5][t][row] = round_bf16(dot(w46.data(), activations[5][t].adaptive));
                     if (!diagnostics) continue;
                     const float w = dot(w4.data(), input[0][t]);
                     const float a = dot(raw.data(), activations[0][t].standard);
@@ -345,8 +328,7 @@ Projected project(Matrix& matrix, const Paths& input, bool diagnostics, bool ref
                     sampled[2][t][row] = both;
                     sampled[3][t][row] = round_bf16(both);
                     sampled[4][t][row] = round_bf16(baseline);
-                    sampled[5][t][row] = round_bf16(dot(w46.data(), activations[0][t].adaptive));
-                    sampled[6][t][row] = float(double(baseline) + (double(both) - w - a + baseline));
+                    sampled[5][t][row] = float(double(baseline) + (double(both) - w - a + baseline));
                 }
             }
         }
@@ -360,7 +342,6 @@ Projected project(Matrix& matrix, const Paths& input, bool diagnostics, bool ref
             diagnostic.global_activation_scale = activations[0][t].global;
             for (size_t i = 0; i < width; ++i) {
                 diagnostic.standard_input.add(input[0][t][i], activations[0][t].standard[i]);
-                diagnostic.adaptive_input.add(input[0][t][i], activations[0][t].adaptive[i]);
             }
             for (size_t mode = 0; mode < sampled.size(); ++mode)
                 for (size_t r = 0; r < rows; ++r)
@@ -374,7 +355,6 @@ void write_metrics(std::ostream& out, const std::string& name, const Projected& 
     ScaleCounts combined;
     for (const auto& row : result.row_scales) {
         combined.blocks += row.blocks;
-        combined.four += row.four;
         combined.zero += row.zero;
         combined.subnormal += row.subnormal;
         combined.max_code += row.max_code;
@@ -392,8 +372,6 @@ void write_metrics(std::ostream& out, const std::string& name, const Projected& 
         diagnostic.activation_scales.write(out);
         out << ",\"standard_input\":";
         diagnostic.standard_input.write(out);
-        out << ",\"adaptive_input\":";
-        diagnostic.adaptive_input.write(out);
         for (size_t mode = 0; mode < local_modes.size(); ++mode) {
             out << ",\"" << local_modes[mode] << "\":";
             diagnostic.outputs[mode].write(out);

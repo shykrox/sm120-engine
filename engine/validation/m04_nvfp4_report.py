@@ -16,17 +16,14 @@ MODES = (
     "activations_only",
     "w4a4_fp32_output",
     "w4a4_bf16_output",
-    "adaptive_46_bf16_output",
 )
 LOCAL_MODES = (
     "standard_input",
-    "adaptive_input",
     "weights_only",
     "activations_only",
     "w4a4_fp32_output",
     "w4a4_bf16_output",
     "bf16_output_only",
-    "adaptive_46_bf16_output",
     "interaction",
 )
 
@@ -101,7 +98,9 @@ def layer_metrics(path):
         if len(matrix["tokens"]) != expected_steps:
             raise ValueError("unexpected projection token count")
         expected = set(LOCAL_MODES) | {"global_activation_scale", "activation_scales"}
-        if any(set(token) != expected for token in matrix["tokens"]):
+        legacy = {"adaptive_input", "adaptive_46_bf16_output"}
+        if any(not expected <= set(token) or set(token) - expected not in (set(), legacy)
+               for token in matrix["tokens"]):
             raise ValueError("unexpected projection ablation modes")
     summary = {}
     for mode in LOCAL_MODES:
@@ -132,7 +131,7 @@ def main():
     args = parser.parse_args()
 
     cpu = read(args.cpu_logits)
-    if set(cpu) != set(MODES):
+    if not set(MODES) <= set(cpu) or set(cpu) - set(MODES) not in (set(), {"adaptive_46_bf16_output"}):
         raise ValueError("unexpected CPU replay modes")
     external, native = trace(args.transformers_trace), trace(args.m03_native_trace)
     comparison = {

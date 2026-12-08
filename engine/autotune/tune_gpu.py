@@ -15,7 +15,6 @@ CHECKPOINTS = ROOT / "engine/checkpoints"
 GATE_SCHEMA = "m06-separate-admission-v1"
 PACK_MANIFESTS = {
     "packed-w4a4": CHECKPOINTS / "Qwen3-8B-sm120p41/manifest.json",
-    "packed-fos": CHECKPOINTS / "Qwen3-8B-sm120p41-fouroversix/manifest.json",
     "modelopt-p42": CHECKPOINTS / "Qwen3-8B-modelopt-p42/manifest.json",
 }
 UNQUALIFIED = frozenset({*PACK_MANIFESTS, "resident-kv-nvfp4"})
@@ -29,8 +28,6 @@ CASES = {
     "resident-split-24": ("sm120-resident", ["--resident", "--split", "24"]),
     "resident-kv-nvfp4": ("sm120-resident", ["--resident", "--kv-nvfp4"]),
     "modelopt-p42": ("sm120-cuda", ["--modelopt", "Qwen3-8B-modelopt-p42", "--cuda-head"]),
-    "packed-fos": ("sm120-cuda", ["--nvfp4", "--fouroversix", "--packed",
-                                   "/src/checkpoints/Qwen3-8B-sm120p41-fouroversix"]),
     "packed-w4a4": ("sm120-cuda", ["--nvfp4", "--packed", "/src/checkpoints/Qwen3-8B-sm120p41"]),
 }
 

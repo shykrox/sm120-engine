@@ -29,7 +29,7 @@ $(BUILD)/cuda-projection.o: backends/cuda_projection.cu backends/cuda_projection
 	mkdir -p $(BUILD)
 	$(NVCC) -std=c++20 -O3 -arch=sm_120 -c $< -o $@
 
-$(BUILD)/nvfp4-projection.o: backends/nvfp4_projection.cu backends/nvfp4_projection.hpp backends/nvfp4_pack.cuh backends/fouroversix.cuh model_formats/packed_v1.hpp model_formats/fouroversix.hpp
+$(BUILD)/nvfp4-projection.o: backends/nvfp4_projection.cu backends/nvfp4_projection.hpp backends/nvfp4_pack.cuh model_formats/packed_v1.hpp
 	mkdir -p $(BUILD)
 	$(NVCC) -std=c++20 -O3 --generate-code=arch=compute_120a,code=sm_120a -c $< -o $@
 

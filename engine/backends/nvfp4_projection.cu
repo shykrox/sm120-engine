@@ -1,6 +1,5 @@
 #include "nvfp4_projection.hpp"
 #include "nvfp4_pack.cuh"
-#include "fouroversix.cuh"
 #include "../model_formats/packed_v1.hpp"
 
 #include <cublasLt.h>
@@ -237,7 +236,6 @@ class Nvfp4Session {
     std::optional<std::size_t> trace_position;
     std::size_t trace_token = 0;
     std::string trace_accumulator;
-    const bool adaptive_activations;
     std::size_t weight_bytes = 0;
 
     void probe_accumulator(const Weight& weight, std::size_t rows) {
@@ -368,7 +366,7 @@ class Nvfp4Session {
     }
 
 public:
-    explicit Nvfp4Session(bool adaptive) : adaptive_activations(adaptive) {
+    Nvfp4Session() {
         cudaDeviceProp properties{};
         CUDA(cudaGetDeviceProperties(&properties, device));
         if (properties.major != 12 || properties.minor != 0)
@@ -379,8 +377,6 @@ public:
     }
 
     void use_packed(const std::filesystem::path& directory, bool calibrated) {
-        if (calibrated && adaptive_activations)
-            throw std::invalid_argument("Four-over-Six requires a dynamic activation scale");
         if (weight_bytes || !packed_directory.empty() || !std::filesystem::is_directory(directory))
             throw std::runtime_error("Invalid packed directory selection");
         packed_directory = std::filesystem::canonical(directory);
@@ -409,26 +405,15 @@ public:
         if (calibrated && !std::all_of(x.begin(), x.end(), [](float value) { return std::isfinite(value); }))
             throw std::invalid_argument("NVFP4 projection requires finite operands");
         float activation_scale = weight.activation_scale;
-        fouroversix::TensorScale adaptive{};
-        if (adaptive_activations) {
-            adaptive = fouroversix::tensor_scale(finite_amax(x));
-            activation_scale = adaptive.decode;
-        } else if (!calibrated) {
-            activation_scale = tensor_scale(x);
-        }
+        if (!calibrated) activation_scale = tensor_scale(x);
         const float alpha = activation_scale * weight.scale;
         if (!(alpha > 0.0f) || !std::isfinite(alpha))
             throw std::invalid_argument("NVFP4 combined tensor scale is outside the FP32 range");
 
         CUDA(cudaMemcpy(activation.data.get(), x.data(), input_bytes, cudaMemcpyHostToDevice));
         CUDA(cudaMemset(a_scales.data.get(), 0, scales_bytes));
-        if (adaptive_activations) {
-            CUDA(fouroversix::pack_activation(a_payload.data.get(), a_scales.data.get(),
-                                              activation.data.get(), width, adaptive));
-        } else {
-            pack_rows(a_payload.data.get(), a_scales.data.get(), activation.data.get(),
-                      1, width, activation_scale, calibrated);
-        }
+        pack_rows(a_payload.data.get(), a_scales.data.get(), activation.data.get(),
+                  1, width, activation_scale, calibrated);
         weight.plan.set_activation_scales(a_scales.data.get());
         const float beta = 0.0f;
         const auto& p = weight.plan;
@@ -473,12 +458,12 @@ std::unique_ptr<Nvfp4Session> session;
 
 }
 
-void nvfp4_select(bool enabled, bool adaptive_activations) {
+void nvfp4_select(bool enabled) {
     const std::lock_guard lock(session_lock);
     if (enabled) {
         if (session) throw std::logic_error("NVFP4 projection session is already active");
         const DeviceScope context;
-        session = std::make_unique<Nvfp4Session>(adaptive_activations);
+        session = std::make_unique<Nvfp4Session>();
     } else if (session) {
         const DeviceScope context;
         session.reset();
