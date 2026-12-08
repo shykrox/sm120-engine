@@ -233,3 +233,7 @@ Une variante expérimentale conserve les résidus entre couches sur GPU, utilise
 ## F023D9D — tête DDTree résidente
 
 La variante expérimentale transmet les résidus arborescents à la tête Q6 groupée et fusionne les candidats des deux shards sur GPU. Les prédictions compactes alimentent le vérificateur ; le [rapport](reports/fixes/f023d9d.md) précise les validations, mesures et limites.
+
+## F024A — diagnostic TP2
+
+La première divergence observée est un franchissement BF16 dans la projection GDN de couche 0 ; un changement d’expert au bloc 4 amplifie ensuite l’écart. Le chemin TP2 reste expérimental ; la méthode, les ablations et les limites figurent dans le [rapport](reports/fixes/f024a.md).

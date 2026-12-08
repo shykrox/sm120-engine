@@ -25,6 +25,9 @@ struct Qwen4ResidentResidualTrace {
     size_t position;
     std::vector<std::vector<float>> layers;
     std::vector<std::vector<float>> attention;
+#ifdef SM120_F024A_ROUTE_TRACE
+    std::vector<Qwen4RouteResult> routes;
+#endif
 };
 #endif
 
@@ -1332,6 +1335,12 @@ public:
     void observe_resident_residuals(Qwen4ResidentResidualTrace& trace) noexcept {
         residual_trace_ = &trace;
     }
+#ifdef SM120_F024A_ROUTE_TRACE
+    void force_test_routes(const std::vector<Qwen4RouteResult>* routes) {
+        if (routes && routes->size()!=layers_.size()) throw std::invalid_argument("invalid diagnostic routes");
+        for(size_t i=0;i<layers_.size();++i) layers_[i]->router->force_test_route(routes ? &(*routes)[i] : nullptr);
+    }
+#endif
 #endif
 #ifdef SM120_F007_QSA_TRACE
     template<bool Download = true, class Observer = void>
@@ -1437,6 +1446,10 @@ public:
                     qwen4_profile::Scope phase("hc");
                     ffn = residual.mix_device_ffn();
                 }
+#if defined(SM120_F011_RESIDUAL_TRACE) && defined(SM120_F024A_ROUTE_TRACE)
+                if (residual_trace_ && residual_trace_->position == position_)
+                    residual_trace_->routes.push_back(layer.router->forward(qwen4_download_activation(ffn)));
+#endif
                 auto* expert = expert_projection_[index % expert_projection_.size()];
                 Qwen4DeviceActivation moe{};
                 {

@@ -208,6 +208,10 @@ __global__ void audit_router(const RoutingPacket* candidate, const RoutingPacket
 struct Qwen4CudaRouter::Storage {
     int device;
     size_t experts, hidden, count;
+#ifdef SM120_F024A_ROUTE_TRACE
+    std::vector<unsigned> forced_ids;
+    std::vector<float> forced_weights;
+#endif
     __nv_bfloat16* weights = nullptr;
     float* input = nullptr;
     RoutingPacket* output = nullptr;
@@ -285,6 +289,12 @@ Qwen4DeviceRoute Qwen4CudaRouter::enqueue(const float* device_input, void* strea
     select_router<<<1, 1, 0, stream>>>(w.output, w.experts, w.count);
 #endif
     check(cudaGetLastError(), "launch CUDA router selection");
+#ifdef SM120_F024A_ROUTE_TRACE
+    if (!w.forced_ids.empty()) {
+        check(cudaMemcpyAsync(w.output->ids,w.forced_ids.data(),w.count*sizeof(unsigned),cudaMemcpyHostToDevice,stream),"inject diagnostic expert IDs");
+        check(cudaMemcpyAsync(w.output->weights,w.forced_weights.data(),w.count*sizeof(float),cudaMemcpyHostToDevice,stream),"inject diagnostic expert coefficients");
+    }
+#endif
 #ifdef SM120_F008_ROUTER_AUDIT
     check(cudaMemcpyAsync(w.audit, w.output, sizeof(RoutingPacket), cudaMemcpyDeviceToDevice, stream),
           "copy CUDA routing audit packet");
@@ -295,6 +305,18 @@ Qwen4DeviceRoute Qwen4CudaRouter::enqueue(const float* device_input, void* strea
 #endif
     return {w.output->ids, w.output->weights, &w.output->status};
 }
+
+#ifdef SM120_F024A_ROUTE_TRACE
+void Qwen4CudaRouter::force_test_route(const Qwen4RouteResult* route) {
+    auto& w=*weights_;
+    w.forced_ids.clear();w.forced_weights.clear();
+    if (!route) return;
+    if (route->expert_ids.size()!=w.count || route->expert_weights.size()!=w.count)
+        throw std::invalid_argument("invalid diagnostic route");
+    for (auto id:route->expert_ids) {if(id>=w.experts)throw std::invalid_argument("invalid diagnostic expert");w.forced_ids.push_back(unsigned(id));}
+    w.forced_weights=route->expert_weights;
+}
+#endif
 
 #ifdef SM120_F016_GROUPED
 void Qwen4CudaRouter::enqueue_batch(const float* input, size_t tokens, unsigned* ids, float* weights,

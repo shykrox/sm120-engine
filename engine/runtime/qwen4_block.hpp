@@ -8,6 +8,11 @@
 
 #include <charconv>
 #include <numeric>
+#ifdef SM120_F024A_ROUTE_TRACE
+#include <bit>
+#include <iomanip>
+#include <iostream>
+#endif
 #ifdef SM120_F006_VALIDATE
 #include <iostream>
 #endif
@@ -585,7 +590,33 @@ public:
         a_.wait_device_consumer(gated);
         Qwen4DeviceActivation output;
 #ifdef SM120_F024_TP2_OUTPUT
-        if (tp2_output_) output=tp2_output_->project(gated).rounded;
+        if (tp2_output_) {
+#ifdef SM120_F024A_ROUTE_TRACE
+            const std::array reference_weights{&output_};
+            const auto reference=Qwen4DenseMatrix::project_device_group(reference_weights,gated).front();
+            const auto historical=qwen4_download_activation(reference);
+            const auto diagnostic_input=qwen4_download_activation(gated);
+#endif
+            const auto candidate=tp2_output_->project(gated);
+            output=candidate.rounded;
+#ifdef SM120_F024A_ROUTE_TRACE
+            const auto sums=qwen4_download_activation(candidate.sum);
+            const auto rounded=qwen4_download_activation(candidate.rounded);
+            size_t changed=0;
+            for(size_t i=0;i<rounded.size();++i) if(std::bit_cast<uint32_t>(historical[i])!=std::bit_cast<uint32_t>(rounded[i])) {
+                ++changed;
+                const auto weights=pack_.packed_q8_rows("text/layers/0/gdn/output",hidden_,value_width_);
+                double partial[2]{};
+                for(size_t c=0;c<value_width_;++c){const size_t s=i*weights.scale_stride+2*(c/32);const uint16_t bits=uint16_t(weights.scales[s])|(uint16_t(weights.scales[s+1])<<8);
+                    partial[c/(value_width_/2)]+=double(std::bit_cast<int8_t>(weights.codes[i*weights.code_stride+c]))*double(std::bit_cast<_Float16>(bits))*double(diagnostic_input[c]);}
+                std::cerr << "PROJECTION row=" << i << " fp32=" << std::setprecision(9) << sums[i]
+                          << " tp_bf16=" << rounded[i] << " historical_bf16=" << historical[i]
+                          << std::setprecision(17) << " fp64_rank0=" << partial[0] << " fp64_rank1=" << partial[1]
+                          << " fp64_sum=" << partial[0]+partial[1] << '\n';
+            }
+            std::cerr << "PROJECTION changed=" << changed << '\n';
+#endif
+        }
         else
 #endif
         {

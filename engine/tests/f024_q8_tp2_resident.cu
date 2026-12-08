@@ -14,6 +14,9 @@ int main(int argc,char** argv) try {
  if(argc!=3)throw std::invalid_argument("expected checkpoint and activation fixture");
  Qwen4Weights pack(argv[1],Qwen4Weights::Tensor::embedding);auto whole=pack.packed_q8_rows("text/layers/0/gdn/output",2048,4096);
  auto first=Qwen4Weights::q8_column_shard(whole,0,2048),second=Qwen4Weights::q8_column_shard(whole,2048,4096);
+ for(size_t row=0;row<whole.rows;++row) for(size_t rank=0;rank<2;++rank){const auto& shard=rank?second:first;
+  for(size_t c=0;c<shard.columns;++c)if(shard.codes[row*shard.code_stride+c]!=whole.codes[row*whole.code_stride+rank*2048+c])throw std::runtime_error("Q8 shard code reconstruction differs");
+  for(size_t c=0;c<shard.scale_stride;++c)if(shard.scales[row*shard.scale_stride+c]!=whole.scales[row*whole.scale_stride+rank*shard.scale_stride+c])throw std::runtime_error("Q8 shard scale reconstruction differs");}
  auto view=[](const auto& w){return Qwen4Q8Tp2Shard{w.rows,w.columns,w.code_stride,w.scale_stride,w.codes,w.scales};};
  Qwen4CudaQ8Tp2 projection(view(first),view(second));
  std::vector<float> input(4096);std::ifstream file(argv[2]);for(auto& x:input)if(!(file>>x))throw std::runtime_error("invalid fixture");

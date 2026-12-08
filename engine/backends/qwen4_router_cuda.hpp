@@ -48,6 +48,9 @@ public:
                        Qwen4DeviceRouteStatus* statuses, void* stream) const;
 #endif
     Qwen4RouteResult forward(std::span<const float> input) const override;
+#ifdef SM120_F024A_ROUTE_TRACE
+    void force_test_route(const Qwen4RouteResult* route);
+#endif
 };
 
 } // namespace sm120
