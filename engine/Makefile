@@ -764,3 +764,7 @@ $(BUILD)/qwen4-f023d9b-variable40.o: tests/qwen4_f023d9b_variable40.cpp $(wildca
 
 $(BUILD)/test-qwen4-f023d9b-variable40: $(BUILD)/qwen4-gdn-tree-host.o $(BUILD)/qwen4-f023d9b-variable40.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-gdn-prepare-cuda.o $(BUILD)/qwen4-experts-cuda.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o
 	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@
+
+$(BUILD)/test-qwen4-f023d9b2-versions: tests/qwen4_f023d9b2_versions.cu backends/qwen4_qsa_cuda.cu backends/qwen4_qsa_cuda.hpp backends/qwen4_qsa_tree_forward.cuh
+	mkdir -p $(BUILD)
+	$(NVCC) -DSM120_F019_CACHE_TRACE -std=c++20 -O3 -arch=sm_120 tests/qwen4_f023d9b2_versions.cu backends/qwen4_qsa_cuda.cu -o $@

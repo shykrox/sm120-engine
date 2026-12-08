@@ -1,0 +1,10 @@
+{
+  "base": "40931f44e9193e9c04eba65030b0e274cab78d74",
+  "status": "partial: prefix mutation version only; persistent suffix and direct commit not implemented",
+  "tests": {
+    "version_loan_and_mutation_gpu0_gpu1_memcheck": "pass; zero sanitizer errors",
+    "full_graph_40_layers_8_nodes_short": "pass; bitwise",
+    "existing_40_layer_commit_error_injections_short": "pass"
+  },
+  "performance": "not measured; no performance claim"
+}

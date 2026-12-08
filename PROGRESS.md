@@ -209,3 +209,7 @@ Les 30 couches GDN utilisent leurs états et poids résidents, des workspaces r�
 ## F023D9B — projections QSA arborescentes, étape partielle
 
 Les projections d'entrée Q8 alimentent le forward QSA depuis le GPU et la projection de sortie est groupée. Les suffixes et leur commit restent sur l'hôte ; le [rapport](reports/fixes/f023d9b.md) décrit les validations, mesures et travaux nécessaires à la résidence complète.
+
+## F023D9B2 — version du préfixe QSA, étape incomplète
+
+Une génération de contenu distincte de l'époque des prêts est testée sur les deux GPU. La propriété des suffixes, les workspaces persistants et le commit direct restent ouverts ; voir le [rapport](reports/fixes/f023d9b2.md).

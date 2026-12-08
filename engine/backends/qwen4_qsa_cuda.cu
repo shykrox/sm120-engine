@@ -322,6 +322,7 @@ struct Qwen4CudaQsaCache::Storage {
     float epsilon = 0.0f;
     int* invalid = nullptr;
     uint64_t tree_epoch = 1;
+    uint64_t tree_version = 1;
     bool tree_borrowed = false;
     uint64_t tree_borrow_epoch = 0;
     size_t tree_borrow_prefix = 0;
@@ -610,10 +611,10 @@ Qwen4QsaTreePrefixView Qwen4CudaQsaCache::tree_prefix_view(size_t prefix) {
     w.tree_borrow_epoch=w.tree_epoch;
     w.tree_borrow_prefix=prefix;
     return {w.keys, w.values, w.pools, w.raw_index, prefix, w.tree_epoch, &w, w.device, w.ready,
-            w.shape, w.pairs, w.epsilon};
+            w.shape, w.pairs, w.epsilon, w.tree_version};
 }
 
-void Qwen4CudaQsaCache::invalidate_tree_views() noexcept { ++storage_->tree_epoch; }
+void Qwen4CudaQsaCache::invalidate_tree_views() noexcept { ++storage_->tree_epoch; ++storage_->tree_version; }
 
 void Qwen4CudaQsaCache::finish_tree_read(Qwen4QsaTreePrefixView view, void* consumer_ready) {
     auto& w=*storage_;
@@ -673,6 +674,7 @@ void Qwen4CudaQsaCache::commit_tree(size_t prefix, std::span<const int> parents,
     validate(suffix.keys); validate(suffix.values); validate(suffix.pools);
     validate(suffix.raw_index); validate(suffix.invalid);
     ++w.tree_epoch; // a retry must be derived from a fresh prefix view
+    ++w.tree_version; // includes failed commits and potentially partial writes
     std::array<int,8> invalid{};
     bool joined=false;
     try {
@@ -797,6 +799,7 @@ Qwen4DeviceActivation Qwen4CudaQsaCache::attend_device(
             projections[i].size != widths[i])
             throw std::invalid_argument("invalid resident CUDA QSA projection");
     ++w.tree_epoch;
+    ++w.tree_version;
     const DeviceScope current(w.device);
 #ifdef SM120_F007_QSA_TRACE
     w.captured_position = size_t(-1);
@@ -1032,6 +1035,7 @@ std::vector<float> Qwen4CudaQsaCache::attend(size_t position, std::span<const fl
         raw_index_key.size() != (w.raw_index ? s.index_dim : 0))
         throw std::invalid_argument("invalid CUDA QSA input shape or context");
     ++w.tree_epoch;
+    ++w.tree_version;
     std::vector<float> output(w.query_width());
     std::vector<unsigned> selected_blocks(selected_ids && sparse ? s.block_budget : 0);
     if (block_scores)

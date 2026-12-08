@@ -105,6 +105,7 @@ struct Qwen4QsaTreePrefixView {
     Qwen4CudaQsaCache::Shape shape{};
     size_t rotary_pairs = 0;
     float rms_epsilon = 0;
+    uint64_t version = 0; // cache mutation generation, independent of read loans
 };
 struct Qwen4QsaTreeCommitView {
     const void* keys = nullptr;       // BF16 [kv_width][nodes]
