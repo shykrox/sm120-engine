@@ -63,6 +63,24 @@ public:
         return Qwen4CudaDense::project_device_group(cuda, input);
     }
 
+    static std::vector<Qwen4DeviceActivation> project_host_batch_device(
+        std::span<const Qwen4DenseMatrix* const> matrices, std::span<const float> input, size_t tokens) {
+        std::vector<const Qwen4CudaDense*> cuda;
+        for (const auto* matrix : matrices) {
+            if (!matrix || !matrix->cuda_) throw std::invalid_argument("Q8 batch requires CUDA weights");
+            cuda.push_back(matrix->cuda_.get());
+        }
+        return Qwen4CudaDense::project_host_batch_device(cuda, input, tokens);
+    }
+    static std::vector<Qwen4DeviceActivation> project_device_batch(
+        std::span<const Qwen4DenseMatrix* const> matrices, Qwen4DeviceActivation input, size_t tokens) {
+        std::vector<const Qwen4CudaDense*> cuda;
+        for (const auto* matrix : matrices) {
+            if (!matrix || !matrix->cuda_) throw std::invalid_argument("Q8 batch requires CUDA weights");
+            cuda.push_back(matrix->cuda_.get());
+        }
+        return Qwen4CudaDense::project_device_batch(cuda, input, tokens);
+    }
     static std::vector<std::vector<float>> forward_device_group(
         std::span<const Qwen4DenseMatrix* const> matrices, Qwen4DeviceActivation input) {
         return Qwen4CudaDense::read_device_group(project_device_group(matrices, input));

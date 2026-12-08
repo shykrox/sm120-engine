@@ -201,3 +201,7 @@ Les huit chemins sont commis sans replay avec retour arrière testé sur fautes 
 ## F023D8B — génération DDTree expérimentale
 
 Génération réelle à huit nœuds, quatre prompts comparés au greedy et rollback cible/draft testé ; DDTree reste plus lent et le draft non qualifié. [Rapport](reports/fixes/f023d8b.md)
+
+## F023D9A — GDN arborescent résident
+
+Les 30 couches GDN utilisent leurs états et poids résidents, des workspaces réutilisables et les projections Q8 groupées. Les comparaisons bit à bit et les mesures appariées figurent dans le [rapport](reports/fixes/f023d9a.md) ; les frontières HC/QSA/PLE et la qualification du draft restent distinctes.

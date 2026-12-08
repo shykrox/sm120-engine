@@ -72,6 +72,9 @@ class Qwen4Block {
     std::unique_ptr<Qwen4CudaGdn> cuda_gdn_;
     std::unique_ptr<Qwen4CudaGdnPrepare> cuda_prepare_;
     std::unique_ptr<Qwen4CudaHc> cuda_hc_;
+#ifdef SM120_F023D5_TREE
+    std::unique_ptr<Qwen4GdnTreeResident> tree_resident_;
+#endif
     int gdn_device_ = -1;
 #endif
 
@@ -593,14 +596,56 @@ public:
             flat.insert(flat.end(), row.begin(), row.end());
         }
         const std::array weights{&a_, &b_, &query_, &key_, &value_, &z_};
-        const auto projections = Qwen4DenseMatrix::forward_group(weights, flat, parents.size());
-        const auto history = cuda_prepare_->checkpoint();
-        const auto state = cuda_gdn_->checkpoint();
         if (gdn_device_ < 0) throw std::logic_error("GDN tree has no owning device");
-        auto tree = qwen4_gdn_tree_host(gdn_device_, key_heads_, dk_, value_heads_, value_width_, taps_, epsilon_,
-                                        parents, projections, convolution_, a_log_, dt_bias_, norm_, history, state);
+        Qwen4GdnTreeHostResult tree;
+        Qwen4DeviceSnapshotPtr history, state;
+        if (!std::getenv("SM120_F023D9A_HOST_ROOT")) {
+            try {
+                history = cuda_prepare_->checkpoint_device();
+                state = cuda_gdn_->checkpoint_device();
+            } catch (const Qwen4SnapshotAllocationFailure&) {
+                history.reset();
+                state.reset();
+            }
+        }
         const std::array output_weights{&output_};
-        auto output = Qwen4DenseMatrix::forward_group(output_weights, tree.gated, parents.size());
+        std::vector<std::vector<float>> output;
+        if (history && state) {
+            const auto resident = cuda_prepare_->tree_weights();
+            const Qwen4GdnTreeDeviceWeights tree_weights{resident.device, resident.convolution, resident.scale,
+                                                          resident.bias, cuda_gdn_->tree_norm(gdn_device_)};
+            const auto create = [&] { return std::make_unique<Qwen4GdnTreeResident>(
+                gdn_device_,key_heads_,dk_,value_heads_,value_width_,taps_,epsilon_,tree_weights); };
+            if (!tree_resident_) tree_resident_ = create();
+            try {
+                const auto projections = Qwen4DenseMatrix::project_host_batch_device(weights, flat, parents.size());
+                Qwen4GdnTreeDeviceResult resident_result;
+                try {
+                    resident_result = tree_resident_->run_device(parents, projections, history, state);
+                } catch (const Qwen4GdnTreePoolExhausted&) {
+                    tree_resident_ = create();
+                    resident_result = tree_resident_->run_device(parents, projections, history, state);
+                }
+                a_.wait_device_consumer(resident_result.gated);
+                const auto projected = Qwen4DenseMatrix::project_device_batch(output_weights, resident_result.gated, parents.size());
+                tree_resident_->wait_for_consumer(projected.front());
+                output = Qwen4CudaDense::read_device_group(projected);
+                tree = std::move(resident_result.states);
+            } catch (...) {
+                a_.synchronize_device();
+                if (tree_resident_) tree_resident_->synchronize();
+                output_.synchronize_device();
+                throw;
+            }
+        } else {
+            // Pool exhaustion preserves the pre-existing host fallback.
+            const auto projections = Qwen4DenseMatrix::forward_group(weights, flat, parents.size());
+            const auto history_host = cuda_prepare_->checkpoint();
+            const auto state_host = cuda_gdn_->checkpoint();
+            tree = qwen4_gdn_tree_host(gdn_device_, key_heads_, dk_, value_heads_, value_width_, taps_, epsilon_,
+                                       parents, projections, convolution_, a_log_, dt_bias_, norm_, history_host, state_host);
+            output = Qwen4DenseMatrix::forward_group(output_weights, tree.gated, parents.size());
+        }
         if (output.size() != 1 || output[0].size() != parents.size() * hidden_)
             throw std::runtime_error("invalid GDN tree output projection");
         std::vector<std::vector<float>> rows;

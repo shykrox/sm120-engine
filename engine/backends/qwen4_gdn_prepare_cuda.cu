@@ -275,6 +275,11 @@ void Qwen4CudaGdnPrepare::wait_for_consumer(Qwen4DeviceActivation consumer) {
           "wait for CUDA GDN prepared output consumer");
 }
 
+Qwen4GdnResidentPrepareWeights Qwen4CudaGdnPrepare::tree_weights() const {
+    const auto& w=*storage_;
+    return {w.device,w.weights,w.controls,w.controls+w.value_heads};
+}
+
 void Qwen4CudaGdnPrepare::synchronize_checked() {
     const auto& w = *storage_;
     DeviceScope current(w.device);

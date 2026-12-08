@@ -42,5 +42,6 @@ public:
     void wait_for_consumer(Qwen4DeviceActivation consumer);
     void synchronize() noexcept;
     void synchronize_checked();
+    const float* tree_norm(int device) const;
 };
 } // namespace sm120

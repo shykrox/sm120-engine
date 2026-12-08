@@ -8,6 +8,7 @@
 
 namespace sm120 {
 
+struct Qwen4GdnResidentPrepareWeights { int device; const float *convolution, *scale, *bias; };
 struct Qwen4CudaGdnPrepared {
     Qwen4DeviceActivation q, k, v, alpha, beta;
 };
@@ -38,6 +39,7 @@ public:
     // Drain queued preparation work before unwinding a token that failed to enqueue.
     void synchronize() noexcept;
     void synchronize_checked();
+    Qwen4GdnResidentPrepareWeights tree_weights() const;
 
     // Snapshots match the CPU representation: oldest tap first, Q then K then V.
     Qwen4DeviceSnapshotPtr checkpoint_device() const;

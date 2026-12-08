@@ -154,3 +154,4 @@ F023D6-GENERIC-GDN-PLE	cuda_kernel_specialist	Review	reports/fixes/f023d6.md	Tro
 F023D7-FULL-TREE	cuda_kernel_specialist	Review	reports/fixes/f023d7.md	Forward huit nœuds en lecture seule testé ; intégrer la tête résidente et qualifier les erreurs CUDA asynchrones
 F023D8-TREE-COMMIT	cuda_kernel_specialist	Review	reports/fixes/f023d8.md	Commit huit chemins et rollback testés ; qualifier panne CUDA réelle et QSA sur GPU0
 F023D8B-DDTREE-GENERATION	speculative_decoding_specialist	Review	reports/fixes/f023d8b.md	Génération réelle et restauration testées ; qualifier fautes GPU et répéter benchmarks alternés
+F023D9A-RESIDENT-TREE-GDN	cuda_kernel_specialist	Review	reports/fixes/f023d9a.md	GDN arborescent résident intégré ; compléter profils par couche et qualification longue des erreurs physiques

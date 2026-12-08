@@ -1,6 +1,7 @@
 #pragma once
 #include "qwen4_gdn_tree_prepare.cuh"
 #include "qwen4_device_snapshot.cuh"
+#include "qwen4_gdn_tree_host.hpp"
 #include <stdexcept>
 
 namespace sm120 {
@@ -65,7 +66,7 @@ public:
             wait_for_reuse(stream);
             auto recurrence=recurrent_snapshots_.save(device_,states+node*state_floats_,state_floats_*sizeof(float),stream);
             auto convolution=convolution_snapshots_.save(device_,history+node*history_floats_,history_floats_*sizeof(float),stream);
-            if(!recurrence||!convolution)throw std::runtime_error("GDN tree snapshot pool exhausted");
+            if(!recurrence||!convolution)throw Qwen4GdnTreePoolExhausted();
             mark_used(stream);
             return {std::move(recurrence),std::move(convolution)};
         } catch (...) {

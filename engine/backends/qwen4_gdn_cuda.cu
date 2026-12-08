@@ -324,6 +324,12 @@ void Qwen4CudaGdn::wait_for_consumer(Qwen4DeviceActivation consumer) {
     w.wait(static_cast<cudaEvent_t>(consumer.ready));
 }
 
+const float* Qwen4CudaGdn::tree_norm(int device) const {
+    const auto& w=*storage_;
+    if(device!=w.device || !w.gate_buffer)throw std::invalid_argument("invalid resident GDN norm owner");
+    return w.gate_buffer;
+}
+
 void Qwen4CudaGdn::synchronize_checked() {
     const auto& w = *storage_;
     DeviceScope current(w.device);

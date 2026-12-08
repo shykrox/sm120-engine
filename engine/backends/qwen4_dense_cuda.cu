@@ -352,6 +352,56 @@ std::vector<Qwen4DeviceActivation> Qwen4CudaDense::project_device_group(
     return result;
 }
 
+
+std::vector<Qwen4DeviceActivation> Qwen4CudaDense::project_device_batch(
+    std::span<const Qwen4CudaDense* const> matrices, Qwen4DeviceActivation input, size_t tokens) {
+    if(matrices.empty() || !matrices.front() || !tokens || tokens>64 || !input.data || !input.ready)
+        throw std::invalid_argument("invalid resident Q8 batch");
+    const auto& first=*matrices.front()->weights_;
+    if(input.device!=first.device || input.size!=first.columns*tokens)
+        throw std::invalid_argument("invalid resident Q8 batch input");
+    DeviceScope current(input.device);
+    auto reserve=[](float*& buffer,size_t& capacity,size_t count) {
+        if(capacity>=count)return;
+        float* replacement=nullptr;check(cudaMalloc(&replacement,count*sizeof(float)),"allocate resident Q8 batch");
+        if(buffer)cudaFree(buffer);buffer=replacement;capacity=count;
+    };
+    for(const auto* matrix:matrices) {
+        if(!matrix || matrix->weights_->device!=first.device || matrix->weights_->columns!=first.columns)
+            throw std::invalid_argument("incompatible resident Q8 batch matrices");
+        auto& w=*matrix->weights_;reserve(w.batch_output,w.output_capacity,w.rows*tokens);
+    }
+    std::vector<Qwen4DeviceActivation> output;output.reserve(matrices.size());
+    try {
+        check(cudaStreamWaitEvent(first.stream,static_cast<cudaEvent_t>(input.ready),0),"wait resident Q8 batch input");
+        for(const auto* matrix:matrices) {
+            const auto& w=*matrix->weights_;
+            launch_q8(w.codes,w.scales,input.data,w.batch_output,w.rows,w.columns,w.code_stride,w.scale_stride,tokens,first.stream);
+            check(cudaGetLastError(),"launch resident Q8 batch");
+            check(cudaEventRecord(w.output_ready,first.stream),"publish resident Q8 batch");
+            output.push_back({w.batch_output,w.rows*tokens,w.device,w.output_ready});
+        }
+    } catch(...) {cudaStreamSynchronize(first.stream);throw;}
+    return output;
+}
+std::vector<Qwen4DeviceActivation> Qwen4CudaDense::project_host_batch_device(
+    std::span<const Qwen4CudaDense* const> matrices,std::span<const float> input,size_t tokens) {
+    if(matrices.empty() || !matrices.front() || !tokens || tokens>64)
+        throw std::invalid_argument("invalid staged Q8 batch");
+    auto& first=*matrices.front()->weights_;
+    if(input.size()!=first.columns*tokens)throw std::invalid_argument("invalid staged Q8 batch input");
+    DeviceScope current(first.device);
+    if(first.input_capacity<input.size()) {
+        float* replacement=nullptr;check(cudaMalloc(&replacement,input.size_bytes()),"allocate staged Q8 batch input");
+        if(first.batch_input)cudaFree(first.batch_input);first.batch_input=replacement;first.input_capacity=input.size();
+    }
+    try {
+        check(cudaMemcpyAsync(first.batch_input,input.data(),input.size_bytes(),cudaMemcpyHostToDevice,first.stream),"stage Q8 batch input");
+        check(cudaEventRecord(first.output_ready,first.stream),"publish staged Q8 input");
+        return project_device_batch(matrices,{first.batch_input,input.size(),first.device,first.output_ready},tokens);
+    } catch(...) {cudaStreamSynchronize(first.stream);throw;}
+}
+
 std::vector<std::vector<float>> Qwen4CudaDense::read_device_group(
     std::span<const Qwen4DeviceActivation> outputs) {
     if (outputs.empty())

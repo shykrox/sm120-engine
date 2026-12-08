@@ -1,0 +1,183 @@
+{
+  "base": "c4794eb96406ee7ec8abf6c0cbdc11ae2b77a6a7",
+  "scope": "Warmed eight-node whole tree; runtime includes permitted host staging outside GDN",
+  "tree_forward_ms": {
+    "short": {
+      "host": [
+        196.459,
+        195.402,
+        195.933
+      ],
+      "resident": [
+        167.992,
+        168.496,
+        167.595
+      ]
+    },
+    "4096": {
+      "host": [
+        209.285,
+        200.221,
+        201.118
+      ],
+      "resident": [
+        173.009,
+        171.407,
+        172.65
+      ]
+    },
+    "8192": {
+      "host": [
+        209.753,
+        199.732,
+        200.395
+      ],
+      "resident": [
+        172.144,
+        174.575,
+        172.544
+      ]
+    }
+  },
+  "natural_128_decode_ms": {
+    "1": {
+      "host": [
+        3169.15,
+        3161.01,
+        3171.03
+      ],
+      "device": [
+        2463.98,
+        2466.16,
+        2468.77
+      ]
+    },
+    "2": {
+      "host": [
+        6562.77,
+        6567.19,
+        6518.43
+      ],
+      "device": [
+        5073.06,
+        5081.32,
+        5069.35
+      ]
+    },
+    "3": {
+      "host": [
+        4271.22,
+        4282.33,
+        4285.97
+      ],
+      "device": [
+        3368.13,
+        3348.05,
+        3355.37
+      ]
+    },
+    "4": {
+      "host": [
+        3018.98,
+        3024.66,
+        3013.77
+      ],
+      "device": [
+        2365.41,
+        2362.45,
+        2368.16
+      ]
+    }
+  },
+  "nsys": {
+    "host": {
+      "copies": {
+        "Host-to-Device": {
+          "count": 1528,
+          "bytes": 116189696
+        },
+        "Device-to-Host": {
+          "count": 1218,
+          "bytes": 109857760
+        },
+        "Device-to-Device": {
+          "count": 2850,
+          "bytes": 566241280
+        }
+      },
+      "runtime": {
+        "cudaEventSynchronize_v3020": 350,
+        "cudaFree_v3020": 530,
+        "cudaMalloc_v3020": 1010,
+        "cudaStreamSynchronize_v3020": 698
+      },
+      "physical_kernels": 9488,
+      "note": "P2P cannot be separated from device-to-device using recorded source/destination metadata"
+    },
+    "device": {
+      "copies": {
+        "Host-to-Device": {
+          "count": 1138,
+          "bytes": 30580736
+        },
+        "Device-to-Host": {
+          "count": 948,
+          "bytes": 28204000
+        },
+        "Device-to-Device": {
+          "count": 2910,
+          "bytes": 632104960
+        }
+      },
+      "runtime": {
+        "cudaEventSynchronize_v3020": 320,
+        "cudaFree_v3020": 140,
+        "cudaMalloc_v3020": 140,
+        "cudaStreamSynchronize_v3020": 548
+      },
+      "physical_kernels": 9488,
+      "note": "P2P cannot be separated from device-to-device using recorded source/destination metadata"
+    }
+  },
+  "vram_sampled_peak_MiB": {
+    "final-short": [
+      13687,
+      12398
+    ],
+    "device-chain-4096": [
+      13693,
+      12574
+    ],
+    "final-8192": [
+      13687,
+      12674
+    ],
+    "commit-errors": [
+      13851,
+      12480
+    ],
+    "memcheck-final": [
+      14175,
+      12810
+    ]
+  },
+  "validation": {
+    "variable_nodes_1_to_8_40_layers": {
+      "1": "pass",
+      "4096": "pass",
+      "8192": "pass"
+    },
+    "linear_and_branched": true,
+    "three_live_snapshot_pools": "pass",
+    "full_sequential_oracle_8_nodes": {
+      "1": "pass",
+      "4096": "pass",
+      "8192": "pass"
+    },
+    "commit_injections_short": "pass",
+    "compute_sanitizer_short": "0 errors",
+    "natural_128_ids_all_24_runs": "pass",
+    "target_draft_post_commit_injected_failure": "pass",
+    "target_draft_correction_injected_failure": "pass"
+  }
+}
