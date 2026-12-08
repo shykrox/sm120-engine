@@ -161,3 +161,4 @@ F023D9B3-OWNED-QSA	cuda_kernel_specialist	Review	reports/fixes/f023d9b3.md	Suffi
 F023D9B4-INTEGRATED-QSA	cuda_kernel_specialist	Review	reports/fixes/f023d9b4.md	Suffixes QSA propriétaires intégrés sous option ; diagnostics hôte via repli
 F023D9B5-PERSISTENT-QSA	cuda_kernel_specialist	Review	reports/fixes/f023d9b5.md	Pool QSA borné et workspaces persistants expérimentaux ; validation et mesures appariées documentées
 F023D9C-RESIDENT-BACKBONE	cuda_kernel_specialist	Review	reports/fixes/f023d9c.md	Backbone DDTree résident expérimental, snapshots des taps et dépendances P2P ; qualification documentée
+F023D9D-RESIDENT-TREE-HEAD	cuda_kernel_specialist	Review	reports/fixes/f023d9d.md	Tête Q6 DDTree résidente expérimentale et sélection compacte ; validation et mesures documentées

@@ -12,6 +12,7 @@
 
 #include <cfloat>
 #include <climits>
+#include <cstdlib>
 
 namespace sm120 {
 namespace {
@@ -292,6 +293,18 @@ struct ChooseBest {
     }
 };
 
+struct ReadShardCandidate {
+    const Candidate* local;
+    const Candidate* remote;
+    unsigned local_first;
+    unsigned remote_first;
+    __device__ Candidate operator()(unsigned index) const {
+        Candidate candidate = index ? *remote : *local;
+        if (candidate.row != missing_row) candidate.row += index ? remote_first : local_first;
+        return candidate;
+    }
+};
+
 } // namespace
 
 struct Qwen4CudaHead::Storage {
@@ -326,6 +339,10 @@ struct Qwen4CudaHead::Storage {
     float* batch_logits_read = nullptr;
     Candidate* batch_best = nullptr;
     Candidate* batch_best_read = nullptr;
+    Candidate *batch_peer_best = nullptr, *batch_global_best = nullptr;
+    void* batch_merge_scratch = nullptr;
+    size_t batch_merge_bytes = 0;
+    cudaEvent_t batch_reduced = nullptr;
     float* draft_input = nullptr;
     float* draft_logits = nullptr;
     float* draft_remote_logits = nullptr;
@@ -529,6 +546,8 @@ struct Qwen4CudaHead::Storage {
         }
         if (collapse_ready)
             cudaEventDestroy(collapse_ready);
+        if (batch_reduced) cudaEventDestroy(batch_reduced);
+        cudaFree(batch_peer_best); cudaFree(batch_global_best); cudaFree(batch_merge_scratch);
         if (logits_read)
             cudaFreeHost(logits_read);
         if (best_read)
@@ -831,8 +850,34 @@ std::vector<Qwen4CudaHeadResult> Qwen4CudaHead::evaluate_resident_batch(Qwen4Dev
                   "copy Qwen4 head batch activations to peer");
             other.launch_batch(count);
         }
-        w.read_batch_output(count, greedy);
-        other.read_batch_output(count, greedy);
+        const bool gpu_merge = greedy && (std::getenv("SM120_F023D9D_GPU_MERGE") || std::getenv("SM120_F023D9D_RESIDENT_HEAD"));
+        if (gpu_merge) {
+            if (!w.batch_peer_best) check(cudaMalloc(&w.batch_peer_best, head_batch_capacity*sizeof(Candidate)), "allocate peer head candidates");
+            if (!w.batch_global_best) check(cudaMalloc(&w.batch_global_best, head_batch_capacity*sizeof(Candidate)), "allocate global head candidates");
+            {
+                const DeviceScope receiving(other.device);
+                if (!other.batch_reduced) check(cudaEventCreateWithFlags(&other.batch_reduced, cudaEventDisableTiming), "create peer head event");
+                for (size_t t=0;t<count;++t) { size_t bytes=other.reduce_bytes; other.reduce(other.batch_output+t*other.rows,other.batch_best+t,other.reduce_scratch,bytes); }
+                check(cudaEventRecord(other.batch_reduced,other.stream), "publish peer head candidates");
+            }
+            for (size_t t=0;t<count;++t) { size_t bytes=w.reduce_bytes; w.reduce(w.batch_output+t*w.rows,w.batch_best+t,w.reduce_scratch,bytes); }
+            check(cudaStreamWaitEvent(w.stream,other.batch_reduced,0), "wait for peer head candidates");
+            check(cudaMemcpyPeerAsync(w.batch_peer_best,w.device,other.batch_best,other.device,count*sizeof(Candidate),w.stream), "copy peer head candidates");
+            auto input=thrust::make_transform_iterator(thrust::make_counting_iterator(0u), ReadShardCandidate{w.batch_best,w.batch_peer_best,static_cast<unsigned>(w.first_row),static_cast<unsigned>(other.first_row)});
+            if (!w.batch_merge_scratch) {
+                check(cub::DeviceReduce::Reduce(nullptr,w.batch_merge_bytes,input,w.batch_global_best,2,ChooseBest{},Candidate{},w.stream), "size head candidate merge");
+                check(cudaMalloc(&w.batch_merge_scratch,w.batch_merge_bytes), "allocate head candidate merge");
+            }
+            for (size_t t=0;t<count;++t) {
+                auto row=thrust::make_transform_iterator(thrust::make_counting_iterator(0u), ReadShardCandidate{w.batch_best+t,w.batch_peer_best+t,static_cast<unsigned>(w.first_row),static_cast<unsigned>(other.first_row)});
+                size_t bytes=w.batch_merge_bytes;
+                check(cub::DeviceReduce::Reduce(w.batch_merge_scratch,bytes,row,w.batch_global_best+t,2,ChooseBest{},Candidate{},w.stream), "merge head candidates on GPU");
+            }
+            check(cudaMemcpyAsync(w.batch_best_read,w.batch_global_best,count*sizeof(Candidate),cudaMemcpyDeviceToHost,w.stream), "read merged head candidates");
+        } else {
+            w.read_batch_output(count, greedy);
+            other.read_batch_output(count, greedy);
+        }
         const auto local_status = w.synchronize();
         const auto peer_status = other.synchronize();
         check(local_status, "finish local Qwen4 batch head");
@@ -841,7 +886,12 @@ std::vector<Qwen4CudaHeadResult> Qwen4CudaHead::evaluate_resident_batch(Qwen4Dev
             throw std::runtime_error("invalid Qwen4 head residual");
         for (size_t t = 0; t < count; ++t) {
             if (greedy) {
-                result[t].best = w.merge_best(other, w.batch_best_read[t], other.batch_best_read[t]);
+                if (gpu_merge) {
+                    const Candidate best=w.batch_best_read[t];
+                    if (best.nonfinite) throw std::runtime_error("non-finite Qwen4 logit");
+                    if (best.row==missing_row) throw std::logic_error("empty public vocabulary on CUDA");
+                    result[t].best=Qwen4CudaHeadBest{best.row,best.logit};
+                } else result[t].best = w.merge_best(other, w.batch_best_read[t], other.batch_best_read[t]);
             } else {
                 auto& logits = result[t].logits;
                 logits.resize(w.rows + other.rows);

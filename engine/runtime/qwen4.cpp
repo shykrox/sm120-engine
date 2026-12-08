@@ -508,6 +508,8 @@ static int run_f023c_dflash2(int argc,char** argv, bool tree_mode=false) {
     sm120::Qwen4CudaDflash2 draft(pack,weights,dc,left,right,input.size()+count+8,0);
     F023cTap tap(draft);graph.set_attention_tap(&tap);
     const bool resident_head=std::getenv("SM120_F023C2_RESIDENT_HEAD") != nullptr;
+    if (tree_mode && std::getenv("SM120_F023D9D_RESIDENT_HEAD") && !resident_head)
+        throw std::logic_error("F023D9D requires SM120_F023C2_RESIDENT_HEAD");
 #ifndef SM120_F019C_DEVICE_CHAIN
     if (resident_head) throw std::logic_error("F023C2 requires the resident multi-token chain");
 #endif
@@ -538,14 +540,35 @@ static int run_f023c_dflash2(int argc,char** argv, bool tree_mode=false) {
     if (tree_mode) {
         struct TreeHead {
             F023c2TargetProjector& projector;
-            std::vector<float> forward(const std::vector<float>& input) { return projector(input).full; }
-        } tree_head{project};
-        auto choose=[&](const std::vector<float>& row){return uint64_t(policy.greedy(row));};
+            sm120::Qwen4TokenPolicy& policy;
+            F023c2Logits forward(const std::vector<float>& input) { return projector(input); }
+            F023c2Logits from_full(const std::vector<float>& input) { return {input,std::nullopt}; }
+            F023c2Logits from_prediction(uint64_t id) { return {{},id}; }
+            uint64_t greedy_full(const std::vector<float>& input) { return uint64_t(policy.greedy(input)); }
+#ifdef SM120_F019C_DEVICE_CHAIN
+            bool resident_tree_enabled() const { return projector.enabled && std::getenv("SM120_F023D9D_RESIDENT_HEAD"); }
+            auto resident_tree_batch(sm120::Qwen4DeviceActivation input, size_t count, bool diagnostic) {
+                auto result=projector.owner.evaluate_resident_batch(input,count,projector.peer,!diagnostic);
+                ++projector.resident_batches;
+                return result;
+            }
+            F023c2Logits resident_single(sm120::Qwen4DeviceActivation input) {
+                auto result=projector.owner.evaluate_resident_batch(input,1,projector.peer,true);
+                if (result.size()!=1 || !result.front().best) throw std::runtime_error("missing resident head prediction");
+                return {{},result.front().best->id};
+            }
+#endif
+        } tree_head{project,policy};
+        auto choose=[&](const F023c2Logits& row){return row.best ? *row.best : uint64_t(policy.greedy(row.full));};
         auto result=sm120::qwen4_generate_ddtree(graph,draft,input,count,tree_head,choose,stop);
         std::cout << "{\"backend\":\"f023d8b-experimental-ddtree\",\"token_ids\":";array(input);
         std::cout << ",\"generated_ids\":";array(result.ids);
         std::cout << ",\"cycles\":" << result.cycles << ",\"proposed\":" << result.proposed
                   << ",\"accepted\":" << result.accepted << ",\"nonlinear_cycles\":" << result.nonlinear_cycles << ",\"emitted_in_cycles\":" << result.emitted_in_cycles
+#ifdef SM120_F019C_DEVICE_CHAIN
+                  << ",\"resident_tree_head\":" << (tree_head.resident_tree_enabled() ? "true" : "false")
+                  << ",\"resident_head_batches\":" << resident_batches
+#endif
                   << ",\"draft_ms\":" << result.draft_ms << ",\"tree_ms\":" << result.tree_ms << ",\"forward_ms\":" << result.forward_ms
                   << ",\"commit_ms\":" << result.commit_ms << ",\"maintenance_ms\":" << result.maintenance_ms
                   << ",\"decode_ms\":" << result.decode_ms << "}\n";

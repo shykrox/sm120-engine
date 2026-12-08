@@ -962,7 +962,8 @@ public:
         typename Ple::TreeResult ple_result;
     };
 
-    ThreeGdnTreeResult tree_prefix_layers(std::span<const int> parents, std::span<const uint64_t> tokens, size_t count) {
+    ThreeGdnTreeResult tree_prefix_layers(std::span<const int> parents, std::span<const uint64_t> tokens, size_t count,
+                                         std::function<void(Qwen4DeviceActivation)> final_consumer = {}) {
         validate_cache_position();
         if (!count || count > layers_.size() || tokens.empty() || tokens.size() > 8 || !ple_ || ple_layer_ >= count)
             throw std::invalid_argument("three GDN tree layers and PLE required");
@@ -1004,7 +1005,11 @@ public:
                 inputs.clear();
             } else inputs = result.layers.back().residuals;
         }
-        if (resident_owner && result.layers.back().residuals.empty())
+        if (final_consumer) {
+            if (!resident_owner || !resident.data || !resident.ready) throw std::logic_error("resident tree head requires device chain");
+            final_consumer(resident);
+        }
+        if (!final_consumer && resident_owner && result.layers.back().residuals.empty())
             result.layers.back().residuals = resident_owner->download_resident_batch(resident);
         for (auto& layer : result.layers) layer.resident_residual = {};
         return result;
@@ -1013,6 +1018,7 @@ public:
     struct FullTreeResult {
         ThreeGdnTreeResult tree;
         std::vector<std::vector<float>> logits;
+        std::vector<uint64_t> predictions;
     };
 
     // Head is supplied by the caller so the qualified reference or resident
@@ -1026,6 +1032,44 @@ public:
         for (const auto& residual : result.tree.layers.back().residuals)
             result.logits.push_back(head.forward(residual));
         return result;
+    }
+
+    template<class Head>
+    FullTreeResult tree_forward_resident(std::span<const int> parents, std::span<const uint64_t> tokens,
+                                         Head& owner, Head& peer, bool greedy) {
+        if (layers_.size() != total_layers_) throw std::logic_error("full tree forward requires every model layer");
+        std::vector<std::vector<float>> logits;
+        std::vector<uint64_t> predictions;
+        auto tree = tree_prefix_layers(parents, tokens, layers_.size(), [&](Qwen4DeviceActivation input) {
+            auto results = owner.evaluate_resident_batch(input, tokens.size(), peer, greedy);
+            if (results.size() != tokens.size()) throw std::runtime_error("invalid resident tree head result count");
+            for (auto& result : results) {
+                if (greedy) {
+                    if (!result.best) throw std::runtime_error("resident tree head has no public token");
+                    predictions.push_back(result.best->id);
+                } else logits.push_back(std::move(result.logits));
+            }
+        });
+        return {std::move(tree), std::move(logits), std::move(predictions)};
+    }
+
+    template<class Head>
+    FullTreeResult tree_forward_compact(std::span<const int> parents, std::span<const uint64_t> tokens,
+                                        Head& head, bool diagnostic) {
+        std::vector<std::vector<float>> logits;
+        std::vector<uint64_t> predictions;
+        auto tree = tree_prefix_layers(parents, tokens, layers_.size(), [&](Qwen4DeviceActivation input) {
+            auto results = head.resident_tree_batch(input, tokens.size(), diagnostic);
+            if (results.size() != tokens.size()) throw std::runtime_error("invalid resident tree head result count");
+            for (auto& result : results) {
+                if (diagnostic) logits.push_back(std::move(result.logits));
+                else {
+                    if (!result.best) throw std::runtime_error("resident tree head has no public token");
+                    predictions.push_back(result.best->id);
+                }
+            }
+        });
+        return {std::move(tree), std::move(logits), std::move(predictions)};
     }
 
 
@@ -1062,13 +1106,15 @@ public:
         struct DeviceTap { Qwen4DeviceSnapshotPtr snapshot; size_t row = 0; size_t width = 0; };
         std::vector<uint64_t> tokens;
         std::vector<std::vector<float>> logits;
+        std::vector<uint64_t> predictions;
         // Per accepted position, the five true DFlash2 source layers.
         std::vector<std::array<std::vector<float>, 5>> taps;
         std::vector<std::array<DeviceTap, 5>> device_taps;
     };
 
     template<class Head>
-    TreeTransaction begin_tree_transaction(std::span<const int> parents, std::span<const uint64_t> tokens, Head& head) {
+    TreeTransaction begin_tree_transaction(std::span<const int> parents, std::span<const uint64_t> tokens, Head& head,
+                                           bool diagnostic = false) {
         if (!resident_residual_ || !device_route_ || layers_.size() != total_layers_)
             throw std::invalid_argument("tree transaction requires a complete resident graph");
         for (const auto& layer : layers_)
@@ -1078,7 +1124,12 @@ public:
                 throw std::invalid_argument("tree transaction requires resident QSA and GDN states");
         auto saved = checkpoint();
         try {
-            auto result = tree_forward(parents, tokens, head);
+            auto result = [&] {
+                if constexpr (requires { head.resident_tree_enabled(); head.resident_tree_batch(Qwen4DeviceActivation{}, size_t{}, bool{}); }) {
+                    if (head.resident_tree_enabled()) return tree_forward_compact(parents, tokens, head, diagnostic);
+                }
+                return tree_forward(parents, tokens, head);
+            }();
             return TreeTransaction(this, position_, transaction_revision_, {parents.begin(), parents.end()},
                                    {tokens.begin(), tokens.end()}, std::move(saved), std::move(result));
         } catch (...) {
@@ -1115,7 +1166,8 @@ public:
         constexpr std::array<size_t, 5> tap_layers{20,24,28,32,36};
         for (size_t node : path) {
             published.tokens.push_back(tx.tokens_[node]);
-            published.logits.push_back(tx.result_.logits[node]);
+            if (!tx.result_.logits.empty()) published.logits.push_back(tx.result_.logits[node]);
+            if (!tx.result_.predictions.empty()) published.predictions.push_back(tx.result_.predictions[node]);
             std::array<std::vector<float>,5> taps;
             std::array<typename TreeCommitResult::DeviceTap,5> device_taps;
             for (size_t i=0;i<tap_layers.size();++i) {
@@ -1421,6 +1473,15 @@ public:
         ++position_;
         failed_ = false;
         return output;
+    }
+#endif
+
+#ifdef SM120_QWEN4_CUDA
+    // The returned view is borrowed until the next mutation of the graph.
+    Qwen4DeviceActivation last_resident_output() {
+        if (!resident_residual_ || layers_.empty() || failed_ || !position_)
+            throw std::logic_error("resident target output unavailable");
+        return layers_.back()->block.cuda_residual().residual_device();
     }
 #endif
 

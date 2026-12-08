@@ -229,3 +229,7 @@ Un pool expérimental de quatre suffixes et des buffers de travail QSA réutilis
 ## F023D9C — backbone DDTree résident
 
 Une variante expérimentale conserve les résidus entre couches sur GPU, utilise les projections GDN/QSA depuis HC et porte les taps acceptés par des snapshots GPU propriétaires. La PLE et la tête restent sur leurs frontières historiques ; le [rapport](reports/fixes/f023d9c.md) décrit les mesures, le repli et les limites de qualification.
+
+## F023D9D — tête DDTree résidente
+
+La variante expérimentale transmet les résidus arborescents à la tête Q6 groupée et fusionne les candidats des deux shards sur GPU. Les prédictions compactes alimentent le vérificateur ; le [rapport](reports/fixes/f023d9d.md) précise les validations, mesures et limites.

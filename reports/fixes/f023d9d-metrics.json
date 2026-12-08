@@ -1,0 +1,193 @@
+{
+  "status": "experimental",
+  "profile": {
+    "base": {
+      "copies": {
+        "Host-to-Device": {
+          "count": 32,
+          "bytes": 655360
+        },
+        "Device-to-Host": {
+          "count": 112,
+          "bytes": 8473248
+        },
+        "Device-to-Device": {
+          "count": 5155,
+          "bytes": 669143040
+        },
+        "Peer-to-Peer": {
+          "count": 304,
+          "bytes": 9961472
+        }
+      },
+      "api": {
+        "cudaMemcpyPeerAsync_v4000": 304,
+        "cudaStreamSynchronize_v3020": 78
+      },
+      "physical_kernels": 7506
+    },
+    "resident": {
+      "copies": {
+        "Host-to-Device": {
+          "count": 16,
+          "bytes": 524288
+        },
+        "Device-to-Host": {
+          "count": 90,
+          "bytes": 264964
+        },
+        "Device-to-Device": {
+          "count": 5155,
+          "bytes": 669143040
+        },
+        "Peer-to-Peer": {
+          "count": 306,
+          "bytes": 10027104
+        }
+      },
+      "api": {
+        "cudaMemcpyPeerAsync_v4000": 306,
+        "cudaStreamSynchronize_v3020": 63
+      },
+      "physical_kernels": 7535
+    }
+  },
+  "profile_scope": "one warmed 40-layer 8-node tree forward, includes target head; HC P2P residuals explicitly counted 304 / 9961472 bytes",
+  "forward_paired_ms": {
+    "1": {
+      "base": [
+        135.325,
+        135.373,
+        135.453
+      ],
+      "resident": [
+        121.022,
+        121.012,
+        121.208
+      ]
+    },
+    "4096": {
+      "base": [
+        141.356,
+        141.099,
+        141.302
+      ],
+      "resident": [
+        126.677,
+        126.485,
+        126.643
+      ]
+    },
+    "8192": {
+      "base": [
+        141.538,
+        141.685,
+        141.61
+      ],
+      "resident": [
+        127.001,
+        126.88,
+        126.872
+      ]
+    }
+  },
+  "validation": {
+    "tree_nodes_1_to_8_logits_bits_and_greedy": [
+      1,
+      4096,
+      8192
+    ],
+    "three_concurrent_transactions": [
+      1,
+      4096,
+      8192
+    ],
+    "p2p_candidate_merge_both_gpus": "PASS",
+    "target_draft_rollback_tap_and_correction": "PASS",
+    "head_exception_rollback": "PASS",
+    "forced_eos": "PASS",
+    "compute_sanitizer_head_errors": 0,
+    "diagnostic_generation_128_logits": "PASS"
+  },
+  "head_ms": {
+    "1": {
+      "serial": [
+        0.810074,
+        0.813171,
+        0.81283
+      ],
+      "compact": [
+        0.785067,
+        0.772253,
+        0.797371
+      ]
+    },
+    "2": {
+      "serial": [
+        1.62704,
+        1.62764,
+        1.63037
+      ],
+      "compact": [
+        1.07724,
+        1.05242,
+        1.04833
+      ]
+    },
+    "4": {
+      "serial": [
+        3.27393,
+        3.27143,
+        3.2445
+      ],
+      "compact": [
+        1.61884,
+        1.58526,
+        1.61282
+      ]
+    },
+    "8": {
+      "serial": [
+        6.4869,
+        6.51783,
+        6.53607
+      ],
+      "compact": [
+        2.70408,
+        2.69191,
+        2.72984
+      ]
+    }
+  },
+  "vram_mib_sampled": {
+    "generation_base": [
+      14133,
+      12570
+    ],
+    "generation_resident": [
+      14137,
+      12574
+    ],
+    "profile_base": [
+      13135,
+      12448
+    ],
+    "profile_resident": [
+      13139,
+      12452
+    ],
+    "scope": "NVML samples; includes entire process",
+    "head_short_final": [
+      13841,
+      12620
+    ],
+    "head_4096_final": [
+      13879,
+      12914
+    ],
+    "head_8192_final": [
+      14223,
+      13192
+    ]
+  }
+}

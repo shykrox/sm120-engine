@@ -29,7 +29,13 @@ Qwen4TreeGeneration qwen4_generate_ddtree(Graph& target, Draft& draft, std::span
         try { wide=target.step(id); } catch(...) { target.restore(saved); draft.discard_uncommitted(p); throw; }
     }
     draft.synchronize_prefix(target.position());
-    auto logits=head.forward(wide);
+    auto project_current=[&](const std::vector<float>& residual) {
+        if constexpr (requires { head.resident_tree_enabled(); head.resident_single(target.last_resident_output()); }) {
+            if (head.resident_tree_enabled() && !capture_logits) return head.resident_single(target.last_resident_output());
+        }
+        return head.forward(residual);
+    };
+    auto logits=project_current(wide);
     const auto decode_start=Clock::now();
     constexpr std::array<size_t,5> boundaries{20,24,28,32,36};
     while(out.ids.size()<count) {
@@ -37,7 +43,7 @@ Qwen4TreeGeneration qwen4_generate_ddtree(Graph& target, Draft& draft, std::span
         auto root=target.checkpoint();
         try {
             if(stop(anchor) || count-out.ids.size()<8) {
-                auto next=target.step(anchor); auto next_logits=head.forward(next);
+                auto next=target.step(anchor); auto next_logits=project_current(next);
                 draft.commit_prefix(target.position());
                 if(capture_logits) out.emitted_logits.push_back(logits);
                 out.ids.push_back(anchor); logits=std::move(next_logits);
@@ -65,10 +71,15 @@ Qwen4TreeGeneration qwen4_generate_ddtree(Graph& target, Draft& draft, std::span
                 parents.push_back(i ? int(tree.nodes[i].parent) : -1);
                 tokens.push_back(tree.nodes[i].token);
             }
-            at=Clock::now(); auto tx=target.begin_tree_transaction(parents,tokens,head);
+            at=Clock::now(); auto tx=target.begin_tree_transaction(parents,tokens,head,capture_logits);
             out.forward_ms+=ms(at,Clock::now());
             std::vector<uint64_t> predictions;
-            for(const auto& row:tx.result().logits) predictions.push_back(greedy(row));
+            if (!tx.result().predictions.empty()) predictions=tx.result().predictions;
+            else for(const auto& row:tx.result().logits) {
+                if constexpr (requires { greedy(row); }) predictions.push_back(greedy(row));
+                else if constexpr (requires { head.greedy_full(row); }) predictions.push_back(head.greedy_full(row));
+                else predictions.push_back(greedy(head.from_full(row)));
+            }
             auto selected=speculative::select_tree_greedy(tree.nodes,anchor,predictions,stop);
             if(selected.path.empty()) throw std::logic_error("target rejected its own anchor");
             at=Clock::now(); auto committed=target.commit_tree_preserving_ancestor(tx,selected.path,root);
@@ -95,7 +106,16 @@ Qwen4TreeGeneration qwen4_generate_ddtree(Graph& target, Draft& draft, std::span
                 }
             draft.commit_prefix(target.position());
             out.maintenance_ms+=ms(at,Clock::now());
-            auto next_logits=tx.result().logits[selected.path.back()];
+            auto next_logits=[&]() -> decltype(logits) {
+                if (!tx.result().predictions.empty()) {
+                    if constexpr (requires { head.from_prediction(uint64_t{}); })
+                        return head.from_prediction(tx.result().predictions[selected.path.back()]);
+                    else throw std::logic_error("head cannot consume compact tree prediction");
+                }
+                if constexpr (requires { head.from_full(tx.result().logits[selected.path.back()]); })
+                    return head.from_full(tx.result().logits[selected.path.back()]);
+                else return tx.result().logits[selected.path.back()];
+            }();
             auto publish=std::move(committed.tokens);
             std::vector<std::vector<float>> published_logits;
             if(capture_logits) {
@@ -105,7 +125,7 @@ Qwen4TreeGeneration qwen4_generate_ddtree(Graph& target, Draft& draft, std::span
             }
             if(!selected.stopped && selected.correction) {
                 auto corrected=target.step(*selected.correction);
-                next_logits=head.forward(corrected);
+                next_logits=project_current(corrected);
                 at=Clock::now(); draft.commit_prefix(target.position()); out.maintenance_ms+=ms(at,Clock::now());
                 if(capture_logits) published_logits.push_back(tx.result().logits[selected.path.back()]);
                 publish.push_back(*selected.correction);
