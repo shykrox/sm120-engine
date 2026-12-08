@@ -388,17 +388,28 @@ struct Qwen4CudaQsaCache::OwnedStorage {
     uint64_t version = 0;
     size_t prefix = 0, nodes = 0;
     std::array<int, 8> parents{};
-    void *keys = nullptr, *values = nullptr, *pools = nullptr, *raw = nullptr, *invalid = nullptr;
+    void *keys = nullptr, *values = nullptr, *pools = nullptr, *raw = nullptr, *invalid = nullptr, *gated = nullptr;
+    size_t gated_size = 0;
     cudaEvent_t ready = nullptr;
     ~OwnedStorage() {
         int prior = 0;
         if (cudaGetDevice(&prior) != cudaSuccess || cudaSetDevice(device) != cudaSuccess) return;
         if (ready) cudaEventSynchronize(ready);
-        cudaFree(keys); cudaFree(values); cudaFree(pools); cudaFree(raw); cudaFree(invalid);
+        cudaFree(keys); cudaFree(values); cudaFree(pools); cudaFree(raw); cudaFree(invalid); cudaFree(gated);
         if (ready) cudaEventDestroy(ready);
         cudaSetDevice(prior);
     }
 };
+
+bool Qwen4CudaQsaCache::OwnedTreeSuffix::matches(size_t prefix, std::span<const int> parents) const noexcept {
+    return storage_ && storage_->prefix == prefix && parents.size() == storage_->nodes &&
+           std::equal(parents.begin(), parents.end(), storage_->parents.begin());
+}
+
+Qwen4DeviceActivation Qwen4CudaQsaCache::OwnedTreeSuffix::gated() const {
+    if (!storage_ || !storage_->gated || !storage_->ready) throw std::logic_error("missing QSA gated activation");
+    return {static_cast<const float*>(storage_->gated), storage_->gated_size, storage_->device, storage_->ready};
+}
 
 Qwen4CudaQsaCache::Qwen4CudaQsaCache(int device, Shape s) : storage_(std::make_unique<Storage>(device, s)) {
     if (!s.capacity || s.capacity > (1u << 24) || !s.heads || s.heads > 64 || !s.kv_heads ||
@@ -566,6 +577,8 @@ Qwen4CudaQsaCache::TreeHostResult Qwen4CudaQsaCache::tree_forward_impl(
             saved->pools = transfer(workspace.prepared.pools);
             saved->raw = transfer(workspace.prepared.raw_index);
             saved->invalid = transfer(workspace.prepared.invalid);
+            saved->gated = transfer(workspace.output);
+            saved->gated_size = n * qw;
             saved->ready = std::exchange(scratch.ready, nullptr);
             owned->storage_ = std::move(saved);
             return host;
@@ -686,6 +699,20 @@ void Qwen4CudaQsaCache::finish_tree_read(Qwen4QsaTreePrefixView view, void* cons
           "join CUDA QSA tree reader");
     w.tree_borrowed=false;
     ++w.tree_epoch;
+}
+
+void Qwen4CudaQsaCache::validate_tree_owned(const OwnedTreeSuffix& suffix, size_t prefix,
+                                                std::span<const int> parents, std::span<const size_t> path) const {
+    const auto& w = *storage_; const auto saved = suffix.storage_;
+    if (!saved || saved->identity.lock() != w.tree_identity || saved->owner != &w ||
+        saved->device != w.device || saved->version != w.tree_version || w.tree_borrowed ||
+        !saved->ready || !suffix.matches(prefix, parents) || path.empty() ||
+        path.size() > saved->nodes || path[0] != 0 || prefix > w.shape.capacity ||
+        path.size() > w.shape.capacity - prefix)
+        throw std::invalid_argument("stale or foreign owned QSA suffix");
+    for (size_t i = 0; i < path.size(); ++i)
+        if (path[i] >= saved->nodes || (i && saved->parents[path[i]] != int(path[i-1])))
+            throw std::invalid_argument("invalid owned QSA commit ancestry");
 }
 
 void Qwen4CudaQsaCache::commit_tree_owned(const OwnedTreeSuffix& suffix, std::span<const size_t> path) {

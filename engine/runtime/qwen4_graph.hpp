@@ -1002,13 +1002,20 @@ public:
         }
         tx.used_ = true;
         if (path.empty()) return published;
+        for (size_t i = 0; i < layers_.size(); ++i) {
+            auto& layer = *layers_[i]; auto& suffix = tx.result_.tree.layers[i].qsa_suffix;
+            if (layer.qsa && suffix.owned) layer.qsa->validate_tree_owned(tx.parents_, path, suffix.owned);
+        }
         failed_ = true;
         try {
             const size_t last = path.back();
             for (size_t i=0;i<layers_.size();++i) {
                 auto& layer=*layers_[i];
                 auto& tree=tx.result_.tree.layers[i];
-                if (layer.qsa) layer.qsa->commit_tree_host(tx.parents_, path, tree.qsa_suffix);
+                if (layer.qsa) {
+                    if (tree.qsa_suffix.owned) layer.qsa->commit_tree_owned(tx.parents_, path, tree.qsa_suffix.owned);
+                    else layer.qsa->commit_tree_host(tx.parents_, path, tree.qsa_suffix);
+                }
                 else {
                     layer.block.cuda_recurrence()->restore_device(tree.recurrent.at(last));
                     layer.block.cuda_gdn_prepare()->restore_device(tree.convolution.at(last));

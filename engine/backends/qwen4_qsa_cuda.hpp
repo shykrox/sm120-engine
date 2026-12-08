@@ -51,16 +51,22 @@ public:
     class OwnedTreeSuffix {
         friend class Qwen4CudaQsaCache;
         std::shared_ptr<OwnedStorage> storage_;
+    public:
+        Qwen4DeviceActivation gated() const;
+        bool matches(size_t prefix, std::span<const int> parents) const noexcept;
+        explicit operator bool() const noexcept { return bool(storage_); }
     };
     OwnedTreeSuffix tree_forward_owned(size_t prefix, std::span<const int> parents,
                                        std::span<const size_t> positions,
                                        std::span<const Qwen4DeviceActivation> projections);
+    void validate_tree_owned(const OwnedTreeSuffix& suffix, size_t prefix, std::span<const int> parents, std::span<const size_t> path) const;
     void commit_tree_owned(const OwnedTreeSuffix& suffix, std::span<const size_t> path);
     struct TreeHostResult {
         std::vector<float> gated, raw_index;
         std::vector<uint16_t> keys, values, pools;
         std::vector<unsigned> selected_blocks;
         size_t selected_stride = 0;
+        OwnedTreeSuffix owned;
     };
     TreeHostResult tree_forward_host(size_t prefix, std::span<const int> parents,
                                     std::span<const size_t> positions,

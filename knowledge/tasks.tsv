@@ -158,3 +158,4 @@ F023D9A-RESIDENT-TREE-GDN	cuda_kernel_specialist	Review	reports/fixes/f023d9a.md
 F023D9B-RESIDENT-TREE-QSA	cuda_kernel_specialist	Review	reports/fixes/f023d9b.md	Projections QSA device intégrées ; workspaces et commit des suffixes encore sur hôte
 F023D9B2-QSA-SUFFIX	cuda_kernel_specialist	Review	reports/fixes/f023d9b2.md	Version du préfixe ajoutée ; suffixes propriétaires, pool et commit direct non implémentés
 F023D9B3-OWNED-QSA	cuda_kernel_specialist	Review	reports/fixes/f023d9b3.md	Suffixe QSA propriétaire et commit direct testés sur les deux GPU ; intégration au graphe hors périmètre
+F023D9B4-INTEGRATED-QSA	cuda_kernel_specialist	Review	reports/fixes/f023d9b4.md	Suffixes QSA propriétaires intégrés sous option ; diagnostics hôte via repli

@@ -776,3 +776,17 @@ $(BUILD)/qwen4-f023d9b3-contract.o: tests/qwen4_f023d9b3_contract.cpp backends/q
 $(BUILD)/test-qwen4-f023d9b3-real: tests/qwen4_f023d9b3_real.cu backends/qwen4_qsa_cuda.cu backends/qwen4_dense_cuda.cu backends/qwen4_qsa_tree_forward.cuh backends/qwen4_qsa_tree_prepare.cuh backends/qwen4_qsa_tree_sparse.cuh backends/qwen4_qsa_tree_attention.cuh backends/qwen4_qsa_cuda.hpp
 	mkdir -p $(BUILD)
 	$(NVCC) -std=c++20 -O3 -arch=sm_120 -DSM120_QWEN4_CUDA -DSM120_F007_QSA_TRACE -DSM120_F019_CACHE_TRACE -Xcompiler=-fopenmp tests/qwen4_f023d9b3_real.cu backends/qwen4_qsa_cuda.cu backends/qwen4_dense_cuda.cu -lcublas -o $@
+
+$(BUILD)/qwen4-f023d9b4-commit.o: tests/qwen4_f023d9b4_commit.cpp $(wildcard runtime/qwen4_*.hpp)
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) $(QWEN4_PROFILE_FLAGS) -DSM120_QWEN4_CUDA -DSM120_F007_TEST -c $< -o $@
+
+$(BUILD)/test-qwen4-f023d9b4-commit: $(BUILD)/qwen4-head-cuda.o $(BUILD)/qwen4-gdn-tree-host.o $(BUILD)/qwen4-f023d9b4-commit.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-gdn-prepare-cuda.o $(BUILD)/qwen4-experts-cuda.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o
+	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@
+
+$(BUILD)/qwen4-f023d9b4-variable40.o: tests/qwen4_f023d9b4_variable40.cpp $(wildcard runtime/qwen4_*.hpp)
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) $(QWEN4_PROFILE_FLAGS) -DSM120_QWEN4_CUDA -DSM120_F007_TEST -c $< -o $@
+
+$(BUILD)/test-qwen4-f023d9b4-variable40: $(BUILD)/qwen4-gdn-tree-host.o $(BUILD)/qwen4-f023d9b4-variable40.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-gdn-prepare-cuda.o $(BUILD)/qwen4-experts-cuda.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o
+	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@

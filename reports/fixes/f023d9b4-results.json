@@ -1,0 +1,20 @@
+{
+  "base": "e5b01d72a8c1852add3d4a4ed15f8ebe5bf2ec63",
+  "mode": "SM120_F023D9B4_OWNED=1; historical fallback remains default",
+  "forward_variable_nodes_1_to_8": {
+    "1": "pass",
+    "2050": "pass",
+    "4096": "pass",
+    "8192": "pass"
+  },
+  "eight_node_commit_and_continuation": {
+    "1": "pass",
+    "2050": "pass",
+    "4096": "pass",
+    "8192": "pass"
+  },
+  "three_live_transactions_short": "pass",
+  "greedy_generation_128_short": "pass on final binary",
+  "draft_error_recovery_short": "capture and correction failures pass on final binary",
+  "memcheck_final": "pass; 0 errors"
+}

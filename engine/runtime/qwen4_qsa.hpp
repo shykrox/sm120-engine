@@ -516,8 +516,21 @@ public:
             const auto used = std::span(weights).first(sparse ? weights.size() : weights.size() - 1);
             try {
                 auto projections = Qwen4DenseMatrix::project_host_batch_device(used, flat, inputs.size());
+                if (std::getenv("SM120_F023D9B4_OWNED")) {
+                    result.owned = cuda_cache_->tree_forward_owned(size(), parents, positions, projections);
+                    const std::array out_weights{&output_};
+                    const auto output = Qwen4DenseMatrix::project_device_batch(out_weights, result.owned.gated(), inputs.size());
+                    auto rows = Qwen4CudaDense::read_device_group(output);
+                    if (rows.size() != 1 || rows[0].size() != inputs.size() * hidden_)
+                        throw std::runtime_error("invalid owned QSA projection");
+                    std::vector<std::vector<float>> outputs;
+                    for (size_t i = 0; i < inputs.size(); ++i)
+                        outputs.emplace_back(rows[0].begin() + i * hidden_, rows[0].begin() + (i + 1) * hidden_);
+                    return {std::move(outputs), std::move(result)};
+                }
                 result = cuda_cache_->tree_forward_device(size(), parents, positions, projections);
             } catch (...) {
+                output_.synchronize_device();
                 query_.synchronize_device();
                 cuda_cache_->synchronize();
                 throw;
@@ -557,6 +570,19 @@ public:
         cuda_position_+=path.size();
         device_selection_current_=false;
         pending_index_host_current_=false;
+    }
+
+    void validate_tree_owned(std::span<const int> parents, std::span<const size_t> path, const Qwen4CudaQsaCache::OwnedTreeSuffix& suffix) const {
+        if (!resident_ || !cuda_cache_) throw std::logic_error("QSA tree commit requires resident cache");
+        cuda_cache_->validate_tree_owned(suffix, cuda_position_, parents, path);
+    }
+
+    void commit_tree_owned(std::span<const int> parents, std::span<const size_t> path, const Qwen4CudaQsaCache::OwnedTreeSuffix& suffix) {
+        if (!resident_ || !cuda_cache_ || !suffix.matches(cuda_position_, parents)) throw std::logic_error("QSA tree commit requires resident cache");
+        cuda_cache_->commit_tree_owned(suffix, path);
+        cuda_position_ += path.size();
+        device_selection_current_ = false;
+        pending_index_host_current_ = false;
     }
 
     void commit_tree_host(std::span<const int> parents, std::span<const size_t> path,

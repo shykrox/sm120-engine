@@ -217,3 +217,7 @@ Une génération de contenu distincte de l'époque des prêts est testée sur le
 ## F023D9B3 — suffixes QSA propriétaires
 
 Le backend QSA possède les suffixes et les commet directement après contrôle de la version originale. Les tests GPU0/GPU1 utilisent le forward réel ; l'intégration au graphe reste hors périmètre. [Rapport](reports/fixes/f023d9b3.md)
+
+## F023D9B4 — suffixes QSA propriétaires intégrés
+
+Le mode expérimental `SM120_F023D9B4_OWNED=1` raccorde le forward et le commit GPU aux 40 couches ; le repli F023D9B reste disponible. Voir le [rapport](reports/fixes/f023d9b4.md) pour les validations et leurs limites.
