@@ -177,3 +177,7 @@ Préparation et récurrence GDN testées localement sur les 30 couches et les de
 ## F023D3 — intégration DDTree encore ouverte
 
 Les snapshots GDN par nœud sont testés, mais la publication atomique et le forward DDTree sur 40 couches ne sont pas intégrés. [Rapport](reports/fixes/f023d3.md)
+
+## F023D4 — staging HC réel, forward DDTree ouvert
+
+Les entrées HC couche 0 sont accessibles et vérifiées en lecture seule ; le GDN par branche et le forward arborescent complet restent à intégrer. [Rapport](reports/fixes/f023d4.md)

@@ -1,0 +1,30 @@
+{
+  "base": "d1472023bbd99d327ffbaa9e21c94dce98962031",
+  "tests": {
+    "short": {
+      "returncode": 0,
+      "container_removed": true
+    },
+    "4096": {
+      "returncode": 0,
+      "container_removed": true
+    },
+    "8192": {
+      "returncode": 0,
+      "container_removed": true
+    },
+    "hc_memcheck": {
+      "returncode": 0,
+      "container_removed": true,
+      "scope": "one real layer, eight input rows, invalid token and continuation; zero sanitizer errors"
+    }
+  },
+  "binaries": {
+    "test-qwen4-f023d4-graph-inputs": "afdae5966d4ce40e88402785bf4f44e876e9486838b7d6fd99828984581b8d31",
+    "test-qwen4-f023d4-hc-small": "9dafcda2082a1ec7ec929bd5e92063a44f76b2753c9bebb1804f06081743ca9b"
+  },
+  "scope": "real layer-zero HC inputs only; target state and QSA cache comparison; historical 40-layer oracle is sequential",
+  "tree_gdn_integrated": false,
+  "tree_forward_40_layers": false,
+  "logits_per_node_produced_by_tree": false
+}
