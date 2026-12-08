@@ -670,6 +670,31 @@ public:
         if (tap && !resident_residual_) throw std::logic_error("Qwen4 attention taps require resident execution");
         attention_tap_ = tap;
     }
+
+    // Diagnostic staging for an eventual tree forward. This computes only the
+    // real layer-zero HC inputs; it neither runs GDN nor publishes tree states.
+    // HC output buffers are ephemeral, so copy each row before reusing them.
+    std::vector<std::vector<float>> tree_layer0_hc_inputs(std::span<const uint64_t> tokens) {
+        validate_cache_position();
+        if (tokens.empty() || tokens.size() > 8 || !resident_residual_ || layers_.empty() ||
+            !layers_.front()->block.uses_cuda_gdn_device())
+            throw std::invalid_argument("tree HC staging requires one to eight resident GDN inputs");
+        auto& block = layers_.front()->block;
+        auto& hc = block.cuda_residual();
+        std::vector<std::vector<float>> result;
+        result.reserve(tokens.size());
+        try {
+            for (const auto token : tokens) {
+                const auto residual = block.embed(token);
+                hc.upload_residual(residual);
+                result.push_back(qwen4_download_activation(hc.mix_device(false)));
+            }
+        } catch (...) {
+            hc.synchronize();
+            throw;
+        }
+        return result;
+    }
 #ifdef SM120_F011_RESIDUAL_TRACE
     void observe_resident_residuals(Qwen4ResidentResidualTrace& trace) noexcept {
         residual_trace_ = &trace;

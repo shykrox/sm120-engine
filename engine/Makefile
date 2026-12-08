@@ -624,3 +624,17 @@ $(BUILD)/test-qwen4-f023d3-gdn-snapshot: tests/qwen4_f023d3_gdn_snapshot.cu back
 $(BUILD)/test-qwen4-f023d3-gdn-real: tests/qwen4_f023d3_gdn_real.cu backends/qwen4_gdn_prepare_cuda.cu backends/qwen4_gdn_cuda.cu backends/qwen4_dense_cuda.cu backends/qwen4_gdn_tree_workspace.cuh
 	mkdir -p $(BUILD)
 	$(NVCC) -std=c++20 -O3 -arch=sm_120 --fmad=false -DSM120_QWEN4_CUDA -Xcompiler=-fopenmp tests/qwen4_f023d3_gdn_real.cu backends/qwen4_gdn_prepare_cuda.cu backends/qwen4_gdn_cuda.cu backends/qwen4_dense_cuda.cu -lcublas -o $@
+
+$(BUILD)/qwen4-f023d4-graph-inputs.o: tests/qwen4_f023d4_graph_inputs.cpp $(wildcard runtime/qwen4_*.hpp) speculative/tree_verification.hpp speculative/conditional_tree.hpp backends/qwen4_dflash2_cuda.hpp
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) $(QWEN4_PROFILE_FLAGS) -DSM120_QWEN4_CUDA -DSM120_F007_TEST -c $< -o $@
+
+$(BUILD)/test-qwen4-f023d4-graph-inputs: $(BUILD)/qwen4-f023d4-graph-inputs.o $(BUILD)/qwen4-dflash2-cuda.o $(BUILD)/qwen4-head-cuda.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-gdn-prepare-cuda.o $(BUILD)/qwen4-experts-cuda.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o
+	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@
+
+$(BUILD)/qwen4-f023d4-hc-small.o: tests/qwen4_f023d4_hc_small.cpp $(wildcard runtime/qwen4_*.hpp)
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) $(QWEN4_PROFILE_FLAGS) -DSM120_QWEN4_CUDA -DSM120_F007_TEST -c $< -o $@
+
+$(BUILD)/test-qwen4-f023d4-hc-small: $(BUILD)/qwen4-f023d4-hc-small.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-gdn-prepare-cuda.o $(BUILD)/qwen4-experts-cuda.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o
+	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@
