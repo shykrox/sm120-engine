@@ -69,3 +69,11 @@ Conserver le chemin Qwen4 CPU comme oracle. Les variantes GPU M12 restent explic
 ## Mission 13
 
 Le chemin `generate-m13-residual` utilise les résidus CUDA avec P2P, la capture MoE et le chemin numérique rapide expérimental. Les chemins W4A4 et SGEMV ne sont pas promus automatiquement. Préserver la comparaison à historique forcé et sérialiser les essais GPU avec le garde commun. [Campagne et reprise](reports/mission-13/campaign.md)
+
+## Tâches Gemini, revue indépendante et journaux
+
+- **Périmètre des tâches Gemini** : limiter les modifications aux fichiers explicitement assignés. Ne pas modifier l'arithmétique du moteur, ne pas lancer de charges GPU, processus d'arrière-plan, accès réseau ou accès aux identifiants/NAS sans autorisation explicite, et ne pas créer de commit automatique.
+- **Revue indépendante** : toute modification produite par un agent (scripts, documentation, politique ou tests) doit être vérifiée de manière indépendante (lecture du diff, exécution des tests unitaires et contrôles du registre) avant d'être acceptée ou promue.
+- **Séparation des rapports d'usage et des journaux privés** : conserver les rapports d'usage opérationnels (`automation/usage_report.py`) et les journaux privés/de session hors des registres canoniques versionnés (`knowledge/`), hors des rapports publics et hors de l'index Git ; ne jamais inclure de secrets ou de données privées dans les artefacts partagés.
+- **Suivi d'usage Gemini et Codex** : dans les missions futures, consigner séparément l'usage Gemini et Codex sans double comptage des instantanés cumulatifs.
+- **Répartition Gemini et Codex** : utiliser Gemini pour l'implémentation et la validation de routine, et Codex pour la revue indépendante, la validation critique et les travaux GPU autorisés, dans le respect des permissions utilisateur et du bac à sable.
