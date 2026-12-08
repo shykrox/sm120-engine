@@ -36,5 +36,7 @@ int main(int argc,char** argv) try {
     auto before=snapshot(ple); auto invalid_ids=ids; invalid_ids[4]=std::numeric_limits<uint64_t>::max();
     bool rejected=false;try{(void)ple.forward_tree(parents,invalid_ids,rows);}catch(const std::runtime_error&){rejected=true;}
     require(rejected && snapshot(ple)==before,"invalid node changed the prefix");
+    auto badparents=parents;badparents[3]=3;rejected=false;try{(void)ple.forward_tree(badparents,ids,rows);}catch(const std::invalid_argument&){rejected=true;}
+    require(rejected && snapshot(ple)==before,"invalid parent changed the prefix");
     std::cout<<"F023D2_PLE_REAL siblings=8 direct_commits=8 eos=1 bitwise=1 PASS\n";
 } catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
