@@ -1,0 +1,4 @@
+F024C injected mid-conversion stage failure rollback: PASS
+F024C injected P2P failure and shared-workspace recovery across 3 target layer(s): PASS
+F024C resident GDN TP2 layers=30/30 prefix=0 positions=4 logits_changed=0 top1_changed=0 relative_l2=0 max_abs=0 rollback=exact bitwise=PASS
+F024C injected mid-commit failure fail-closed invalidation (no UAF): PASS

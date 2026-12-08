@@ -88,10 +88,19 @@ class Qwen4Graph {
     bool final_batch_consumed_ = false;
 #endif
     size_t transaction_revision_ = 0;
+    size_t placement_revision_ = 0;
+    bool placement_corrupted_ = false;
     bool cuda_dense_ = false;
     bool device_route_ = false, route_graph_ = false, resident_residual_ = false, gdn_aligned_ = false;
 #ifdef SM120_F024_TP2_OUTPUT
     bool f024_output_layer0_ = false;
+#ifdef SM120_F024B_GDN_TP2
+    std::shared_ptr<Qwen4CudaGdnTp2Workspace> gdn_tp2_workspace_;
+    size_t f024_gdn_tp2_layers_ = 0;
+#if defined(SM120_F007_TEST) || defined(SM120_F024A2_INJECT)
+    std::function<void(const char*, size_t)> gdn_tp2_convert_inject_;
+#endif
+#endif
 #endif
 #ifdef SM120_F016_GROUPED
     bool grouped_chunk_ = true;
@@ -191,13 +200,18 @@ public:
 
 #ifdef SM120_QWEN4_CUDA
     ~Qwen4Graph() {
-        if (resident_residual_)
+        if (resident_residual_) {
             for (auto& layer : layers_) {
                 layer->block.cuda_residual().synchronize();
                 layer->block.synchronize_gdn_device();
                 if (layer->qsa)
                     layer->qsa->synchronize_device();
             }
+#ifdef SM120_F024B_GDN_TP2
+            if (gdn_tp2_workspace_)
+                gdn_tp2_workspace_->synchronize();
+#endif
+        }
         if (device_route_)
             for (size_t i = 0; i < layers_.size(); ++i)
                 expert_projection_[i % expert_projection_.size()]->release_device_route(i, *layers_[i]->router);
@@ -227,16 +241,19 @@ public:
         const Qwen4Graph* owner_;
         size_t position_;
         size_t revision_;
+        size_t placement_revision_;
         std::vector<HostState> host_;
         std::vector<DeviceState> device_;
 
-        Checkpoint(const Qwen4Graph* owner, size_t position, size_t revision)
-            : owner_(owner), position_(position), revision_(revision) {}
+        Checkpoint(const Qwen4Graph* owner, size_t position, size_t revision, size_t placement_revision)
+            : owner_(owner), position_(position), revision_(revision),
+              placement_revision_(placement_revision) {}
 
     public:
         Checkpoint(Checkpoint&& other) noexcept
             : owner_(std::exchange(other.owner_, nullptr)), position_(other.position_),
-              revision_(other.revision_), host_(std::move(other.host_)), device_(std::move(other.device_)) {}
+              revision_(other.revision_), placement_revision_(other.placement_revision_),
+              host_(std::move(other.host_)), device_(std::move(other.device_)) {}
         Checkpoint& operator=(Checkpoint&&) = delete;
 #if defined(SM120_F004_INJECT) || defined(SM120_F007_TEST)
 #ifdef SM120_F016_GROUPED
@@ -272,7 +289,7 @@ public:
                 for(size_t i=0;i<states.size();++i) {
                     const auto& left=states[i];auto state=left.recurrent_values();auto conv=left.convolution_values();
                     if(left.tp2_rank==0) {
-                        if(i+1>=states.size()||states[i+1].tp2_rank!=1)throw std::logic_error("invalid TP2 checkpoint layout");
+                        if(i+1>=states.size()||states[i+1].tp2_rank!=1||states[i+1].tp2_layer!=left.tp2_layer)throw std::logic_error("invalid TP2 checkpoint layout");
                         const auto& right=states[++i];auto rs=right.recurrent_values(),rc=right.convolution_values();
                         state.insert(state.end(),rs.begin(),rs.end());
                         const size_t kw=left.tp2_key_width, vw=left.tp2_value_width, local=kw+vw/2, full=2*kw+vw;
@@ -388,7 +405,7 @@ public:
         if (!compatible) return step_chunk(tokens);
         prefixes.reserve(tokens.size() - 1);
         for (size_t i = 1; i < tokens.size(); ++i)
-            prefixes.push_back(Checkpoint(this, position_ + i, transaction_revision_));
+            prefixes.push_back(Checkpoint(this, position_ + i, transaction_revision_, placement_revision_));
         prefix_capture_ = &prefixes;
         try {
             auto result = step_chunk(tokens);
@@ -427,7 +444,7 @@ public:
     // variable SM120_F021_HOST_CHECKPOINT to retain the host reference path.
     Checkpoint checkpoint() {
         validate_cache_position();
-        Checkpoint result(this, position_, transaction_revision_);
+        Checkpoint result(this, position_, transaction_revision_, placement_revision_);
         const auto save = [&](std::span<std::byte> state) {
             result.host_.push_back({state, {state.begin(), state.end()}});
         };
@@ -440,15 +457,25 @@ public:
 #ifdef SM120_F024B_GDN_TP2
             } else if (auto* tp2 = layer->block.full_gdn_tp2()) {
                 if (tp2->failed()) throw std::logic_error("failed GDN TP2 requires reconstruction");
-                for (int r=0;r<2;++r) {
+                const bool need_conv = tp2->convolution_size() > 0;
+                for (int r = 0; r < 2; ++r) {
                     typename Checkpoint::DeviceState state{};
-                    state.state=nullptr;state.prepare=nullptr;state.tp2_layer=tp2;
-                    state.tp2_rank=r;state.tp2_key_width=tp2->key_width();state.tp2_value_width=tp2->value_width();
+                    state.state = nullptr; state.prepare = nullptr; state.tp2_layer = tp2;
+                    state.tp2_rank = r; state.tp2_key_width = tp2->key_width(); state.tp2_value_width = tp2->value_width();
                     if (!std::getenv("SM120_F021_HOST_CHECKPOINT")) {
-                        state.image=tp2->checkpoint_recurrent_device(r);if(state.image)state.convolution_image=tp2->checkpoint_convolution_device(r);
+                        try {
+                            state.image = tp2->checkpoint_recurrent_device(static_cast<size_t>(r));
+                            if (state.image && need_conv)
+                                state.convolution_image = tp2->checkpoint_convolution_device(static_cast<size_t>(r));
+                        } catch (const Qwen4SnapshotAllocationFailure&) {
+                            state.image.reset();
+                            state.convolution_image.reset();
+                        }
                     }
-                    if (!state.image || !state.convolution_image) {
-                        state.image.reset();state.convolution_image.reset();state.saved=tp2->checkpoint_recurrent(r);state.convolution=tp2->checkpoint_convolution(r);
+                    if (!state.image || (need_conv && !state.convolution_image)) {
+                        state.image.reset(); state.convolution_image.reset();
+                        state.saved = tp2->checkpoint_recurrent(static_cast<size_t>(r));
+                        state.convolution = tp2->checkpoint_convolution(static_cast<size_t>(r));
                     }
                     result.device_.push_back(std::move(state));
                 }
@@ -484,9 +511,11 @@ public:
 #endif
 #if defined(SM120_F007_TEST) || defined(SM120_F023C3_BENCH)
     // Benchmark only: the caller guarantees that the prefix predating this
-    // checkpoint has never been overwritten. Production stale checks stay strict.
+    // checkpoint has never been overwritten. Placement revision and corruption
+    // guards remain strict so stale backend pointers can never be restored.
     void restore_benchmark_prefix(Checkpoint& saved) {
-        if (saved.owner_ != this || saved.position_ > position_)
+        if (placement_corrupted_ || saved.owner_ != this ||
+            saved.placement_revision_ != placement_revision_ || saved.position_ > position_)
             throw std::invalid_argument("invalid benchmark prefix");
         saved.revision_ = transaction_revision_;
         restore(saved);
@@ -495,7 +524,9 @@ public:
     // Keep an enclosing transaction valid when a nested verifier restores a
     // descendant. Both checkpoints must describe the same untouched prefix.
     void restore_preserving_ancestor(const Checkpoint& saved, Checkpoint& ancestor) {
-        if (saved.owner_ != this || ancestor.owner_ != this ||
+        if (placement_corrupted_ || saved.owner_ != this || ancestor.owner_ != this ||
+            saved.placement_revision_ != placement_revision_ ||
+            ancestor.placement_revision_ != placement_revision_ ||
             saved.revision_ != transaction_revision_ || ancestor.revision_ != transaction_revision_ ||
             ancestor.position_ > saved.position_)
             throw std::invalid_argument("invalid enclosing Qwen4 transaction");
@@ -504,7 +535,9 @@ public:
     }
 
     void restore(const Checkpoint& saved) {
-        if (saved.owner_ != this || saved.revision_ != transaction_revision_ || saved.position_ > position_)
+        if (placement_corrupted_ || saved.owner_ != this ||
+            saved.placement_revision_ != placement_revision_ ||
+            saved.revision_ != transaction_revision_ || saved.position_ > position_)
             throw std::invalid_argument("stale or foreign Qwen4 checkpoint");
 
         for (const auto& layer : layers_)
@@ -519,32 +552,74 @@ public:
             }
         failed_ = true;
 #ifdef SM120_F024B_GDN_TP2
-        Qwen4CudaGdnLayerTp2* recovered_tp2 = nullptr;
-        for (const auto& layer : layers_)
-            if (auto* tp2 = layer->block.full_gdn_tp2(); tp2 && tp2->failed()) {
-                std::array<Qwen4DeviceSnapshotPtr,2> recurrent{}, convolution{};
-                std::array<std::vector<float>,2> host_recurrent, host_convolution;
-                std::array<bool,2> found{};
-                for(const auto& item:saved.device_) if(item.tp2_rank>=0) {
-                    const size_t r=item.tp2_rank;
-                    if(r>=2||found[r]||item.tp2_layer!=tp2)
-                        throw std::invalid_argument("invalid GDN TP2 checkpoint ownership");
-                    found[r]=true;recurrent[r]=item.image;convolution[r]=item.convolution_image;
-                    host_recurrent[r]=item.saved;host_convolution[r]=item.convolution;
+        bool tp2_needs_recovery = gdn_tp2_workspace_ && gdn_tp2_workspace_->failed();
+        if (!tp2_needs_recovery)
+            for (const auto& layer : layers_)
+                if (auto* tp2 = layer->block.full_gdn_tp2(); tp2 && tp2->failed()) {
+                    tp2_needs_recovery = true;
+                    break;
                 }
-                if(!found[0]||!found[1])throw std::invalid_argument("incomplete GDN TP2 checkpoint");
-                tp2->recover(recurrent,convolution,host_recurrent,host_convolution);
-                recovered_tp2 = tp2;
+        if (tp2_needs_recovery) {
+            struct Tp2RecoveryTarget {
+                Qwen4CudaGdnLayerTp2* layer = nullptr;
+                std::array<Qwen4DeviceSnapshotPtr, 2> recurrent{};
+                std::array<Qwen4DeviceSnapshotPtr, 2> convolution{};
+                std::array<std::vector<float>, 2> host_recurrent;
+                std::array<std::vector<float>, 2> host_convolution;
+            };
+            std::vector<Tp2RecoveryTarget> targets;
+            std::shared_ptr<Qwen4CudaGdnTp2Workspace> shared_ws = gdn_tp2_workspace_;
+            for (const auto& layer : layers_) {
+                auto* tp2 = layer->block.full_gdn_tp2();
+                if (!tp2)
+                    continue;
+                if (!shared_ws)
+                    shared_ws = tp2->workspace();
+                Tp2RecoveryTarget target{};
+                target.layer = tp2;
+                std::array<bool, 2> found{};
+                for (const auto& item : saved.device_) {
+                    if (item.tp2_layer != tp2)
+                        continue;
+                    if (item.tp2_rank < 0 || item.tp2_rank >= 2)
+                        throw std::invalid_argument("invalid GDN TP2 checkpoint rank");
+                    const size_t r = static_cast<size_t>(item.tp2_rank);
+                    if (found[r])
+                        throw std::invalid_argument("duplicate GDN TP2 checkpoint rank");
+                    found[r] = true;
+                    target.recurrent[r] = item.image;
+                    target.convolution[r] = item.convolution_image;
+                    target.host_recurrent[r] = item.saved;
+                    target.host_convolution[r] = item.convolution;
+                }
+                if (!found[0] || !found[1])
+                    throw std::invalid_argument("incomplete GDN TP2 checkpoint");
+                targets.push_back(std::move(target));
             }
+            if (shared_ws) {
+                shared_ws->begin_recovery();
+                for (const auto& target : targets)
+                    target.layer->restore_during_recovery(
+                        target.recurrent, target.convolution,
+                        target.host_recurrent, target.host_convolution);
+                shared_ws->finish_recovery();
+            } else {
+                for (const auto& target : targets)
+                    target.layer->recover(
+                        target.recurrent, target.convolution,
+                        target.host_recurrent, target.host_convolution);
+            }
+        }
 #endif
         for (const auto& item : saved.device_) {
 #ifdef SM120_F024B_GDN_TP2
             if (item.tp2_layer) {
-                if (item.tp2_layer == recovered_tp2) continue;
-                if (item.image) item.tp2_layer->restore_recurrent_device(item.tp2_rank, item.image);
-                else item.tp2_layer->restore_recurrent(item.tp2_rank, item.saved);
-                if (item.convolution_image) item.tp2_layer->restore_convolution_device(item.tp2_rank, item.convolution_image);
-                else item.tp2_layer->restore_convolution(item.tp2_rank, item.convolution);
+                if (tp2_needs_recovery) continue;
+                const size_t r = static_cast<size_t>(item.tp2_rank);
+                if (item.image) item.tp2_layer->restore_recurrent_device(r, item.image);
+                else item.tp2_layer->restore_recurrent(r, item.saved);
+                if (item.convolution_image) item.tp2_layer->restore_convolution_device(r, item.convolution_image);
+                else item.tp2_layer->restore_convolution(r, item.convolution);
                 continue;
             }
 #endif
@@ -617,8 +692,10 @@ public:
     }
 
     void use_cuda_gdn_device() {
-        if (position_ || failed_ || !resident_residual_ || !gdn_aligned_)
+        if (placement_corrupted_ || position_ || failed_ || !resident_residual_ || !gdn_aligned_)
             throw std::logic_error("Qwen4 device GDN requires aligned recurrent and resident execution");
+        ++placement_revision_;
+        ++transaction_revision_;
         for (size_t i = 0; i < layers_.size(); ++i)
             if (layers_[i]->block.is_gdn())
                 layers_[i]->block.use_cuda_gdn_device(static_cast<int>(i % 2));
@@ -626,40 +703,145 @@ public:
 
 #ifdef SM120_F024_TP2_OUTPUT
     void use_cuda_gdn_tp2_output_layer0() {
-        if (position_ || failed_ || f024_output_layer0_ || layers_.empty())
+        if (placement_corrupted_ || position_ || failed_ || f024_output_layer0_ || layers_.empty())
             throw std::logic_error("F024 TP2 output must be installed before inference");
 #ifdef SM120_F015_LAYER_GRAPH
         if (layer0_graph_) throw std::logic_error("F024 TP2 output is not CUDA-graph compatible");
 #endif
         layers_.front()->block.use_cuda_gdn_tp2_output_layer0();
         f024_output_layer0_ = true;
+        ++placement_revision_;
         ++transaction_revision_;
     }
 #ifdef SM120_F024A2_ROWS
     void use_cuda_gdn_tp2_rows_layer0() {
-        if (position_ || failed_ || f024_output_layer0_ || layers_.empty())
+        if (placement_corrupted_ || position_ || failed_ || f024_output_layer0_ || layers_.empty())
             throw std::logic_error("F024A2 placement must precede inference");
 #ifdef SM120_F015_LAYER_GRAPH
         if (layer0_graph_) throw std::logic_error("F024A2 is not CUDA-graph compatible");
 #endif
         layers_.front()->block.use_cuda_gdn_tp2_rows_layer0();
         f024_output_layer0_=true;
+        ++placement_revision_;
         ++transaction_revision_;
     }
 #ifdef SM120_F024B_GDN_TP2
-    void use_cuda_full_gdn_tp2_layer0() {
-        if (position_ || failed_ || f024_output_layer0_ || layers_.empty())
-            throw std::logic_error("F024B placement must precede inference");
-#ifdef SM120_F015_LAYER_GRAPH
-        if (layer0_graph_) throw std::logic_error("F024B is not CUDA-graph compatible");
+    size_t gdn_layer_count() const noexcept {
+        size_t count = 0;
+        for (const auto& layer : layers_)
+            if (layer->block.is_gdn())
+                ++count;
+        return count;
+    }
+
+    size_t gdn_tp2_layer_count() const noexcept { return f024_gdn_tp2_layers_; }
+
+    bool has_gdn_tp2_layer(size_t index) const noexcept {
+        return index < layers_.size() && layers_[index]->block.full_gdn_tp2() != nullptr;
+    }
+
+#if defined(SM120_F007_TEST) || defined(SM120_F024A2_INJECT)
+    void set_gdn_tp2_convert_injector(std::function<void(const char*, size_t)> f) {
+        gdn_tp2_convert_inject_ = std::move(f);
+    }
 #endif
-        layers_.front()->block.use_cuda_full_gdn_tp2_layer0();
-        f024_output_layer0_=true; ++transaction_revision_;
+
+    // Install resident GDN TP2 on the first `gdn_layers` GDN layers (e.g. 1/10/20/30)
+    // using one persistent shared workspace across both owner GPU directions (0 and 1).
+    // Passing 0 leaves all GDN layers on the historical single-GPU path (fallback).
+    // QSA and MoE layers are untouched.
+    //
+    // Two-phase conversion:
+    //   Phase 1 stages all TP2 layers without mutating existing cuda_prepare_/cuda_gdn_,
+    //           giving a clean rollback if any layer fails to allocate or load.
+    //   Phase 2 bumps placement_revision_ and transaction_revision_ BEFORE destroying any
+    //           single-GPU GDN backend, guaranteeing fail-closed invalidation of all
+    //           preexisting checkpoints even under an injected mid-commit failure.
+    void use_cuda_full_gdn_tp2(size_t gdn_layers) {
+        if (!gdn_layers)
+            return;
+        if (placement_corrupted_ || position_ || failed_ || f024_output_layer0_ ||
+            !resident_residual_ || layers_.empty())
+            throw std::logic_error("F024C GDN TP2 placement must precede inference on a healthy resident graph");
+#ifdef SM120_F015_LAYER_GRAPH
+        if (layer0_graph_)
+            throw std::logic_error("F024C GDN TP2 is not compatible with F015 layer graph");
+#endif
+        std::vector<uint8_t> is_gdn;
+        is_gdn.reserve(layers_.size());
+        for (const auto& layer : layers_)
+            is_gdn.push_back(layer->block.is_gdn() ? 1u : 0u);
+        const auto selected = select_gdn_tp2_layers(is_gdn, gdn_layers);
+        for (size_t idx : selected) {
+            const auto& block = layers_[idx]->block;
+            if (!block.cuda_gdn_prepare() || !block.cuda_recurrence() ||
+                (block.gdn_device() != 0 && block.gdn_device() != 1) ||
+                block.full_gdn_tp2())
+                throw std::logic_error("F024C requires aligned CUDA GDN on every selected layer");
+        }
+
+        // Phase 1: validate P2P, allocate shared workspace, and stage every TP2 layer
+        // without destroying any existing single-GPU GDN state.
+        auto workspace = layers_[selected.front()]->block.make_gdn_tp2_workspace();
+        std::vector<std::unique_ptr<Qwen4CudaGdnLayerTp2>> staged;
+        staged.reserve(selected.size());
+        for (size_t idx : selected) {
+#if defined(SM120_F007_TEST) || defined(SM120_F024A2_INJECT)
+            if (gdn_tp2_convert_inject_)
+                gdn_tp2_convert_inject_("stage", idx);
+#endif
+            staged.push_back(layers_[idx]->block.build_cuda_full_gdn_tp2(workspace));
+        }
+
+        // Phase 2: invalidate preexisting checkpoints before any single-GPU backend
+        // destruction, then commit all staged TP2 layers.
+        ++placement_revision_;
+        ++transaction_revision_;
+        size_t committed = 0;
+        try {
+            for (size_t k = 0; k < selected.size(); ++k) {
+                const size_t idx = selected[k];
+#if defined(SM120_F007_TEST) || defined(SM120_F024A2_INJECT)
+                if (gdn_tp2_convert_inject_)
+                    gdn_tp2_convert_inject_("commit", idx);
+#endif
+                layers_[idx]->block.commit_cuda_full_gdn_tp2(std::move(staged[k]));
+                ++committed;
+            }
+        } catch (...) {
+            placement_corrupted_ = true;
+            failed_ = true;
+            if (committed) {
+                gdn_tp2_workspace_ = std::move(workspace);
+                f024_gdn_tp2_layers_ = committed;
+                f024_output_layer0_ = true;
+            }
+            throw;
+        }
+        gdn_tp2_workspace_ = std::move(workspace);
+        f024_gdn_tp2_layers_ = selected.size();
+        f024_output_layer0_ = true;
+    }
+
+    // Explicit fallback helper: returns false without mutating the graph when
+    // gdn_layers == 0 or bidirectional GPU0 <-> GPU1 P2P is unavailable.
+    bool try_use_cuda_full_gdn_tp2(size_t gdn_layers) {
+        if (!gdn_layers || !Qwen4CudaGdnTp2Workspace::p2p_available())
+            return false;
+        use_cuda_full_gdn_tp2(gdn_layers);
+        return true;
+    }
+
+    void use_cuda_full_gdn_tp2_layer0() {
+        use_cuda_full_gdn_tp2(1);
     }
 #ifdef SM120_F024A2_INJECT
-    void inject_full_gdn_tp2_p2p_failure() {
-        auto* tp2=layers_.front()->block.full_gdn_tp2();
-        if(!tp2)throw std::logic_error("F024B GDN TP2 is not installed");
+    void inject_full_gdn_tp2_p2p_failure(size_t layer_index = 0) {
+        if (layer_index >= layers_.size())
+            throw std::out_of_range("GDN TP2 injection layer out of range");
+        auto* tp2 = layers_[layer_index]->block.full_gdn_tp2();
+        if (!tp2)
+            throw std::logic_error("GDN TP2 is not installed on requested layer");
         tp2->inject_p2p_error_once();
     }
 #endif
@@ -668,16 +850,18 @@ public:
 #endif
 
     void use_cuda_hc_tp2(bool fast = false) {
-        if (position_ || failed_)
+        if (placement_corrupted_ || position_ || failed_)
             throw std::logic_error("CUDA HC placement must precede inference");
+        ++placement_revision_;
         ++transaction_revision_;
         for (size_t i = 0; i < layers_.size(); ++i)
             layers_[i]->block.use_cuda_hc(static_cast<int>(i % 2), fast);
     }
 
     void use_cuda_qsa_tp2(size_t capacity, bool resident = false) {
-        if (position_ || failed_ || (resident && (!resident_residual_ || !cuda_dense_)))
+        if (placement_corrupted_ || position_ || failed_ || (resident && (!resident_residual_ || !cuda_dense_)))
             throw std::logic_error("CUDA QSA placement must precede inference");
+        ++placement_revision_;
         ++transaction_revision_;
         size_t ordinal = 0;
         for (size_t i = 0; i < layers_.size(); ++i)
@@ -687,8 +871,9 @@ public:
     }
 
     void use_cuda_recurrence_tp2(bool align_layers = false) {
-        if (position_ || failed_)
+        if (placement_corrupted_ || position_ || failed_)
             throw std::logic_error("CUDA GDN placement must precede inference");
+        ++placement_revision_;
         ++transaction_revision_;
         int device = 0;
         for (size_t i = 0; i < layers_.size(); ++i) {
@@ -709,6 +894,10 @@ public:
     size_t size() const noexcept { return position_; }
 
     void validate_cache_position() const {
+#ifdef SM120_QWEN4_CUDA
+        if (placement_corrupted_)
+            throw std::runtime_error("Qwen4 graph placement is corrupted and unusable");
+#endif
         if (failed_)
             throw std::runtime_error("Qwen4 graph needs rollback after an incomplete step");
         for (const auto& layer : layers_)
@@ -718,6 +907,10 @@ public:
 
     // StateTransaction restores the mutable byte spans before truncating KV.
     void truncate(size_t prefix) {
+#ifdef SM120_QWEN4_CUDA
+        if (placement_corrupted_)
+            throw std::runtime_error("Qwen4 graph placement is corrupted and unusable");
+#endif
         if (prefix > position_)
             throw std::out_of_range("Qwen4 graph cannot extend by truncation");
         for (auto& layer : layers_)
@@ -756,6 +949,10 @@ public:
 
     template<class Trace>
     std::vector<float> step(uint64_t token, Trace&& observe) {
+#if defined(SM120_QWEN4_CUDA) && defined(SM120_F024_TP2_OUTPUT)
+        if (f024_output_layer0_)
+            throw std::logic_error("F024 TP2 requires resident execution");
+#endif
         validate_cache_position();
         if (position_ == max_positions_)
             throw std::out_of_range("Qwen4 context limit reached");
@@ -1380,7 +1577,8 @@ public:
     // unchanged prefix from which the tree was built.
     TreeCommitResult commit_tree_preserving_ancestor(TreeTransaction& tx, std::span<const size_t> path,
                                                     Checkpoint& ancestor) {
-        if (ancestor.owner_ != this || ancestor.position_ != tx.prefix_ ||
+        if (placement_corrupted_ || ancestor.owner_ != this || ancestor.position_ != tx.prefix_ ||
+            ancestor.placement_revision_ != placement_revision_ ||
             ancestor.revision_ != transaction_revision_ || tx.owner_ != this ||
             tx.revision_ != transaction_revision_ || tx.prefix_ != position_)
             throw std::invalid_argument("invalid enclosing tree checkpoint");

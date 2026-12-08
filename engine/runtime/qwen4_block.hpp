@@ -78,6 +78,8 @@ class Qwen4Block {
     };
 
     Qwen4Weights& pack_;
+    size_t layer_ = 0;
+    bool mtp_ = false;
     size_t hidden_, streams_, rank_, key_heads_, value_heads_, dk_, dv_, taps_;
     size_t key_width_, value_width_, conv_width_;
     float epsilon_;
@@ -351,7 +353,7 @@ public:
     void use_grouped_q8() noexcept { grouped_q8_ = true; }
 
     explicit Qwen4Block(Qwen4Weights& pack, size_t layer = 0, int dense_device = -1, bool mtp = false)
-        : pack_(pack), hidden_(pack.hidden_size()) {
+        : pack_(pack), layer_(layer), mtp_(mtp), hidden_(pack.hidden_size()) {
         const auto& config = pack.configuration();
         const auto& layers = config.at("layer_types");
         if (layers.type != detail::Json::array || layer >= layers.list.size() ||
@@ -456,6 +458,8 @@ public:
         gdn_device_ = device;
     }
 
+    size_t layer_index() const noexcept { return layer_; }
+    int gdn_device() const noexcept { return gdn_device_; }
     bool uses_cuda_gdn_device() const noexcept {
 #ifdef SM120_F024B_GDN_TP2
         return bool(cuda_prepare_) || bool(full_gdn_tp2_);
@@ -465,14 +469,38 @@ public:
     }
 #ifdef SM120_F024B_GDN_TP2
     Qwen4CudaGdnLayerTp2* full_gdn_tp2() const noexcept { return full_gdn_tp2_.get(); }
-    void use_cuda_full_gdn_tp2_layer0() {
-        if (!is_gdn_ || !cuda_prepare_ || !cuda_gdn_ || gdn_device_ != 0 || tp2_output_ || rows_tp2_output_ || full_gdn_tp2_)
-            throw std::logic_error("F024B requires aligned GPU0 GDN");
-        auto next=std::make_unique<Qwen4CudaGdnLayerTp2>(pack_,hidden_,key_heads_,value_heads_,dk_,dv_,taps_,epsilon_,convolution_,a_log_,dt_bias_,norm_);
+    std::shared_ptr<Qwen4CudaGdnTp2Workspace> make_gdn_tp2_workspace() const {
+        if (!is_gdn_)
+            throw std::logic_error("GDN TP2 workspace requires a GDN block");
+        return std::make_shared<Qwen4CudaGdnTp2Workspace>(
+            hidden_, key_heads_, value_heads_, dk_, dv_, taps_);
+    }
+    std::unique_ptr<Qwen4CudaGdnLayerTp2> build_cuda_full_gdn_tp2(
+        std::shared_ptr<Qwen4CudaGdnTp2Workspace> workspace = nullptr) {
+        if (!is_gdn_ || mtp_ || !cuda_prepare_ || !cuda_gdn_ ||
+            (gdn_device_ != 0 && gdn_device_ != 1) ||
+            tp2_output_ || rows_tp2_output_ || full_gdn_tp2_)
+            throw std::logic_error("F024C requires aligned CUDA GDN on GPU0 or GPU1");
+        return std::make_unique<Qwen4CudaGdnLayerTp2>(
+            pack_, layer_, gdn_device_, hidden_, key_heads_, value_heads_, dk_, dv_, taps_,
+            epsilon_, convolution_, a_log_, dt_bias_, norm_, std::move(workspace));
+    }
+    void commit_cuda_full_gdn_tp2(std::unique_ptr<Qwen4CudaGdnLayerTp2> next) noexcept {
         synchronize_gdn_device();
-        a_=Qwen4DenseMatrix{}; b_=Qwen4DenseMatrix{}; query_=Qwen4DenseMatrix{}; key_=Qwen4DenseMatrix{};
-        value_=Qwen4DenseMatrix{}; z_=Qwen4DenseMatrix{}; output_=Qwen4DenseMatrix{};
-        cuda_prepare_.reset(); cuda_gdn_.reset(); full_gdn_tp2_=std::move(next);
+        a_ = Qwen4DenseMatrix{}; b_ = Qwen4DenseMatrix{}; query_ = Qwen4DenseMatrix{}; key_ = Qwen4DenseMatrix{};
+        value_ = Qwen4DenseMatrix{}; z_ = Qwen4DenseMatrix{}; output_ = Qwen4DenseMatrix{};
+        cuda_prepare_.reset();
+        cuda_gdn_.reset();
+        full_gdn_tp2_ = std::move(next);
+    }
+    void use_cuda_full_gdn_tp2(std::shared_ptr<Qwen4CudaGdnTp2Workspace> workspace = nullptr) {
+        auto next = build_cuda_full_gdn_tp2(std::move(workspace));
+        commit_cuda_full_gdn_tp2(std::move(next));
+    }
+    void use_cuda_full_gdn_tp2_layer0() {
+        if (layer_ != 0 || gdn_device_ != 0)
+            throw std::logic_error("F024B requires aligned GPU0 GDN layer zero");
+        use_cuda_full_gdn_tp2();
     }
 #endif
 

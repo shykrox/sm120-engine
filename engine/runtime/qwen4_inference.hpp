@@ -2,6 +2,7 @@
 
 #include "qwen4_graph.hpp"
 #include "qwen4_verify.hpp"
+#include "../backends/qwen4_gdn_tp2_config.hpp"
 #include "../model_formats/f011_ninfer_index.hpp"
 #include <cstdlib>
 #include "qwen4_head.hpp"
@@ -146,6 +147,13 @@ Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>& 
 
     if (std::getenv("SM120_F012_INDEX") && !mode.resident)
         throw std::invalid_argument("SM120_F012_INDEX requires resident expert mode");
+#if !defined(SM120_QWEN4_CUDA) || !defined(SM120_F024B_GDN_TP2)
+    reject_unavailable_gdn_tp2_env(
+        std::getenv("SM120_F024C_GDN_TP2_LAYERS"),
+        std::getenv("SM120_F024B_GDN_TP2"),
+        std::getenv("SM120_F024C_GDN_TP2_GRAPH"),
+        std::getenv("SM120_F024B2_GRAPH"));
+#endif
     [[maybe_unused]] qwen4_profile::Run profiler;
     qwen4_profile::at("load");
     const auto started = Clock::now();
@@ -189,7 +197,13 @@ Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>& 
     if (mode.gdn_device)
         graph.use_cuda_gdn_device();
 #ifdef SM120_F024B_GDN_TP2
-    if (std::getenv("SM120_F024B_GDN_TP2")) graph.use_cuda_full_gdn_tp2_layer0();
+    if (const size_t tp2_layers = validate_gdn_tp2_runtime_options(
+            std::getenv("SM120_F024C_GDN_TP2_LAYERS"),
+            std::getenv("SM120_F024B_GDN_TP2"),
+            std::getenv("SM120_F024C_GDN_TP2_GRAPH"),
+            std::getenv("SM120_F024B2_GRAPH"),
+            graph.gdn_layer_count()))
+        graph.use_cuda_full_gdn_tp2(tp2_layers);
 #endif
 #ifdef SM120_F015_LAYER_GRAPH
     if (mode.layer_graph) graph.use_cuda_layer0_graph();

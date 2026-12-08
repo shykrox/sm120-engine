@@ -336,6 +336,15 @@ __global__ void rms_gate(const float* recurrent, const float* z, const float* no
     }
 }
 
+void validate_geometry(size_t hidden, size_t key_heads, size_t value_heads,
+                       size_t dk, size_t dv, size_t taps) {
+    if (!hidden || hidden % 2 || hidden > 65536 ||
+        !key_heads || key_heads % 2 || key_heads > 64 ||
+        !value_heads || value_heads % 2 || value_heads > 64 || value_heads % key_heads ||
+        !dk || dk > 256 || !dv || dv > 256 || !taps || taps > 32)
+        throw std::invalid_argument("invalid GDN TP2 layer geometry");
+}
+
 void validate_q8_shard(const Qwen4Weights::Q8Rows& part) {
     if (!part.rows || part.rows > 262144 || !part.columns || part.columns > 65536 ||
         part.code_stride != (part.columns + 127) / 128 * 128 ||
@@ -349,6 +358,10 @@ void validate_q8_shard(const Qwen4Weights::Q8Rows& part) {
 }
 
 void enable_bidirectional_p2p() {
+    int count = 0;
+    ck(cudaGetDeviceCount(&count), "query GDN TP2 CUDA devices");
+    if (count < 2)
+        throw std::runtime_error("GDN TP2 requires two CUDA GPUs");
     for (int d = 0; d < 2; ++d) {
         DeviceScope scope(d);
         int capable = 0;
@@ -369,51 +382,36 @@ struct Q8WeightDevice {
     size_t rows = 0, columns = 0, code_stride = 0, scale_stride = 0;
 };
 
-struct Workspace {
+struct WorkspaceResources {
     struct RankWork {
         cudaStream_t stream = nullptr;
+        cudaEvent_t x_pushed = nullptr;
         cudaEvent_t gated_pushed = nullptr;
+        cudaEvent_t out_pushed = nullptr;
+        cudaEvent_t output_ready = nullptr;
+        cudaEvent_t restored = nullptr;
         float* proj_buf = nullptr;
         float* prep_buf = nullptr;
         float* recurrent_buf = nullptr;
         __nv_bfloat16* gated_bf16 = nullptr;
-        Q8Group input_group{};
-        bool grouped_aligned = false;
+        float* peer_input = nullptr; // Used when this rank acts as peer
+        float* output = nullptr;     // Used when this rank acts as owner
+        float* out_half = nullptr;   // Used when this rank acts as peer
     };
 
     std::array<RankWork, 2> rank{};
-    cudaEvent_t x_pushed = nullptr;
-    cudaEvent_t output_ready = nullptr;
-    cudaEvent_t out_pushed = nullptr;
-    cudaEvent_t rank1_restored = nullptr;
-    float* peer_input = nullptr; // GPU1
-    float* output = nullptr;     // GPU0
-    float* out_half = nullptr;   // GPU1
-    cudaGraphExec_t graph_exec = nullptr;
-    const float* graph_input = nullptr;
-    float graph_scale = 0.0f;
 
-    Workspace() = default;
-    Workspace(const Workspace&) = delete;
-    Workspace& operator=(const Workspace&) = delete;
+    WorkspaceResources() = default;
+    WorkspaceResources(const WorkspaceResources&) = delete;
+    WorkspaceResources& operator=(const WorkspaceResources&) = delete;
 
-    Workspace(Workspace&& other) noexcept { *this = std::move(other); }
-    Workspace& operator=(Workspace&& other) noexcept {
+    WorkspaceResources(WorkspaceResources&& other) noexcept { *this = std::move(other); }
+    WorkspaceResources& operator=(WorkspaceResources&& other) noexcept {
         if (this == &other)
             return *this;
         release();
         rank = other.rank;
         other.rank = {};
-        x_pushed = std::exchange(other.x_pushed, nullptr);
-        output_ready = std::exchange(other.output_ready, nullptr);
-        out_pushed = std::exchange(other.out_pushed, nullptr);
-        rank1_restored = std::exchange(other.rank1_restored, nullptr);
-        peer_input = std::exchange(other.peer_input, nullptr);
-        output = std::exchange(other.output, nullptr);
-        out_half = std::exchange(other.out_half, nullptr);
-        graph_exec = std::exchange(other.graph_exec, nullptr);
-        graph_input = std::exchange(other.graph_input, nullptr);
-        graph_scale = std::exchange(other.graph_scale, 0.0f);
         return *this;
     }
 
@@ -433,42 +431,145 @@ struct Workspace {
         int old = 0;
         if (cudaGetDevice(&old) != cudaSuccess)
             return;
-        if (cudaSetDevice(0) == cudaSuccess) {
-            if (graph_exec) {
-                cudaGraphExecDestroy(graph_exec);
-                graph_exec = nullptr;
-            }
-            if (x_pushed) { cudaEventDestroy(x_pushed); x_pushed = nullptr; }
-            if (output_ready) { cudaEventDestroy(output_ready); output_ready = nullptr; }
-            if (rank[0].gated_pushed) { cudaEventDestroy(rank[0].gated_pushed); rank[0].gated_pushed = nullptr; }
-            if (rank[0].stream) { cudaStreamDestroy(rank[0].stream); rank[0].stream = nullptr; }
-            cudaFree(output); output = nullptr;
-            cudaFree(rank[0].gated_bf16); rank[0].gated_bf16 = nullptr;
-            cudaFree(rank[0].recurrent_buf); rank[0].recurrent_buf = nullptr;
-            cudaFree(rank[0].prep_buf); rank[0].prep_buf = nullptr;
-            cudaFree(rank[0].proj_buf); rank[0].proj_buf = nullptr;
-        }
-        if (cudaSetDevice(1) == cudaSuccess) {
-            if (out_pushed) { cudaEventDestroy(out_pushed); out_pushed = nullptr; }
-            if (rank1_restored) { cudaEventDestroy(rank1_restored); rank1_restored = nullptr; }
-            if (rank[1].gated_pushed) { cudaEventDestroy(rank[1].gated_pushed); rank[1].gated_pushed = nullptr; }
-            if (rank[1].stream) { cudaStreamDestroy(rank[1].stream); rank[1].stream = nullptr; }
-            cudaFree(out_half); out_half = nullptr;
-            cudaFree(peer_input); peer_input = nullptr;
-            cudaFree(rank[1].gated_bf16); rank[1].gated_bf16 = nullptr;
-            cudaFree(rank[1].recurrent_buf); rank[1].recurrent_buf = nullptr;
-            cudaFree(rank[1].prep_buf); rank[1].prep_buf = nullptr;
-            cudaFree(rank[1].proj_buf); rank[1].proj_buf = nullptr;
+        for (int r = 0; r < 2; ++r) {
+            if (cudaSetDevice(r) != cudaSuccess)
+                continue;
+            auto& rw = rank[r];
+            if (rw.x_pushed) { cudaEventDestroy(rw.x_pushed); rw.x_pushed = nullptr; }
+            if (rw.gated_pushed) { cudaEventDestroy(rw.gated_pushed); rw.gated_pushed = nullptr; }
+            if (rw.out_pushed) { cudaEventDestroy(rw.out_pushed); rw.out_pushed = nullptr; }
+            if (rw.output_ready) { cudaEventDestroy(rw.output_ready); rw.output_ready = nullptr; }
+            if (rw.restored) { cudaEventDestroy(rw.restored); rw.restored = nullptr; }
+            if (rw.stream) { cudaStreamDestroy(rw.stream); rw.stream = nullptr; }
+            cudaFree(rw.out_half); rw.out_half = nullptr;
+            cudaFree(rw.output); rw.output = nullptr;
+            cudaFree(rw.peer_input); rw.peer_input = nullptr;
+            cudaFree(rw.gated_bf16); rw.gated_bf16 = nullptr;
+            cudaFree(rw.recurrent_buf); rw.recurrent_buf = nullptr;
+            cudaFree(rw.prep_buf); rw.prep_buf = nullptr;
+            cudaFree(rw.proj_buf); rw.proj_buf = nullptr;
         }
         cudaSetDevice(old);
-        graph_input = nullptr;
-        graph_scale = 0.0f;
     }
 
-    ~Workspace() noexcept { release(); }
+    ~WorkspaceResources() noexcept { release(); }
 };
 
 } // namespace
+
+struct Qwen4CudaGdnTp2Workspace::Storage {
+    size_t hidden = 0, key_heads = 0, value_heads = 0, dk = 0, dv = 0, taps = 0;
+    size_t key_width = 0, value_width = 0;
+    size_t rank_key_heads = 0, rank_value_heads = 0, rank_kw = 0, rank_vw = 0;
+    size_t rank_channels = 0, rank_out_rows = 0, proj_total = 0;
+
+    WorkspaceResources res;
+    uint64_t generation = 1;
+    bool failed = false;
+    bool has_last_step = false;
+    int last_owner = 0;
+    std::array<bool, 2> graph_launched_on{false, false};
+    std::array<bool, 2> restore_pending{false, false};
+
+    WorkspaceResources create_resources() const {
+        WorkspaceResources w;
+        enable_bidirectional_p2p();
+        for (int r = 0; r < 2; ++r) {
+            DeviceScope scope(r);
+            auto& rw = w.rank[r];
+            ck(cudaStreamCreateWithFlags(&rw.stream, cudaStreamNonBlocking), "create GDN TP2 stream");
+            ck(cudaEventCreateWithFlags(&rw.x_pushed, cudaEventDisableTiming), "create GDN TP2 x event");
+            ck(cudaEventCreateWithFlags(&rw.gated_pushed, cudaEventDisableTiming), "create GDN TP2 gated event");
+            ck(cudaEventCreateWithFlags(&rw.out_pushed, cudaEventDisableTiming), "create GDN TP2 out push event");
+            ck(cudaEventCreateWithFlags(&rw.output_ready, cudaEventDisableTiming), "create GDN TP2 output event");
+            ck(cudaEventCreateWithFlags(&rw.restored, cudaEventDisableTiming), "create GDN TP2 restore event");
+            ck(cudaMalloc(&rw.proj_buf, proj_total * sizeof(float)), "allocate GDN TP2 projection scratch");
+            ck(cudaMalloc(&rw.prep_buf, (rank_channels + 2 * rank_value_heads) * sizeof(float)),
+               "allocate GDN TP2 prepare scratch");
+            ck(cudaMalloc(&rw.recurrent_buf, rank_vw * sizeof(float)), "allocate GDN TP2 recurrent scratch");
+            ck(cudaMalloc(&rw.gated_bf16, value_width * sizeof(__nv_bfloat16)), "allocate GDN TP2 gated BF16");
+            ck(cudaMalloc(&rw.peer_input, hidden * sizeof(float)), "allocate GDN TP2 peer input");
+            ck(cudaMalloc(&rw.output, hidden * sizeof(float)), "allocate GDN TP2 output");
+            ck(cudaMalloc(&rw.out_half, rank_out_rows * sizeof(float)), "allocate GDN TP2 peer output half");
+        }
+        return w;
+    }
+
+    bool matches_geometry(size_t h, size_t kh, size_t vh, size_t kdim, size_t vdim, size_t t) const noexcept {
+        return hidden == h && key_heads == kh && value_heads == vh &&
+               dk == kdim && dv == vdim && taps == t;
+    }
+};
+
+Qwen4CudaGdnTp2Workspace::Qwen4CudaGdnTp2Workspace(
+    size_t hidden, size_t key_heads, size_t value_heads,
+    size_t dk, size_t dv, size_t taps)
+    : state_(std::make_unique<Storage>()) {
+    validate_geometry(hidden, key_heads, value_heads, dk, dv, taps);
+    auto& s = *state_;
+    s.hidden = hidden;
+    s.key_heads = key_heads;
+    s.value_heads = value_heads;
+    s.dk = dk;
+    s.dv = dv;
+    s.taps = taps;
+    s.key_width = key_heads * dk;
+    s.value_width = value_heads * dv;
+    s.rank_key_heads = key_heads / 2;
+    s.rank_value_heads = value_heads / 2;
+    s.rank_kw = s.key_width / 2;
+    s.rank_vw = s.value_width / 2;
+    s.rank_channels = 2 * s.rank_kw + s.rank_vw;
+    s.rank_out_rows = hidden / 2;
+    s.proj_total = 2 * s.rank_value_heads + 2 * s.rank_kw + 2 * s.rank_vw;
+    s.res = s.create_resources();
+}
+
+Qwen4CudaGdnTp2Workspace::~Qwen4CudaGdnTp2Workspace() = default;
+
+bool Qwen4CudaGdnTp2Workspace::p2p_available() noexcept {
+    int count = 0;
+    if (cudaGetDeviceCount(&count) != cudaSuccess || count < 2) {
+        cudaGetLastError();
+        return false;
+    }
+    int c01 = 0, c10 = 0;
+    if (cudaDeviceCanAccessPeer(&c01, 0, 1) != cudaSuccess ||
+        cudaDeviceCanAccessPeer(&c10, 1, 0) != cudaSuccess) {
+        cudaGetLastError();
+        return false;
+    }
+    return c01 != 0 && c10 != 0;
+}
+
+bool Qwen4CudaGdnTp2Workspace::failed() const noexcept { return state_->failed; }
+uint64_t Qwen4CudaGdnTp2Workspace::generation() const noexcept { return state_->generation; }
+void Qwen4CudaGdnTp2Workspace::synchronize() noexcept { state_->res.drain(); }
+
+void Qwen4CudaGdnTp2Workspace::begin_recovery() {
+    auto& s = *state_;
+    s.res.drain();
+    auto next = s.create_resources();
+    s.res = std::move(next);
+    ++s.generation;
+    s.has_last_step = false;
+    s.last_owner = 0;
+    s.graph_launched_on = {false, false};
+    s.restore_pending = {false, false};
+    s.failed = true;
+}
+
+void Qwen4CudaGdnTp2Workspace::finish_recovery() {
+    auto& s = *state_;
+    for (int r = 0; r < 2; ++r) {
+        DeviceScope scope(r);
+        ck(cudaStreamSynchronize(s.res.rank[r].stream), "complete GDN TP2 workspace recovery");
+    }
+    s.has_last_step = false;
+    s.graph_launched_on = {false, false};
+    s.restore_pending = {false, false};
+    s.failed = false;
+}
 
 struct Qwen4CudaGdnLayerTp2::Storage {
     struct RankWeights {
@@ -483,96 +584,106 @@ struct Qwen4CudaGdnLayerTp2::Storage {
         Qwen4SnapshotPool conv_snapshots;
     };
 
+    size_t layer_index = 0;
+    int owner_device = 0;
     size_t hidden = 0, key_heads = 0, value_heads = 0, dk = 0, dv = 0, taps = 0;
     size_t key_width = 0, value_width = 0;
     size_t rank_key_heads = 0, rank_value_heads = 0, rank_kw = 0, rank_vw = 0;
     size_t rank_channels = 0, rank_history_size = 0, rank_state_size = 0, rank_out_rows = 0;
-    size_t proj_total = 0;
     float epsilon = 0.0f;
 
+    std::shared_ptr<Qwen4CudaGdnTp2Workspace> work;
     std::array<RankWeights, 2> rank{};
-    Workspace work;
+    std::array<Q8Group, 2> input_group{};
+    std::array<bool, 2> grouped_aligned{false, false};
+    uint64_t bound_workspace_gen = 0;
+
+    // Separate, strictly opt-in experimental per-layer TP2 sublayer CUDA graph state.
+    bool experimental_graph_enabled = false;
+    cudaGraphExec_t graph_exec = nullptr;
+    const float* graph_input = nullptr;
+    float graph_scale = 0.0f;
+    uint64_t graph_workspace_gen = 0;
 
     const float* last_validated_input = nullptr;
     bool failed = false;
-    bool graph_enabled = false;
-    bool graph_launched = false;
-    bool rank1_restore_pending = false;
 #ifdef SM120_F024A2_INJECT
     bool inject = false;
 #endif
 
-    Workspace create_workspace() const {
-        Workspace w;
-        enable_bidirectional_p2p();
-        for (int r = 0; r < 2; ++r) {
-            DeviceScope scope(r);
-            auto& rw = w.rank[r];
-            ck(cudaStreamCreateWithFlags(&rw.stream, cudaStreamNonBlocking), "create GDN TP2 stream");
-            ck(cudaEventCreateWithFlags(&rw.gated_pushed, cudaEventDisableTiming), "create GDN TP2 gated event");
-            ck(cudaMalloc(&rw.proj_buf, proj_total * sizeof(float)), "allocate GDN TP2 projection scratch");
-            ck(cudaMalloc(&rw.prep_buf, (rank_channels + 2 * rank_value_heads) * sizeof(float)),
-               "allocate GDN TP2 prepare scratch");
-            ck(cudaMalloc(&rw.recurrent_buf, rank_vw * sizeof(float)), "allocate GDN TP2 recurrent scratch");
-            ck(cudaMalloc(&rw.gated_bf16, value_width * sizeof(__nv_bfloat16)), "allocate GDN TP2 gated BF16");
+    void destroy_graph_exec() noexcept {
+        if (!graph_exec)
+            return;
+        int old = 0;
+        if (cudaGetDevice(&old) == cudaSuccess) {
+            if (cudaSetDevice(owner_device) == cudaSuccess)
+                cudaGraphExecDestroy(graph_exec);
+            cudaSetDevice(old);
+        }
+        graph_exec = nullptr;
+        graph_input = nullptr;
+        graph_scale = 0.0f;
+        graph_workspace_gen = 0;
+    }
 
-            const std::array<size_t, 6> offsets{
-                0,
-                rank_value_heads,
-                2 * rank_value_heads,
-                2 * rank_value_heads + rank_kw,
-                2 * rank_value_heads + 2 * rank_kw,
-                2 * rank_value_heads + 2 * rank_kw + rank_vw,
-            };
-            rw.input_group = {};
-            rw.grouped_aligned = (hidden == 512 || hidden == 2048 || hidden == 4096);
+    void bind_workspace_groups() {
+        auto& ws = *work->state_;
+        if (bound_workspace_gen == ws.generation)
+            return;
+        if (graph_exec) {
+            ws.res.drain();
+            destroy_graph_exec();
+        }
+        const std::array<size_t, 6> offsets{
+            0,
+            rank_value_heads,
+            2 * rank_value_heads,
+            2 * rank_value_heads + rank_kw,
+            2 * rank_value_heads + 2 * rank_kw,
+            2 * rank_value_heads + 2 * rank_kw + rank_vw,
+        };
+        for (int r = 0; r < 2; ++r) {
+            auto& group = input_group[r];
+            group = {};
+            bool aligned = (hidden == 512 || hidden == 2048 || hidden == 4096);
             unsigned blocks = 0;
             for (size_t i = 0; i < 6; ++i) {
                 const auto& m = rank[r].input[i];
-                rw.grouped_aligned &= (m.rows <= (1u << 24) && m.code_stride == hidden);
+                aligned &= (m.rows <= (1u << 24) && m.code_stride == hidden);
                 const unsigned group_warps =
                     (hidden == 2048 && m.rows <= 128) ? 1u :
                     (hidden == 2048 && m.rows <= 512) ? 4u : q8_warps;
                 const unsigned count = static_cast<unsigned>((m.rows + group_warps - 1) / group_warps);
-                rw.input_group.entries[i] = {m.codes, m.scales, rw.proj_buf + offsets[i],
-                                             static_cast<unsigned>(m.rows), group_warps, blocks, count};
+                group.entries[i] = {m.codes, m.scales, ws.res.rank[r].proj_buf + offsets[i],
+                                    static_cast<unsigned>(m.rows), group_warps, blocks, count};
                 blocks += count;
             }
-            rw.input_group.count = 6;
-            rw.input_group.total_blocks = blocks;
-
-            if (r == 0) {
-                ck(cudaEventCreateWithFlags(&w.x_pushed, cudaEventDisableTiming), "create GDN TP2 x event");
-                ck(cudaEventCreateWithFlags(&w.output_ready, cudaEventDisableTiming), "create GDN TP2 output event");
-                ck(cudaMalloc(&w.output, hidden * sizeof(float)), "allocate GDN TP2 output");
-            } else {
-                ck(cudaEventCreateWithFlags(&w.out_pushed, cudaEventDisableTiming), "create GDN TP2 out push event");
-                ck(cudaEventCreateWithFlags(&w.rank1_restored, cudaEventDisableTiming), "create GDN TP2 restore event");
-                ck(cudaMalloc(&w.peer_input, hidden * sizeof(float)), "allocate GDN TP2 peer input");
-                ck(cudaMalloc(&w.out_half, rank_out_rows * sizeof(float)), "allocate GDN TP2 peer output half");
-            }
+            group.count = 6;
+            group.total_blocks = blocks;
+            grouped_aligned[r] = aligned;
         }
-        return w;
+        bound_workspace_gen = ws.generation;
     }
 
     void launch_input_group(int r, const float* input_ptr) const {
-        const auto& rw = work.rank[r];
-        if (rw.grouped_aligned) {
+        const auto& rw = work->state_->res.rank[r];
+        const auto& group = input_group[r];
+        if (grouped_aligned[r]) {
             if (hidden == 512)
-                q8_rows_grouped<512><<<rw.input_group.total_blocks, warp_size * q8_warps, 0, rw.stream>>>(
-                    rw.input_group, input_ptr);
+                q8_rows_grouped<512><<<group.total_blocks, warp_size * q8_warps, 0, rw.stream>>>(
+                    group, input_ptr);
             else if (hidden == 2048)
-                q8_rows_grouped<2048><<<rw.input_group.total_blocks, warp_size * q8_warps, 0, rw.stream>>>(
-                    rw.input_group, input_ptr);
+                q8_rows_grouped<2048><<<group.total_blocks, warp_size * q8_warps, 0, rw.stream>>>(
+                    group, input_ptr);
             else
-                q8_rows_grouped<4096><<<rw.input_group.total_blocks, warp_size * q8_warps, 0, rw.stream>>>(
-                    rw.input_group, input_ptr);
+                q8_rows_grouped<4096><<<group.total_blocks, warp_size * q8_warps, 0, rw.stream>>>(
+                    group, input_ptr);
             ck(cudaGetLastError(), "launch GDN TP2 grouped input Q8");
             return;
         }
         for (size_t i = 0; i < 6; ++i) {
             const auto& m = rank[r].input[i];
-            const auto& e = rw.input_group.entries[i];
+            const auto& e = group.entries[i];
             const unsigned blocks = static_cast<unsigned>((m.rows + q8_warps - 1) / q8_warps);
             q8_rows_generic<<<blocks, warp_size * q8_warps, 0, rw.stream>>>(
                 m.codes, m.scales, input_ptr, e.output, m.rows, m.columns,
@@ -582,14 +693,15 @@ struct Qwen4CudaGdnLayerTp2::Storage {
     }
 
     void launch_rank_middle(int r, float scale) const {
-        const auto& rw = work.rank[r];
+        const auto& rw = work->state_->res.rank[r];
+        const auto& group = input_group[r];
         const auto& wt = rank[r];
-        const float* a_ptr = rw.input_group.entries[0].output;
-        const float* b_ptr = rw.input_group.entries[1].output;
-        const float* q_in = rw.input_group.entries[2].output;
-        const float* k_in = rw.input_group.entries[3].output;
-        const float* v_in = rw.input_group.entries[4].output;
-        const float* z_in = rw.input_group.entries[5].output;
+        const float* a_ptr = group.entries[0].output;
+        const float* b_ptr = group.entries[1].output;
+        const float* q_in = group.entries[2].output;
+        const float* k_in = group.entries[3].output;
+        const float* v_in = group.entries[4].output;
+        const float* z_in = group.entries[5].output;
 
         float* q_prep = rw.prep_buf;
         float* k_prep = q_prep + rank_kw;
@@ -630,7 +742,7 @@ struct Qwen4CudaGdnLayerTp2::Storage {
     }
 
     void launch_output_shard(int r, float* dst) const {
-        const auto& rw = work.rank[r];
+        const auto& rw = work->state_->res.rank[r];
         const auto& m = rank[r].output;
         if (m.code_stride == value_width && value_width == 4096) {
             const unsigned blocks = static_cast<unsigned>((m.rows + q8_warps - 1) / q8_warps);
@@ -649,75 +761,95 @@ struct Qwen4CudaGdnLayerTp2::Storage {
         ck(cudaGetLastError(), "launch GDN TP2 output Q8");
     }
 
-    // Assumes current CUDA device is 0 and rank[0].stream already waited on input.ready.
+    // Assumes current CUDA device is `owner_device` and owner's stream already waited on input.ready.
     void enqueue_body(const float* input_data, float scale, bool allow_inject) {
+        auto& res = work->state_->res;
+        const int owner = owner_device;
+        const int peer = 1 - owner;
         const size_t x_bytes = hidden * sizeof(float);
         const size_t gated_half_bytes = rank_vw * sizeof(__nv_bfloat16);
         const size_t out_half_bytes = rank_out_rows * sizeof(float);
-        cudaStream_t s0 = work.rank[0].stream;
-        cudaStream_t s1 = work.rank[1].stream;
+        const size_t owner_gated_off = owner ? rank_vw : 0;
+        const size_t peer_gated_off = peer ? rank_vw : 0;
+        const size_t owner_out_off = owner ? rank_out_rows : 0;
+        const size_t peer_out_off = peer ? rank_out_rows : 0;
+        cudaStream_t s_owner = res.rank[owner].stream;
+        cudaStream_t s_peer = res.rank[peer].stream;
 
-        // 1. GPU0 pushes input activation to GPU1 and launches GPU0 input projections.
-        ck(cudaMemcpyPeerAsync(work.peer_input, 1, input_data, 0, x_bytes, s0),
-           "push GDN TP2 input to GPU1");
-        ck(cudaEventRecord(work.x_pushed, s0), "record GDN TP2 input push");
-        launch_input_group(0, input_data);
+        // 1. Owner GPU pushes input activation to peer GPU and launches owner input projections.
+        ck(cudaMemcpyPeerAsync(res.rank[peer].peer_input, peer, input_data, owner, x_bytes, s_owner),
+           "push GDN TP2 input to peer");
+        ck(cudaEventRecord(res.rank[owner].x_pushed, s_owner), "record GDN TP2 input push");
+        launch_input_group(owner, input_data);
 
-        // 2. Immediately submit GPU1's full pre-exchange pipeline while GPU0 runs Q8.
+        // 2. Immediately submit peer's full pre-exchange pipeline while owner runs Q8.
         {
-            DeviceScope d1(1);
-            ck(cudaStreamWaitEvent(s1, work.x_pushed, 0), "wait GDN TP2 input push on GPU1");
-            launch_input_group(1, work.peer_input);
-            launch_rank_middle(1, scale);
-            ck(cudaMemcpyPeerAsync(work.rank[0].gated_bf16 + rank_vw, 0,
-                                   work.rank[1].gated_bf16 + rank_vw, 1, gated_half_bytes, s1),
-               "push GDN TP2 right gated BF16 to GPU0");
-            ck(cudaEventRecord(work.rank[1].gated_pushed, s1), "record GDN TP2 right gated push");
+            DeviceScope dp(peer);
+            ck(cudaStreamWaitEvent(s_peer, res.rank[owner].x_pushed, 0), "wait GDN TP2 input push on peer");
+            launch_input_group(peer, res.rank[peer].peer_input);
+            launch_rank_middle(peer, scale);
+            ck(cudaMemcpyPeerAsync(res.rank[owner].gated_bf16 + peer_gated_off, owner,
+                                   res.rank[peer].gated_bf16 + peer_gated_off, peer,
+                                   gated_half_bytes, s_peer),
+               "push GDN TP2 peer gated BF16 to owner");
+            ck(cudaEventRecord(res.rank[peer].gated_pushed, s_peer), "record GDN TP2 peer gated push");
         }
 
-        // 3. Submit GPU0's middle stages, push GPU0 gated half, then run GPU0 output shard.
-        launch_rank_middle(0, scale);
+        // 3. Submit owner's middle stages, push owner gated half, then run owner output shard.
+        launch_rank_middle(owner, scale);
 #ifdef SM120_F024A2_INJECT
         if (allow_inject && inject) {
             inject = false;
-            ck(cudaMemcpyPeerAsync(nullptr, 1, work.rank[0].gated_bf16, 0, gated_half_bytes, s0),
+            ck(cudaMemcpyPeerAsync(nullptr, peer, res.rank[owner].gated_bf16 + owner_gated_off,
+                                   owner, gated_half_bytes, s_owner),
                "injected invalid GDN TP2 peer copy");
             throw std::logic_error("invalid peer copy unexpectedly succeeded");
         }
 #else
         (void)allow_inject;
 #endif
-        ck(cudaMemcpyPeerAsync(work.rank[1].gated_bf16, 1,
-                               work.rank[0].gated_bf16, 0, gated_half_bytes, s0),
-           "push GDN TP2 left gated BF16 to GPU1");
-        ck(cudaEventRecord(work.rank[0].gated_pushed, s0), "record GDN TP2 left gated push");
-        ck(cudaStreamWaitEvent(s0, work.rank[1].gated_pushed, 0), "wait GDN TP2 right gated on GPU0");
-        launch_output_shard(0, work.output);
+        ck(cudaMemcpyPeerAsync(res.rank[peer].gated_bf16 + owner_gated_off, peer,
+                               res.rank[owner].gated_bf16 + owner_gated_off, owner,
+                               gated_half_bytes, s_owner),
+           "push GDN TP2 owner gated BF16 to peer");
+        ck(cudaEventRecord(res.rank[owner].gated_pushed, s_owner), "record GDN TP2 owner gated push");
+        ck(cudaStreamWaitEvent(s_owner, res.rank[peer].gated_pushed, 0), "wait GDN TP2 peer gated on owner");
+        launch_output_shard(owner, res.rank[owner].output + owner_out_off);
 
-        // 4. Submit GPU1's output shard and push GPU1 output half directly into GPU0 output.
+        // 4. Submit peer's output shard and push peer output half directly into owner output.
         {
-            DeviceScope d1(1);
-            ck(cudaStreamWaitEvent(s1, work.rank[0].gated_pushed, 0), "wait GDN TP2 left gated on GPU1");
-            launch_output_shard(1, work.out_half);
-            ck(cudaMemcpyPeerAsync(work.output + rank_out_rows, 0, work.out_half, 1, out_half_bytes, s1),
-               "push GDN TP2 right output half to GPU0");
-            ck(cudaEventRecord(work.out_pushed, s1), "record GDN TP2 right output push");
+            DeviceScope dp(peer);
+            ck(cudaStreamWaitEvent(s_peer, res.rank[owner].gated_pushed, 0),
+               "wait GDN TP2 owner gated on peer");
+            launch_output_shard(peer, res.rank[peer].out_half);
+            ck(cudaMemcpyPeerAsync(res.rank[owner].output + peer_out_off, owner,
+                                   res.rank[peer].out_half, peer, out_half_bytes, s_peer),
+               "push GDN TP2 peer output half to owner");
+            ck(cudaEventRecord(res.rank[peer].out_pushed, s_peer), "record GDN TP2 peer output push");
         }
 
-        // 5. Join GPU1 output push on GPU0 stream.
-        ck(cudaStreamWaitEvent(s0, work.out_pushed, 0), "wait GDN TP2 right output on GPU0");
+        // 5. Join peer output push on owner stream.
+        ck(cudaStreamWaitEvent(s_owner, res.rank[peer].out_pushed, 0), "wait GDN TP2 peer output on owner");
     }
 
-    void sync_rank1_after_graph() const {
-        if (graph_launched)
-            ck(cudaStreamWaitEvent(work.rank[1].stream, work.output_ready, 0),
-               "order GDN TP2 rank1 state op after graph");
+    void sync_rank_after_graph(int r) const {
+        auto& ws = *work->state_;
+        const int other = 1 - r;
+        if (ws.graph_launched_on[other]) {
+            ck(cudaStreamWaitEvent(ws.res.rank[r].stream, ws.res.rank[other].output_ready, 0),
+               "order GDN TP2 rank state op after graph");
+            ws.graph_launched_on[other] = false;
+        }
     }
 
-    void drain() noexcept { work.drain(); }
+    void drain() noexcept {
+        if (work)
+            work->synchronize();
+    }
 
     ~Storage() noexcept {
-        work.release();
+        drain();
+        destroy_graph_exec();
         int old = 0;
         if (cudaGetDevice(&old) != cudaSuccess)
             return;
@@ -742,17 +874,18 @@ struct Qwen4CudaGdnLayerTp2::Storage {
 };
 
 Qwen4CudaGdnLayerTp2::Qwen4CudaGdnLayerTp2(
-    Qwen4Weights& pack, size_t hidden, size_t key_heads, size_t value_heads,
+    Qwen4Weights& pack, size_t layer_index, int owner_device,
+    size_t hidden, size_t key_heads, size_t value_heads,
     size_t dk, size_t dv, size_t taps, float epsilon,
     std::span<const float> convolution, std::span<const float> a_log,
-    std::span<const float> bias, std::span<const float> norm)
+    std::span<const float> bias, std::span<const float> norm,
+    std::shared_ptr<Qwen4CudaGdnTp2Workspace> shared_workspace)
     : state_(std::make_unique<Storage>()) {
     auto& s = *state_;
-    if (!hidden || hidden % 2 || hidden > 65536 ||
-        !key_heads || key_heads % 2 || key_heads > 64 ||
-        !value_heads || value_heads % 2 || value_heads > 64 || value_heads % key_heads ||
-        !dk || dk > 256 || !dv || dv > 256 || !taps || taps > 32 ||
-        !std::isfinite(epsilon) || epsilon <= 0.0f ||
+    validate_geometry(hidden, key_heads, value_heads, dk, dv, taps);
+    if (owner_device != 0 && owner_device != 1)
+        throw std::invalid_argument("GDN TP2 owner device must be 0 or 1");
+    if (!std::isfinite(epsilon) || epsilon <= 0.0f ||
         a_log.size() != value_heads || bias.size() != value_heads || norm.size() != dv)
         throw std::invalid_argument("invalid GDN TP2 layer geometry");
 
@@ -761,6 +894,16 @@ Qwen4CudaGdnLayerTp2::Qwen4CudaGdnLayerTp2(
     if (convolution.size() != taps * (2 * kw + vw))
         throw std::invalid_argument("invalid GDN TP2 convolution geometry");
 
+    if (shared_workspace) {
+        if (!shared_workspace->state_->matches_geometry(hidden, key_heads, value_heads, dk, dv, taps))
+            throw std::invalid_argument("shared GDN TP2 workspace geometry mismatch");
+        s.work = std::move(shared_workspace);
+    } else {
+        s.work = std::make_shared<Qwen4CudaGdnTp2Workspace>(hidden, key_heads, value_heads, dk, dv, taps);
+    }
+
+    s.layer_index = layer_index;
+    s.owner_device = owner_device;
     s.hidden = hidden;
     s.key_heads = key_heads;
     s.value_heads = value_heads;
@@ -777,11 +920,11 @@ Qwen4CudaGdnLayerTp2::Qwen4CudaGdnLayerTp2(
     s.rank_history_size = (taps - 1) * s.rank_channels;
     s.rank_state_size = s.rank_vw * dk;
     s.rank_out_rows = hidden / 2;
-    s.proj_total = 2 * s.rank_value_heads + 2 * s.rank_kw + 2 * s.rank_vw;
     s.epsilon = epsilon;
 
-    if (const char* env = std::getenv("SM120_F024B2_GRAPH"); env && env[0] == '1' && env[1] == '\0')
-        s.graph_enabled = true;
+    s.experimental_graph_enabled = parse_gdn_tp2_experimental_graph(
+        std::getenv("SM120_F024C_GDN_TP2_GRAPH"),
+        std::getenv("SM120_F024B2_GRAPH"));
 
     const auto upload_q8 = [](int dev, const Qwen4Weights::Q8Rows& part, Q8WeightDevice& dst) {
         validate_q8_shard(part);
@@ -798,17 +941,18 @@ Qwen4CudaGdnLayerTp2::Qwen4CudaGdnLayerTp2(
            "upload GDN TP2 Q8 scales");
     };
 
+    const std::string gdn_prefix = "text/layers/" + std::to_string(layer_index) + "/gdn/";
     const std::array<const char*, 6> names{"a_projection", "b_projection", "query", "key", "value", "z"};
     const std::array<size_t, 6> rows{value_heads, value_heads, kw, kw, vw, vw};
     for (size_t i = 0; i < names.size(); ++i) {
-        const auto whole = pack.packed_q8_rows(std::string("text/layers/0/gdn/") + names[i], rows[i], hidden);
+        const auto whole = pack.packed_q8_rows(gdn_prefix + names[i], rows[i], hidden);
         for (int r = 0; r < 2; ++r) {
             const auto part = Qwen4Weights::q8_row_shard(whole, r * rows[i] / 2, (r + 1) * rows[i] / 2);
             upload_q8(r, part, s.rank[r].input[i]);
         }
     }
 
-    const auto out_whole = pack.packed_q8_rows("text/layers/0/gdn/output", hidden, vw);
+    const auto out_whole = pack.packed_q8_rows(gdn_prefix + "output", hidden, vw);
     for (int r = 0; r < 2; ++r) {
         const auto part = Qwen4Weights::q8_row_shard(out_whole, r * hidden / 2, (r + 1) * hidden / 2);
         upload_q8(r, part, s.rank[r].output);
@@ -846,85 +990,165 @@ Qwen4CudaGdnLayerTp2::Qwen4CudaGdnLayerTp2(
         ck(cudaStreamSynchronize(nullptr), "complete GDN TP2 initialization");
     }
 
-    s.work = s.create_workspace();
+    s.bind_workspace_groups();
 }
+
+Qwen4CudaGdnLayerTp2::Qwen4CudaGdnLayerTp2(
+    Qwen4Weights& pack, size_t hidden, size_t key_heads, size_t value_heads,
+    size_t dk, size_t dv, size_t taps, float epsilon,
+    std::span<const float> convolution, std::span<const float> a_log,
+    std::span<const float> bias, std::span<const float> norm)
+    : Qwen4CudaGdnLayerTp2(pack, 0, 0, hidden, key_heads, value_heads, dk, dv, taps, epsilon,
+                           convolution, a_log, bias, norm, nullptr) {}
 
 Qwen4CudaGdnLayerTp2::~Qwen4CudaGdnLayerTp2() = default;
 
 Qwen4DeviceActivation Qwen4CudaGdnLayerTp2::step(Qwen4DeviceActivation x, float scale) {
     auto& s = *state_;
-    if (s.failed)
+    auto& ws = *s.work->state_;
+    if (s.failed || ws.failed)
         throw std::logic_error("GDN TP2 layer requires restoration or reconstruction");
-    if (!x.data || !x.ready || x.device != 0 || x.size != s.hidden)
+    const int owner = s.owner_device;
+    const int peer = 1 - owner;
+    if (!x.data || !x.ready || x.device != owner || x.size != s.hidden)
         throw std::invalid_argument("invalid GDN TP2 input");
 
     if (x.data != s.last_validated_input) {
-        DeviceScope d0(0);
+        DeviceScope d_owner(owner);
         cudaPointerAttributes a{};
         const auto status = cudaPointerGetAttributes(&a, x.data);
         if (status != cudaSuccess) {
             cudaGetLastError();
             throw std::invalid_argument("invalid GDN TP2 input pointer");
         }
-        if (a.type != cudaMemoryTypeDevice || a.device != 0)
-            throw std::invalid_argument("GDN TP2 input must belong to GPU0");
+        if (a.type != cudaMemoryTypeDevice || a.device != owner)
+            throw std::invalid_argument("GDN TP2 input must belong to owner GPU");
         s.last_validated_input = x.data;
     }
 
     try {
-        DeviceScope d0(0);
-        cudaStream_t s0 = s.work.rank[0].stream;
-        if (s.rank1_restore_pending) {
-            ck(cudaStreamWaitEvent(s0, s.work.rank1_restored, 0), "wait GDN TP2 rank1 restore");
-            s.rank1_restore_pending = false;
+        s.bind_workspace_groups();
+        DeviceScope d_owner(owner);
+        cudaStream_t s_owner = ws.res.rank[owner].stream;
+        if (ws.has_last_step && ws.last_owner != owner) {
+            ck(cudaStreamWaitEvent(s_owner, ws.res.rank[ws.last_owner].output_ready, 0),
+               "order GDN TP2 owner switch after previous layer");
+            ws.graph_launched_on[ws.last_owner] = false;
         }
-        ck(cudaStreamWaitEvent(s0, static_cast<cudaEvent_t>(x.ready), 0), "wait GDN TP2 input producer");
+        if (ws.restore_pending[peer]) {
+            ck(cudaStreamWaitEvent(s_owner, ws.res.rank[peer].restored, 0),
+               "wait GDN TP2 peer restore");
+            ws.restore_pending[peer] = false;
+        }
+        ws.restore_pending[owner] = false;
+        ck(cudaStreamWaitEvent(s_owner, static_cast<cudaEvent_t>(x.ready), 0),
+           "wait GDN TP2 input producer");
 
-        bool use_graph = s.graph_enabled;
+        bool use_graph = s.experimental_graph_enabled;
 #ifdef SM120_F024A2_INJECT
         if (s.inject)
             use_graph = false;
 #endif
         if (use_graph) {
-            const bool same_sig = s.work.graph_exec && s.work.graph_input == x.data &&
-                std::bit_cast<uint32_t>(s.work.graph_scale) == std::bit_cast<uint32_t>(scale);
+            const bool same_sig = s.graph_exec && s.graph_workspace_gen == ws.generation &&
+                s.graph_input == x.data &&
+                std::bit_cast<uint32_t>(s.graph_scale) == std::bit_cast<uint32_t>(scale);
             if (!same_sig) {
-                if (s.work.graph_exec) {
-                    ck(cudaStreamSynchronize(s0), "drain GDN TP2 before graph update");
-                    ck(cudaGraphExecDestroy(s.work.graph_exec), "destroy stale GDN TP2 graph");
-                    s.work.graph_exec = nullptr;
+                if (s.graph_exec) {
+                    ck(cudaStreamSynchronize(s_owner), "drain GDN TP2 before graph update");
+                    ck(cudaGraphExecDestroy(s.graph_exec), "destroy stale GDN TP2 graph");
+                    s.graph_exec = nullptr;
                 }
-                ck(cudaStreamBeginCapture(s0, cudaStreamCaptureModeThreadLocal),
+                ck(cudaStreamBeginCapture(s_owner, cudaStreamCaptureModeThreadLocal),
                    "begin GDN TP2 graph capture");
                 cudaGraph_t graph = nullptr;
                 try {
                     s.enqueue_body(x.data, scale, false);
                 } catch (...) {
-                    cudaStreamEndCapture(s0, &graph);
+                    cudaStreamEndCapture(s_owner, &graph);
                     if (graph)
                         cudaGraphDestroy(graph);
                     throw;
                 }
-                ck(cudaStreamEndCapture(s0, &graph), "end GDN TP2 graph capture");
-                const auto inst = cudaGraphInstantiate(&s.work.graph_exec, graph, 0);
+                ck(cudaStreamEndCapture(s_owner, &graph), "end GDN TP2 graph capture");
+                const auto inst = cudaGraphInstantiate(&s.graph_exec, graph, 0);
                 cudaGraphDestroy(graph);
                 ck(inst, "instantiate GDN TP2 graph");
-                s.work.graph_input = x.data;
-                s.work.graph_scale = scale;
+                s.graph_input = x.data;
+                s.graph_scale = scale;
+                s.graph_workspace_gen = ws.generation;
             }
-            ck(cudaGraphLaunch(s.work.graph_exec, s0), "launch GDN TP2 graph");
-            ck(cudaEventRecord(s.work.output_ready, s0), "record GDN TP2 graph output");
-            s.graph_launched = true;
-            return {s.work.output, s.hidden, 0, s.work.output_ready};
+            ck(cudaGraphLaunch(s.graph_exec, s_owner), "launch GDN TP2 graph");
+            ck(cudaEventRecord(ws.res.rank[owner].output_ready, s_owner), "record GDN TP2 graph output");
+            ws.has_last_step = true;
+            ws.last_owner = owner;
+            ws.graph_launched_on[owner] = true;
+            return {ws.res.rank[owner].output, s.hidden, owner, ws.res.rank[owner].output_ready};
         }
 
         s.enqueue_body(x.data, scale, true);
-        ck(cudaEventRecord(s.work.output_ready, s0), "record GDN TP2 output");
-        s.graph_launched = false;
-        return {s.work.output, s.hidden, 0, s.work.output_ready};
+        ck(cudaEventRecord(ws.res.rank[owner].output_ready, s_owner), "record GDN TP2 output");
+        ws.has_last_step = true;
+        ws.last_owner = owner;
+        ws.graph_launched_on[owner] = false;
+        return {ws.res.rank[owner].output, s.hidden, owner, ws.res.rank[owner].output_ready};
     } catch (...) {
         s.failed = true;
-        s.drain();
+        ws.failed = true;
+        ws.res.drain();
+        throw;
+    }
+}
+
+void Qwen4CudaGdnLayerTp2::restore_during_recovery(
+    const std::array<Qwen4DeviceSnapshotPtr, 2>& recurrent,
+    const std::array<Qwen4DeviceSnapshotPtr, 2>& convolution,
+    const std::array<std::vector<float>, 2>& host_recurrent,
+    const std::array<std::vector<float>, 2>& host_convolution) {
+    auto& s = *state_;
+    auto& ws = *s.work->state_;
+    for (size_t r = 0; r < 2; ++r) {
+        if (!convolution[r] && host_convolution[r].size() != s.rank_history_size)
+            throw std::invalid_argument("invalid GDN TP2 host convolution checkpoint");
+        if (!recurrent[r] && host_recurrent[r].size() != s.rank_state_size)
+            throw std::invalid_argument("invalid GDN TP2 host recurrent checkpoint");
+    }
+    try {
+        for (size_t r = 0; r < 2; ++r) {
+            DeviceScope scope(static_cast<int>(r));
+            cudaStream_t stream = ws.res.rank[r].stream;
+            auto& wt = s.rank[r];
+            bool used_host = false;
+            if (convolution[r]) {
+                Qwen4SnapshotPool::restore(static_cast<int>(r), wt.conv_history,
+                                           s.rank_history_size * sizeof(float), stream, convolution[r]);
+            } else if (s.rank_history_size) {
+                ck(cudaMemcpyAsync(wt.conv_history, host_convolution[r].data(),
+                                   host_convolution[r].size() * sizeof(float),
+                                   cudaMemcpyHostToDevice, stream),
+                   "restore GDN TP2 host convolution");
+                used_host = true;
+            }
+            if (recurrent[r]) {
+                Qwen4SnapshotPool::restore(static_cast<int>(r), wt.state,
+                                           s.rank_state_size * sizeof(float), stream, recurrent[r]);
+            } else {
+                ck(cudaMemcpyAsync(wt.state, host_recurrent[r].data(),
+                                   host_recurrent[r].size() * sizeof(float),
+                                   cudaMemcpyHostToDevice, stream),
+                   "restore GDN TP2 host recurrent");
+                used_host = true;
+            }
+            if (used_host)
+                ck(cudaStreamSynchronize(stream), "complete GDN TP2 host recovery");
+        }
+        s.bind_workspace_groups();
+        s.last_validated_input = nullptr;
+        s.failed = false;
+    } catch (...) {
+        s.failed = true;
+        ws.failed = true;
+        ws.res.drain();
         throw;
     }
 }
@@ -934,87 +1158,55 @@ void Qwen4CudaGdnLayerTp2::recover(const std::array<Qwen4DeviceSnapshotPtr, 2>& 
                                    const std::array<std::vector<float>, 2>& host_recurrent,
                                    const std::array<std::vector<float>, 2>& host_convolution) {
     auto& s = *state_;
-    if (!s.failed)
+    auto& ws = *s.work->state_;
+    if (!s.failed && !ws.failed)
         return;
-    s.drain();
-    auto next_work = s.create_workspace();
-    for (size_t r = 0; r < 2; ++r) {
-        DeviceScope scope(static_cast<int>(r));
-        cudaStream_t stream = next_work.rank[r].stream;
-        auto& wt = s.rank[r];
-        if (convolution[r]) {
-            Qwen4SnapshotPool::restore(static_cast<int>(r), wt.conv_history,
-                                       s.rank_history_size * sizeof(float), stream, convolution[r]);
-        } else {
-            if (host_convolution[r].size() != s.rank_history_size)
-                throw std::invalid_argument("invalid GDN TP2 host convolution checkpoint");
-            if (s.rank_history_size)
-                ck(cudaMemcpyAsync(wt.conv_history, host_convolution[r].data(),
-                                   host_convolution[r].size() * sizeof(float),
-                                   cudaMemcpyHostToDevice, stream),
-                   "restore GDN TP2 host convolution");
-        }
-        if (recurrent[r]) {
-            Qwen4SnapshotPool::restore(static_cast<int>(r), wt.state,
-                                       s.rank_state_size * sizeof(float), stream, recurrent[r]);
-        } else {
-            if (host_recurrent[r].size() != s.rank_state_size)
-                throw std::invalid_argument("invalid GDN TP2 host recurrent checkpoint");
-            ck(cudaMemcpyAsync(wt.state, host_recurrent[r].data(),
-                               host_recurrent[r].size() * sizeof(float),
-                               cudaMemcpyHostToDevice, stream),
-               "restore GDN TP2 host recurrent");
-        }
-        ck(cudaStreamSynchronize(stream), "complete GDN TP2 recovery");
-    }
-    s.work = std::move(next_work);
-    s.last_validated_input = nullptr;
-    s.graph_launched = false;
-    s.rank1_restore_pending = false;
-    s.failed = false;
+    s.work->begin_recovery();
+    restore_during_recovery(recurrent, convolution, host_recurrent, host_convolution);
+    s.work->finish_recovery();
 }
 
 Qwen4DeviceSnapshotPtr Qwen4CudaGdnLayerTp2::checkpoint_recurrent_device(size_t rank) const {
     auto& s = *state_;
+    auto& ws = *s.work->state_;
     if (rank >= 2)
         throw std::out_of_range("GDN TP2 rank");
-    if (s.failed)
+    if (s.failed || ws.failed)
         throw std::logic_error("failed GDN TP2 requires reconstruction");
     DeviceScope scope(static_cast<int>(rank));
-    if (rank == 1)
-        s.sync_rank1_after_graph();
+    s.sync_rank_after_graph(static_cast<int>(rank));
     return s.rank[rank].state_snapshots.save(
         static_cast<int>(rank), s.rank[rank].state, s.rank_state_size * sizeof(float),
-        s.work.rank[rank].stream);
+        ws.res.rank[rank].stream);
 }
 
 Qwen4DeviceSnapshotPtr Qwen4CudaGdnLayerTp2::checkpoint_convolution_device(size_t rank) const {
     auto& s = *state_;
+    auto& ws = *s.work->state_;
     if (rank >= 2)
         throw std::out_of_range("GDN TP2 rank");
-    if (s.failed)
+    if (s.failed || ws.failed)
         throw std::logic_error("failed GDN TP2 requires reconstruction");
     if (!s.rank_history_size)
         return {};
     DeviceScope scope(static_cast<int>(rank));
-    if (rank == 1)
-        s.sync_rank1_after_graph();
+    s.sync_rank_after_graph(static_cast<int>(rank));
     return s.rank[rank].conv_snapshots.save(
         static_cast<int>(rank), s.rank[rank].conv_history, s.rank_history_size * sizeof(float),
-        s.work.rank[rank].stream);
+        ws.res.rank[rank].stream);
 }
 
 std::vector<float> Qwen4CudaGdnLayerTp2::checkpoint_recurrent(size_t rank) const {
     auto& s = *state_;
+    auto& ws = *s.work->state_;
     if (rank >= 2)
         throw std::out_of_range("GDN TP2 rank");
-    if (s.failed)
+    if (s.failed || ws.failed)
         throw std::logic_error("failed GDN TP2 requires reconstruction");
     DeviceScope scope(static_cast<int>(rank));
-    if (rank == 1)
-        s.sync_rank1_after_graph();
+    s.sync_rank_after_graph(static_cast<int>(rank));
     std::vector<float> out(s.rank_state_size);
-    cudaStream_t stream = s.work.rank[rank].stream;
+    cudaStream_t stream = ws.res.rank[rank].stream;
     ck(cudaMemcpyAsync(out.data(), s.rank[rank].state, out.size() * sizeof(float),
                        cudaMemcpyDeviceToHost, stream), "read GDN TP2 recurrent checkpoint");
     ck(cudaStreamSynchronize(stream), "complete GDN TP2 recurrent checkpoint");
@@ -1023,17 +1215,17 @@ std::vector<float> Qwen4CudaGdnLayerTp2::checkpoint_recurrent(size_t rank) const
 
 std::vector<float> Qwen4CudaGdnLayerTp2::checkpoint_convolution(size_t rank) const {
     auto& s = *state_;
+    auto& ws = *s.work->state_;
     if (rank >= 2)
         throw std::out_of_range("GDN TP2 rank");
-    if (s.failed)
+    if (s.failed || ws.failed)
         throw std::logic_error("failed GDN TP2 requires reconstruction");
     if (!s.rank_history_size)
         return {};
     DeviceScope scope(static_cast<int>(rank));
-    if (rank == 1)
-        s.sync_rank1_after_graph();
+    s.sync_rank_after_graph(static_cast<int>(rank));
     std::vector<float> out(s.rank_history_size);
-    cudaStream_t stream = s.work.rank[rank].stream;
+    cudaStream_t stream = ws.res.rank[rank].stream;
     ck(cudaMemcpyAsync(out.data(), s.rank[rank].conv_history, out.size() * sizeof(float),
                        cudaMemcpyDeviceToHost, stream), "read GDN TP2 convolution checkpoint");
     ck(cudaStreamSynchronize(stream), "complete GDN TP2 convolution checkpoint");
@@ -1042,52 +1234,50 @@ std::vector<float> Qwen4CudaGdnLayerTp2::checkpoint_convolution(size_t rank) con
 
 void Qwen4CudaGdnLayerTp2::restore_recurrent_device(size_t rank, const Qwen4DeviceSnapshotPtr& snapshot) {
     auto& s = *state_;
+    auto& ws = *s.work->state_;
     if (rank >= 2)
         throw std::out_of_range("GDN TP2 rank");
-    if (s.failed)
+    if (s.failed || ws.failed)
         throw std::logic_error("failed GDN TP2 requires reconstruction");
     DeviceScope scope(static_cast<int>(rank));
-    if (rank == 1)
-        s.sync_rank1_after_graph();
+    s.sync_rank_after_graph(static_cast<int>(rank));
     Qwen4SnapshotPool::restore(static_cast<int>(rank), s.rank[rank].state,
-                               s.rank_state_size * sizeof(float), s.work.rank[rank].stream, snapshot);
-    if (rank == 1) {
-        ck(cudaEventRecord(s.work.rank1_restored, s.work.rank[1].stream), "record GDN TP2 rank1 restore");
-        s.rank1_restore_pending = true;
-    }
+                               s.rank_state_size * sizeof(float), ws.res.rank[rank].stream, snapshot);
+    ck(cudaEventRecord(ws.res.rank[rank].restored, ws.res.rank[rank].stream),
+       "record GDN TP2 rank restore");
+    ws.restore_pending[rank] = true;
 }
 
 void Qwen4CudaGdnLayerTp2::restore_convolution_device(size_t rank, const Qwen4DeviceSnapshotPtr& snapshot) {
     auto& s = *state_;
+    auto& ws = *s.work->state_;
     if (rank >= 2)
         throw std::out_of_range("GDN TP2 rank");
-    if (s.failed)
+    if (s.failed || ws.failed)
         throw std::logic_error("failed GDN TP2 requires reconstruction");
     if (!s.rank_history_size && !snapshot)
         return;
     DeviceScope scope(static_cast<int>(rank));
-    if (rank == 1)
-        s.sync_rank1_after_graph();
+    s.sync_rank_after_graph(static_cast<int>(rank));
     Qwen4SnapshotPool::restore(static_cast<int>(rank), s.rank[rank].conv_history,
-                               s.rank_history_size * sizeof(float), s.work.rank[rank].stream, snapshot);
-    if (rank == 1) {
-        ck(cudaEventRecord(s.work.rank1_restored, s.work.rank[1].stream), "record GDN TP2 rank1 restore");
-        s.rank1_restore_pending = true;
-    }
+                               s.rank_history_size * sizeof(float), ws.res.rank[rank].stream, snapshot);
+    ck(cudaEventRecord(ws.res.rank[rank].restored, ws.res.rank[rank].stream),
+       "record GDN TP2 rank restore");
+    ws.restore_pending[rank] = true;
 }
 
 void Qwen4CudaGdnLayerTp2::restore_recurrent(size_t rank, std::span<const float> state) {
     auto& s = *state_;
+    auto& ws = *s.work->state_;
     if (rank >= 2)
         throw std::out_of_range("GDN TP2 rank");
-    if (s.failed)
+    if (s.failed || ws.failed)
         throw std::logic_error("failed GDN TP2 requires reconstruction");
     if (state.size() != s.rank_state_size)
         throw std::invalid_argument("invalid GDN TP2 recurrent checkpoint geometry");
     DeviceScope scope(static_cast<int>(rank));
-    if (rank == 1)
-        s.sync_rank1_after_graph();
-    cudaStream_t stream = s.work.rank[rank].stream;
+    s.sync_rank_after_graph(static_cast<int>(rank));
+    cudaStream_t stream = ws.res.rank[rank].stream;
     ck(cudaMemcpyAsync(s.rank[rank].state, state.data(), state.size_bytes(),
                        cudaMemcpyHostToDevice, stream), "upload GDN TP2 recurrent checkpoint");
     ck(cudaStreamSynchronize(stream), "complete GDN TP2 recurrent restore");
@@ -1095,18 +1285,18 @@ void Qwen4CudaGdnLayerTp2::restore_recurrent(size_t rank, std::span<const float>
 
 void Qwen4CudaGdnLayerTp2::restore_convolution(size_t rank, std::span<const float> history) {
     auto& s = *state_;
+    auto& ws = *s.work->state_;
     if (rank >= 2)
         throw std::out_of_range("GDN TP2 rank");
-    if (s.failed)
+    if (s.failed || ws.failed)
         throw std::logic_error("failed GDN TP2 requires reconstruction");
     if (history.size() != s.rank_history_size)
         throw std::invalid_argument("invalid GDN TP2 convolution checkpoint geometry");
     if (history.empty())
         return;
     DeviceScope scope(static_cast<int>(rank));
-    if (rank == 1)
-        s.sync_rank1_after_graph();
-    cudaStream_t stream = s.work.rank[rank].stream;
+    s.sync_rank_after_graph(static_cast<int>(rank));
+    cudaStream_t stream = ws.res.rank[rank].stream;
     ck(cudaMemcpyAsync(s.rank[rank].conv_history, history.data(), history.size_bytes(),
                        cudaMemcpyHostToDevice, stream), "upload GDN TP2 convolution checkpoint");
     ck(cudaStreamSynchronize(stream), "complete GDN TP2 convolution restore");
@@ -1116,9 +1306,20 @@ void Qwen4CudaGdnLayerTp2::restore_convolution(size_t rank, std::span<const floa
 void Qwen4CudaGdnLayerTp2::inject_p2p_error_once() { state_->inject = true; }
 #endif
 
-bool Qwen4CudaGdnLayerTp2::failed() const noexcept { return state_->failed; }
+bool Qwen4CudaGdnLayerTp2::failed() const noexcept {
+    return state_->failed || (state_->work && state_->work->failed());
+}
+size_t Qwen4CudaGdnLayerTp2::layer_index() const noexcept { return state_->layer_index; }
+int Qwen4CudaGdnLayerTp2::owner_device() const noexcept { return state_->owner_device; }
 size_t Qwen4CudaGdnLayerTp2::key_width() const noexcept { return state_->key_width; }
 size_t Qwen4CudaGdnLayerTp2::value_width() const noexcept { return state_->value_width; }
+size_t Qwen4CudaGdnLayerTp2::convolution_size() const noexcept { return state_->rank_history_size; }
+bool Qwen4CudaGdnLayerTp2::experimental_graph_enabled() const noexcept {
+    return state_->experimental_graph_enabled;
+}
+const std::shared_ptr<Qwen4CudaGdnTp2Workspace>& Qwen4CudaGdnLayerTp2::workspace() const noexcept {
+    return state_->work;
+}
 
 Qwen4CudaGdnLayerTp2::RankRecurrenceHandle Qwen4CudaGdnLayerTp2::rank_recurrence(size_t rank) const {
     if (rank >= 2)
@@ -1134,20 +1335,24 @@ Qwen4CudaGdnLayerTp2::RankPrepareHandle Qwen4CudaGdnLayerTp2::rank_prepare(size_
 
 void Qwen4CudaGdnLayerTp2::wait_for_consumer(Qwen4DeviceActivation consumer) {
     auto& s = *state_;
-    if (s.failed)
+    auto& ws = *s.work->state_;
+    if (s.failed || ws.failed)
         throw std::logic_error("GDN TP2 layer requires restoration or reconstruction");
-    if (consumer.device != 0 || !consumer.ready)
+    const int owner = s.owner_device;
+    if (consumer.device != owner || !consumer.ready)
         throw std::invalid_argument("invalid GDN TP2 consumer");
     try {
-        DeviceScope d0(0);
-        // Ordering rank[0].stream after consumer.ready transitively protects both
-        // GPU0's direct write to output[0..hidden/2) and GPU1's push to output[hidden/2..hidden)
-        // because rank[1].stream waits on rank[0].x_pushed before running the next step.
-        ck(cudaStreamWaitEvent(s.work.rank[0].stream, static_cast<cudaEvent_t>(consumer.ready), 0),
+        DeviceScope d_owner(owner);
+        // Ordering owner's stream after consumer.ready transitively protects both
+        // owner's direct write to output[owner_out_off..] and peer's push to
+        // output[peer_out_off..] because peer's stream waits on owner's x_pushed
+        // before running the next step.
+        ck(cudaStreamWaitEvent(ws.res.rank[owner].stream, static_cast<cudaEvent_t>(consumer.ready), 0),
            "wait GDN TP2 output consumer");
     } catch (...) {
         s.failed = true;
-        s.drain();
+        ws.failed = true;
+        ws.res.drain();
         throw;
     }
 }
