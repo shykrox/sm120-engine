@@ -4,6 +4,9 @@
 #include "qwen4_block.hpp"
 #ifdef SM120_QWEN4_CUDA
 #include "../backends/qwen4_qsa_cuda.hpp"
+#ifdef SM120_F024D_QSA_TP2
+#include "../backends/qwen4_qsa_layer_tp2.hpp"
+#endif
 #include "qwen4_qsa_trace.hpp"
 #endif
 #include "../profiling/qwen4_profile.hpp"
@@ -100,6 +103,13 @@ class Qwen4Graph {
 #if defined(SM120_F007_TEST) || defined(SM120_F024A2_INJECT)
     std::function<void(const char*, size_t)> gdn_tp2_convert_inject_;
 #endif
+#endif
+#endif
+#ifdef SM120_F024D_QSA_TP2
+    std::shared_ptr<Qwen4CudaQsaTp2Workspace> qsa_tp2_workspace_;
+    size_t f024d_qsa_tp2_layers_ = 0;
+#if defined(SM120_F007_TEST) || defined(SM120_F024A2_INJECT)
+    std::function<void(const char*, size_t)> qsa_tp2_convert_inject_;
 #endif
 #endif
 #ifdef SM120_F016_GROUPED
@@ -210,6 +220,10 @@ public:
 #ifdef SM120_F024B_GDN_TP2
             if (gdn_tp2_workspace_)
                 gdn_tp2_workspace_->synchronize();
+#endif
+#ifdef SM120_F024D_QSA_TP2
+            if (qsa_tp2_workspace_)
+                qsa_tp2_workspace_->synchronize();
 #endif
         }
         if (device_route_)
@@ -453,6 +467,10 @@ public:
                 save(state);
         for (auto& layer : layers_) {
             if (layer->qsa) {
+#ifdef SM120_F024D_QSA_TP2
+                if (auto* qsa_tp2 = layer->qsa->full_qsa_tp2(); qsa_tp2 && qsa_tp2->failed())
+                    throw std::logic_error("failed QSA TP2 requires recovery");
+#endif
                 save(layer->qsa->transaction_state());
 #ifdef SM120_F024B_GDN_TP2
             } else if (auto* tp2 = layer->block.full_gdn_tp2()) {
@@ -611,6 +629,39 @@ public:
             }
         }
 #endif
+#ifdef SM120_F024D_QSA_TP2
+        bool qsa_tp2_needs_recovery = qsa_tp2_workspace_ && qsa_tp2_workspace_->failed();
+        if (!qsa_tp2_needs_recovery)
+            for (const auto& layer : layers_)
+                if (layer->qsa)
+                    if (auto* qsa_tp2 = layer->qsa->full_qsa_tp2(); qsa_tp2 && qsa_tp2->failed()) {
+                        qsa_tp2_needs_recovery = true;
+                        break;
+                    }
+        if (qsa_tp2_needs_recovery) {
+            std::vector<Qwen4CudaQsaLayerTp2*> qsa_targets;
+            std::shared_ptr<Qwen4CudaQsaTp2Workspace> shared_qsa_ws = qsa_tp2_workspace_;
+            for (const auto& layer : layers_) {
+                if (!layer->qsa)
+                    continue;
+                auto* qsa_tp2 = layer->qsa->full_qsa_tp2();
+                if (!qsa_tp2)
+                    continue;
+                if (!shared_qsa_ws)
+                    shared_qsa_ws = qsa_tp2->workspace();
+                qsa_targets.push_back(qsa_tp2);
+            }
+            if (shared_qsa_ws) {
+                shared_qsa_ws->begin_recovery();
+                for (auto* target : qsa_targets)
+                    target->restore_during_recovery();
+                shared_qsa_ws->finish_recovery();
+            } else {
+                for (auto* target : qsa_targets)
+                    target->recover();
+            }
+        }
+#endif
         for (const auto& item : saved.device_) {
 #ifdef SM120_F024B_GDN_TP2
             if (item.tp2_layer) {
@@ -642,6 +693,9 @@ public:
     void use_cuda_layer0_graph() {
 #ifdef SM120_F024_TP2_OUTPUT
         if (f024_output_layer0_) throw std::logic_error("F024 TP2 output is not CUDA-graph compatible");
+#endif
+#ifdef SM120_F024D_QSA_TP2
+        if (f024d_qsa_tp2_layers_) throw std::logic_error("F024D QSA TP2 is not CUDA-graph compatible");
 #endif
         if (position_ || failed_ || !resident_residual_ || layers_.empty() || !layers_.front()->block.uses_cuda_gdn_device())
             throw std::logic_error("F015 requires resident GDN layer zero");
@@ -836,6 +890,10 @@ public:
         use_cuda_full_gdn_tp2(1);
     }
 #ifdef SM120_F024A2_INJECT
+    uint64_t gdn_tp2_workspace_generation() const noexcept {
+        return gdn_tp2_workspace_ ? gdn_tp2_workspace_->generation() : 0;
+    }
+
     void inject_full_gdn_tp2_p2p_failure(size_t layer_index = 0) {
         if (layer_index >= layers_.size())
             throw std::out_of_range("GDN TP2 injection layer out of range");
@@ -859,7 +917,11 @@ public:
     }
 
     void use_cuda_qsa_tp2(size_t capacity, bool resident = false) {
-        if (placement_corrupted_ || position_ || failed_ || (resident && (!resident_residual_ || !cuda_dense_)))
+        if (placement_corrupted_ || position_ || failed_ || (resident && (!resident_residual_ || !cuda_dense_))
+#ifdef SM120_F024D_QSA_TP2
+            || f024d_qsa_tp2_layers_
+#endif
+        )
             throw std::logic_error("CUDA QSA placement must precede inference");
         ++placement_revision_;
         ++transaction_revision_;
@@ -869,6 +931,141 @@ public:
                 layers_[i]->qsa->use_cuda_cache(static_cast<int>((resident ? i : ordinal++) % 2),
                                                 capacity, resident);
     }
+
+#ifdef SM120_F024D_QSA_TP2
+    size_t qsa_layer_count() const noexcept {
+        size_t count = 0;
+        for (const auto& layer : layers_)
+            if (layer->qsa)
+                ++count;
+        return count;
+    }
+
+    size_t qsa_tp2_layer_count() const noexcept { return f024d_qsa_tp2_layers_; }
+
+    bool has_qsa_tp2_layer(size_t index) const noexcept {
+        return index < layers_.size() && layers_[index]->qsa &&
+               layers_[index]->qsa->full_qsa_tp2() != nullptr;
+    }
+
+#if defined(SM120_F007_TEST) || defined(SM120_F024A2_INJECT)
+    void set_qsa_tp2_convert_injector(std::function<void(const char*, size_t)> f) {
+        qsa_tp2_convert_inject_ = std::move(f);
+    }
+#endif
+
+    // Install resident full QSA TP2 on the first `qsa_layers` QSA layers
+    // (1 selects layer 3; 10 or all selects all 10 QSA layers) using one
+    // persistent shared workspace supporting both owner GPU directions (0 and 1).
+    // Passing 0 leaves all QSA layers on the historical single-GPU path (fallback).
+    // GDN and MoE layers are untouched.
+    //
+    // Two-phase conversion:
+    //   Phase 1 stages all TP2 layers without mutating existing QSA weights/caches,
+    //           giving a clean rollback if any layer fails to allocate or load.
+    //   Phase 2 bumps placement_revision_ and transaction_revision_ BEFORE releasing
+    //           any single-GPU QSA backend, guaranteeing fail-closed invalidation of
+    //           all preexisting checkpoints even under an injected mid-commit failure.
+    void use_cuda_full_qsa_tp2(size_t qsa_layers) {
+        if (!qsa_layers)
+            return;
+        if (placement_corrupted_ || position_ || failed_ || f024d_qsa_tp2_layers_ ||
+            !resident_residual_ || layers_.empty())
+            throw std::logic_error("F024D QSA TP2 placement must precede inference on a healthy resident graph");
+#ifdef SM120_F015_LAYER_GRAPH
+        if (layer0_graph_)
+            throw std::logic_error("F024D QSA TP2 is not compatible with F015 layer graph");
+#endif
+        std::vector<uint8_t> is_qsa;
+        is_qsa.reserve(layers_.size());
+        for (const auto& layer : layers_)
+            is_qsa.push_back(layer->qsa ? 1u : 0u);
+        const auto selected = select_qsa_tp2_layers(is_qsa, qsa_layers);
+        for (size_t idx : selected) {
+            const auto& qsa = *layers_[idx]->qsa;
+            if (!qsa.uses_cuda_device() || (qsa.cuda_device() != 0 && qsa.cuda_device() != 1) ||
+                qsa.full_qsa_tp2())
+                throw std::logic_error("F024D requires resident single-GPU CUDA QSA on every selected layer");
+        }
+
+        // Phase 1: validate P2P, allocate shared workspace, and stage every QSA TP2 layer
+        // without destroying any existing single-GPU QSA weights or caches.
+        auto workspace = layers_[selected.front()]->qsa->make_qsa_tp2_workspace();
+        std::vector<std::unique_ptr<Qwen4CudaQsaLayerTp2>> staged;
+        staged.reserve(selected.size());
+        for (size_t idx : selected) {
+#if defined(SM120_F007_TEST) || defined(SM120_F024A2_INJECT)
+            if (qsa_tp2_convert_inject_)
+                qsa_tp2_convert_inject_("stage", idx);
+#endif
+            staged.push_back(layers_[idx]->qsa->build_cuda_full_qsa_tp2(workspace));
+        }
+
+        // Phase 2: invalidate preexisting checkpoints before releasing any single-GPU
+        // QSA weights/cache, then commit all staged TP2 layers.
+        ++placement_revision_;
+        ++transaction_revision_;
+        size_t committed = 0;
+        try {
+            for (size_t k = 0; k < selected.size(); ++k) {
+                const size_t idx = selected[k];
+#if defined(SM120_F007_TEST) || defined(SM120_F024A2_INJECT)
+                if (qsa_tp2_convert_inject_)
+                    qsa_tp2_convert_inject_("commit", idx);
+#endif
+                layers_[idx]->qsa->commit_cuda_full_qsa_tp2(std::move(staged[k]));
+                ++committed;
+            }
+        } catch (...) {
+            placement_corrupted_ = true;
+            failed_ = true;
+            if (committed) {
+                qsa_tp2_workspace_ = std::move(workspace);
+                f024d_qsa_tp2_layers_ = committed;
+            }
+            throw;
+        }
+        qsa_tp2_workspace_ = std::move(workspace);
+        f024d_qsa_tp2_layers_ = selected.size();
+    }
+
+    // Explicit fallback helper: returns false without mutating the graph when
+    // qsa_layers == 0 or bidirectional GPU0 <-> GPU1 P2P is unavailable.
+    bool try_use_cuda_full_qsa_tp2(size_t qsa_layers) {
+        if (!qsa_layers || !Qwen4CudaQsaTp2Workspace::p2p_available())
+            return false;
+        use_cuda_full_qsa_tp2(qsa_layers);
+        return true;
+    }
+
+    void use_cuda_full_qsa_tp2_layer3() {
+        if (layers_.size() <= 3 || !layers_[3]->qsa)
+            throw std::logic_error("F024D layer 3 QSA TP2 requires QSA at layer index 3");
+        use_cuda_full_qsa_tp2(1);
+    }
+
+#ifdef SM120_F024A2_INJECT
+    uint64_t qsa_tp2_workspace_generation() const noexcept {
+        return qsa_tp2_workspace_ ? qsa_tp2_workspace_->generation() : 0;
+    }
+
+    void inject_qsa_tp2_workspace_failure_for_test() {
+        if (!qsa_tp2_workspace_)
+            throw std::logic_error("QSA TP2 workspace is not installed");
+        qsa_tp2_workspace_->begin_recovery();
+    }
+
+    void inject_full_qsa_tp2_p2p_failure(size_t layer_index = 3, int stage = 0) {
+        if (layer_index >= layers_.size())
+            throw std::out_of_range("QSA TP2 injection layer out of range");
+        auto* qsa = layers_[layer_index]->qsa.get();
+        auto* tp2 = qsa ? qsa->full_qsa_tp2() : nullptr;
+        if (!tp2)
+            throw std::logic_error("QSA TP2 is not installed on requested layer");
+        tp2->inject_p2p_error_once(stage);
+    }
+#endif
+#endif
 
     void use_cuda_recurrence_tp2(bool align_layers = false) {
         if (placement_corrupted_ || position_ || failed_)
@@ -952,6 +1149,10 @@ public:
 #if defined(SM120_QWEN4_CUDA) && defined(SM120_F024_TP2_OUTPUT)
         if (f024_output_layer0_)
             throw std::logic_error("F024 TP2 requires resident execution");
+#endif
+#if defined(SM120_QWEN4_CUDA) && defined(SM120_F024D_QSA_TP2)
+        if (f024d_qsa_tp2_layers_)
+            throw std::logic_error("F024D QSA TP2 requires resident execution");
 #endif
         validate_cache_position();
         if (position_ == max_positions_)
@@ -1188,6 +1389,10 @@ public:
                                               std::span<const std::vector<float>> inputs,
                                               Qwen4DeviceActivation source = {}, Qwen4CudaHc* source_owner = nullptr) {
         validate_cache_position();
+#ifdef SM120_F024D_QSA_TP2
+        if (f024d_qsa_tp2_layers_)
+            throw std::logic_error("DDTree is not integrated with F024D QSA TP2");
+#endif
         if (parents.empty() || parents.size() > 8 || (!source.data && parents.size() != inputs.size()) ||
             index >= layers_.size() || !resident_residual_ || !device_route_ ||
             !layers_[index]->qsa || !layers_[index]->qsa->uses_cuda_device() ||
@@ -1444,6 +1649,10 @@ public:
     template<class Head>
     TreeTransaction begin_tree_transaction(std::span<const int> parents, std::span<const uint64_t> tokens, Head& head,
                                            bool diagnostic = false) {
+#ifdef SM120_F024D_QSA_TP2
+        if (f024d_qsa_tp2_layers_)
+            throw std::logic_error("DDTree is not integrated with F024D QSA TP2");
+#endif
         if (!resident_residual_ || !device_route_ || layers_.size() != total_layers_)
             throw std::invalid_argument("tree transaction requires a complete resident graph");
         for (const auto& layer : layers_)
@@ -1838,6 +2047,10 @@ public:
 #ifdef SM120_F024_TP2_OUTPUT
         if (f024_output_layer0_ && tokens.size() != 1)
             throw std::logic_error("F024 TP2 output is not integrated into grouped execution");
+#endif
+#if defined(SM120_QWEN4_CUDA) && defined(SM120_F024D_QSA_TP2)
+        if (f024d_qsa_tp2_layers_ && tokens.size() != 1)
+            throw std::logic_error("F024D QSA TP2 is not integrated into grouped execution");
 #endif
         validate_cache_position();
         if (tokens.empty() || tokens.size() > max_chunk_tokens)

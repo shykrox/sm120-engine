@@ -50,7 +50,7 @@ $(BUILD)/test-packed: tests/packed.cpp model_formats/packed_v1.hpp
 .PHONY: qwen4 test-qwen4
 qwen4: $(BUILD)/sm120-qwen4
 
-$(BUILD)/sm120-qwen4: runtime/qwen4.cpp $(wildcard runtime/qwen4_*.hpp) moe/qwen4_experts.hpp model_formats/qwen4_weights.hpp model_formats/model.hpp model_formats/f011_ninfer_index.hpp backends/qwen4_gdn_tp2_config.hpp backends/qwen4_gdn_tp2_layout.hpp
+$(BUILD)/sm120-qwen4: runtime/qwen4.cpp $(wildcard runtime/qwen4_*.hpp) moe/qwen4_experts.hpp model_formats/qwen4_weights.hpp model_formats/model.hpp model_formats/f011_ninfer_index.hpp backends/qwen4_gdn_tp2_config.hpp backends/qwen4_gdn_tp2_layout.hpp backends/qwen4_qsa_tp2_config.hpp
 	mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) $< -o $@
 
@@ -88,7 +88,7 @@ $(BUILD)/test-qwen4-prefill: tests/qwen4_prefill.cpp memory/state_transaction.hp
 .PHONY: qwen4-cuda
 qwen4-cuda: $(BUILD)/sm120-qwen4-cuda
 
-$(BUILD)/qwen4-main-cuda.o: runtime/qwen4.cpp $(wildcard runtime/qwen4_*.hpp) moe/qwen4_experts.hpp model_formats/qwen4_weights.hpp model_formats/f011_ninfer_index.hpp speculative/dflash2_config.hpp $(wildcard backends/qwen4_*_cuda.hpp) backends/qwen4_gdn_tp2_config.hpp backends/qwen4_gdn_tp2_layout.hpp
+$(BUILD)/qwen4-main-cuda.o: runtime/qwen4.cpp $(wildcard runtime/qwen4_*.hpp) moe/qwen4_experts.hpp model_formats/qwen4_weights.hpp model_formats/f011_ninfer_index.hpp speculative/dflash2_config.hpp $(wildcard backends/qwen4_*_cuda.hpp) backends/qwen4_gdn_tp2_config.hpp backends/qwen4_gdn_tp2_layout.hpp backends/qwen4_qsa_tp2_config.hpp
 	mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) $(QWEN4_PROFILE_FLAGS) -DSM120_QWEN4_CUDA -c $< -o $@
 
@@ -176,7 +176,7 @@ $(BUILD)/qwen4-router-cuda.o: backends/qwen4_router_cuda.cu backends/qwen4_route
 $(BUILD)/sm120-qwen4-cuda: $(if $(findstring -DSM120_F023D5_TREE,$(QWEN4_PROFILE_FLAGS)),$(BUILD)/qwen4-gdn-tree-host.o) $(BUILD)/qwen4-dflash2-cuda.o $(BUILD)/qwen4-main-cuda.o $(BUILD)/qwen4-head-cuda.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-gdn-prepare-cuda.o $(BUILD)/qwen4-experts-cuda.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-router-cuda.o
 	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@
 
-$(BUILD)/qwen4-main-cuda-bench.o: runtime/qwen4.cpp $(wildcard runtime/qwen4_*.hpp) moe/qwen4_experts.hpp model_formats/qwen4_weights.hpp model_formats/f011_ninfer_index.hpp speculative/dflash2_config.hpp $(wildcard backends/qwen4_*_cuda.hpp)
+$(BUILD)/qwen4-main-cuda-bench.o: runtime/qwen4.cpp $(wildcard runtime/qwen4_*.hpp) moe/qwen4_experts.hpp model_formats/qwen4_weights.hpp model_formats/f011_ninfer_index.hpp speculative/dflash2_config.hpp $(wildcard backends/qwen4_*_cuda.hpp) backends/qwen4_gdn_tp2_config.hpp backends/qwen4_gdn_tp2_layout.hpp backends/qwen4_qsa_tp2_config.hpp
 	mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) $(QWEN4_PROFILE_FLAGS) -DSM120_QWEN4_CUDA -DSM120_F023C3_BENCH -c $< -o $@
 
@@ -1001,4 +1001,33 @@ $(BUILD)/test-f024c-graph: $(BUILD)/qwen4-head-cuda.o $(BUILD)/qwen4-gdn-tree-ho
 ifneq ($(findstring -DSM120_F024B_GDN_TP2,$(QWEN4_PROFILE_FLAGS)),)
 $(BUILD)/qwen4-main-cuda.o: backends/qwen4_gdn_layer_tp2.hpp backends/qwen4_gdn_tp2_config.hpp backends/qwen4_gdn_tp2_layout.hpp
 $(BUILD)/sm120-qwen4-cuda: $(BUILD)/qwen4-q8-tp2-runtime.o $(BUILD)/qwen4-q8-rows-tp2.o $(BUILD)/qwen4-gdn-layer-tp2.o
+endif
+
+$(BUILD)/qwen4-qsa-layer-tp2.o: backends/qwen4_qsa_layer_tp2.cu backends/qwen4_qsa_layer_tp2.hpp backends/qwen4_qsa_cuda.hpp backends/qwen4_qsa_tp2_config.hpp backends/qwen4_hc_cuda.hpp model_formats/qwen4_weights.hpp
+	mkdir -p $(BUILD)
+	$(NVCC) $(QWEN4_PROFILE_FLAGS) -std=c++20 -O3 -arch=sm_120 -c $< -o $@
+
+$(BUILD)/test-f024d-config: tests/f024d_config_test.cpp backends/qwen4_qsa_tp2_config.hpp
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) $< -o $@
+
+$(BUILD)/f024d-qsa-layers-test.o: tests/f024d_qsa_layers.cu runtime/qwen4_qsa.hpp runtime/qwen4_dense.hpp backends/qwen4_qsa_layer_tp2.hpp backends/qwen4_qsa_cuda.hpp backends/qwen4_qsa_tp2_config.hpp backends/qwen4_dense_cuda.hpp
+	mkdir -p $(BUILD)
+	$(NVCC) $(QWEN4_PROFILE_FLAGS) -DSM120_QWEN4_CUDA -std=c++20 -O3 -arch=sm_120 -Xcompiler=-fopenmp -c $< -o $@
+
+$(BUILD)/test-f024d-qsa-layers: $(BUILD)/f024d-qsa-layers-test.o $(BUILD)/qwen4-qsa-layer-tp2.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-dense-cuda.o
+	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@
+
+$(BUILD)/f024d-graph.o: tests/f024d_graph.cpp $(wildcard runtime/qwen4_*.hpp) backends/qwen4_qsa_layer_tp2.hpp backends/qwen4_qsa_tp2_config.hpp backends/qwen4_gdn_layer_tp2.hpp backends/qwen4_gdn_tp2_config.hpp backends/qwen4_gdn_tp2_layout.hpp
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) $(QWEN4_PROFILE_FLAGS) -DSM120_QWEN4_CUDA -DSM120_F007_TEST -c $< -o $@
+
+$(BUILD)/test-f024d-graph: $(BUILD)/qwen4-head-cuda.o $(BUILD)/qwen4-gdn-tree-host.o $(BUILD)/f024d-graph.o $(BUILD)/qwen4-gdn-cuda.o $(BUILD)/qwen4-gdn-prepare-cuda.o $(BUILD)/qwen4-experts-cuda.o $(BUILD)/qwen4-experts-w4a4.o $(BUILD)/qwen4-hc-cuda.o $(BUILD)/qwen4-dense-cuda.o $(BUILD)/qwen4-qsa-cuda.o $(BUILD)/qwen4-qsa-layer-tp2.o $(BUILD)/qwen4-router-cuda.o $(BUILD)/qwen4-q8-tp2-runtime.o $(BUILD)/qwen4-q8-rows-tp2.o $(BUILD)/qwen4-gdn-layer-tp2.o
+	$(NVCC) -arch=sm_120 -Xcompiler=-fopenmp $^ -lcublas -o $@
+
+ifneq ($(findstring -DSM120_F024D_QSA_TP2,$(QWEN4_PROFILE_FLAGS)),)
+$(BUILD)/qwen4-main-cuda.o: backends/qwen4_qsa_layer_tp2.hpp backends/qwen4_qsa_tp2_config.hpp
+$(BUILD)/qwen4-main-cuda-bench.o: backends/qwen4_qsa_layer_tp2.hpp backends/qwen4_qsa_tp2_config.hpp
+$(BUILD)/sm120-qwen4-cuda: $(BUILD)/qwen4-qsa-layer-tp2.o
+$(BUILD)/sm120-qwen4-cuda-bench: $(BUILD)/qwen4-qsa-layer-tp2.o
 endif

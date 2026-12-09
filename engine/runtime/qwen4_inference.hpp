@@ -3,6 +3,7 @@
 #include "qwen4_graph.hpp"
 #include "qwen4_verify.hpp"
 #include "../backends/qwen4_gdn_tp2_config.hpp"
+#include "../backends/qwen4_qsa_tp2_config.hpp"
 #include "../model_formats/f011_ninfer_index.hpp"
 #include <cstdlib>
 #include "qwen4_head.hpp"
@@ -154,6 +155,9 @@ Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>& 
         std::getenv("SM120_F024C_GDN_TP2_GRAPH"),
         std::getenv("SM120_F024B2_GRAPH"));
 #endif
+#if !defined(SM120_QWEN4_CUDA) || !defined(SM120_F024D_QSA_TP2)
+    reject_unavailable_qsa_tp2_env(std::getenv("SM120_F024D_QSA_TP2_LAYERS"));
+#endif
     [[maybe_unused]] qwen4_profile::Run profiler;
     qwen4_profile::at("load");
     const auto started = Clock::now();
@@ -212,6 +216,13 @@ Qwen4Generation qwen4_generate(Qwen4Weights& pack, const std::vector<uint64_t>& 
 #endif
     if (mode.qsa)
         graph.use_cuda_qsa_tp2(input.size() + (count ? count - 1 : 0), mode.qsa_device);
+#ifdef SM120_F024D_QSA_TP2
+    if (const size_t qsa_tp2_layers = validate_qsa_tp2_runtime_options(
+            std::getenv("SM120_F024D_QSA_TP2_LAYERS"),
+            mode.qsa_tp2,
+            graph.qsa_layer_count()))
+        graph.use_cuda_full_qsa_tp2(qsa_tp2_layers);
+#endif
 #ifdef SM120_F011_RESIDUAL_TRACE
     if (mode.residual_trace)
         graph.observe_resident_residuals(*mode.residual_trace);

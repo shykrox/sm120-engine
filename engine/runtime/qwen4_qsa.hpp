@@ -8,6 +8,9 @@
 
 #ifdef SM120_QWEN4_CUDA
 #include "../backends/qwen4_qsa_cuda.hpp"
+#ifdef SM120_F024D_QSA_TP2
+#include "../backends/qwen4_qsa_layer_tp2.hpp"
+#endif
 #endif
 
 namespace sm120 {
@@ -18,6 +21,9 @@ class Qwen4Qsa {
         std::vector<float> key, value;
     };
 
+    Qwen4Weights& pack_;
+    size_t layer_ = 0;
+    bool mtp_ = false;
     size_t hidden_, max_positions_, heads_, kv_heads_, head_dim_, index_heads_, index_dim_;
     size_t block_size_, block_budget_;
     float epsilon_;
@@ -31,13 +37,22 @@ class Qwen4Qsa {
 #ifdef SM120_QWEN4_CUDA
     std::unique_ptr<Qwen4CudaQsaProjections> projections_tp2_;
     std::unique_ptr<Qwen4CudaQsaCache> cuda_cache_;
+#ifdef SM120_F024D_QSA_TP2
+    std::unique_ptr<Qwen4CudaQsaLayerTp2> full_qsa_tp2_;
+#endif
+    int cuda_device_ = -1;
     size_t cuda_position_ = 0;
     bool resident_ = false, pending_index_host_current_ = true;
     bool device_selection_current_ = false;
 
     void refresh_pending_index_sum() {
         if (resident_ && !pending_index_host_current_) {
-            cuda_cache_->read_pending_sum(cuda_position_, pending_index_sum_);
+#ifdef SM120_F024D_QSA_TP2
+            if (full_qsa_tp2_)
+                full_qsa_tp2_->read_pending_sum(cuda_position_, pending_index_sum_);
+            else
+#endif
+                cuda_cache_->read_pending_sum(cuda_position_, pending_index_sum_);
             pending_index_host_current_ = true;
         }
     }
@@ -260,6 +275,10 @@ class Qwen4Qsa {
 
     std::vector<float> advance(std::span<const float> mixed_input, Qwen4QsaTrace* trace,
                                std::vector<std::vector<float>> projections = {}) {
+#if defined(SM120_QWEN4_CUDA) && defined(SM120_F024D_QSA_TP2)
+        if (full_qsa_tp2_)
+            throw std::logic_error("F024D QSA TP2 requires resident device execution");
+#endif
 #ifdef SM120_QWEN4_CUDA
         device_selection_current_ = false;
 #endif
@@ -369,7 +388,7 @@ class Qwen4Qsa {
 
 public:
     Qwen4Qsa(Qwen4Weights& pack, size_t layer, int dense_device = -1, bool projections_tp2 = false, bool mtp = false)
-        : hidden_(pack.hidden_size()) {
+        : pack_(pack), layer_(layer), mtp_(mtp), hidden_(pack.hidden_size()) {
         if (projections_tp2 && dense_device < 0)
             throw std::invalid_argument("QSA TP2 requires CUDA dense weights");
 #ifndef SM120_QWEN4_CUDA
@@ -423,8 +442,15 @@ public:
     }
 
 #ifdef SM120_QWEN4_CUDA
+    size_t layer_index() const noexcept { return layer_; }
+    int cuda_device() const noexcept { return cuda_device_; }
+
     void use_cuda_cache(int device, size_t capacity, bool resident = false) {
-        if (size() || cuda_cache_)
+        if (size() || cuda_cache_
+#ifdef SM120_F024D_QSA_TP2
+            || full_qsa_tp2_
+#endif
+        )
             throw std::logic_error("CUDA QSA placement must precede inference");
         if (!capacity || capacity > max_positions_)
             throw std::invalid_argument("invalid CUDA QSA cache capacity");
@@ -437,9 +463,53 @@ public:
             cache->prepare_device(epsilon_, inverse_frequency_, query_norm_, key_norm_,
                                   index_query_norm_, index_key_norm_);
         cuda_cache_ = std::move(cache);
+        cuda_device_ = device;
         resident_ = resident;
         max_positions_ = capacity;
     }
+
+#ifdef SM120_F024D_QSA_TP2
+    Qwen4CudaQsaLayerTp2* full_qsa_tp2() const noexcept { return full_qsa_tp2_.get(); }
+
+    Qwen4CudaQsaCache::Shape cuda_shape() const {
+        return {max_positions_, heads_, kv_heads_, head_dim_, index_heads_,
+                index_dim_, block_size_, block_budget_, attention_split_width()};
+    }
+
+    std::shared_ptr<Qwen4CudaQsaTp2Workspace> make_qsa_tp2_workspace() const {
+        if (!resident_ || !cuda_cache_)
+            throw std::logic_error("QSA TP2 workspace requires a resident CUDA QSA cache");
+        return std::make_shared<Qwen4CudaQsaTp2Workspace>(hidden_, cuda_shape());
+    }
+
+    std::unique_ptr<Qwen4CudaQsaLayerTp2> build_cuda_full_qsa_tp2(
+        std::shared_ptr<Qwen4CudaQsaTp2Workspace> workspace = nullptr) {
+        if (mtp_ || size() || !resident_ || !cuda_cache_ || projections_tp2_ || full_qsa_tp2_ ||
+            (cuda_device_ != 0 && cuda_device_ != 1))
+            throw std::logic_error("F024D requires an untouched resident single-GPU CUDA QSA layer on GPU0 or GPU1");
+        return std::make_unique<Qwen4CudaQsaLayerTp2>(
+            pack_, layer_, cuda_device_, hidden_, cuda_shape(), epsilon_, inverse_frequency_,
+            query_norm_, key_norm_, index_query_norm_, index_key_norm_, std::move(workspace));
+    }
+
+    void commit_cuda_full_qsa_tp2(std::unique_ptr<Qwen4CudaQsaLayerTp2> next) noexcept {
+        synchronize_device();
+        query_ = Qwen4DenseMatrix{};
+        key_ = Qwen4DenseMatrix{};
+        value_ = Qwen4DenseMatrix{};
+        gate_ = Qwen4DenseMatrix{};
+        index_query_ = Qwen4DenseMatrix{};
+        index_key_ = Qwen4DenseMatrix{};
+        output_ = Qwen4DenseMatrix{};
+        cuda_cache_.reset();
+        full_qsa_tp2_ = std::move(next);
+    }
+
+    void use_cuda_full_qsa_tp2(std::shared_ptr<Qwen4CudaQsaTp2Workspace> workspace = nullptr) {
+        auto next = build_cuda_full_qsa_tp2(std::move(workspace));
+        commit_cuda_full_qsa_tp2(std::move(next));
+    }
+#endif
 
     bool uses_cuda_device() const noexcept { return resident_; }
 
@@ -452,6 +522,24 @@ public:
         const size_t position = size();
         if (!resident_ || position >= max_positions_)
             throw std::logic_error("invalid resident Qwen4 QSA position or placement");
+#ifdef SM120_F024D_QSA_TP2
+        if (full_qsa_tp2_) {
+#ifdef SM120_F007_QSA_TRACE
+            if (capture)
+                throw std::logic_error("QSA trace capture is not supported with F024D QSA TP2");
+#endif
+            try {
+                const auto output = full_qsa_tp2_->step(position, input);
+                ++cuda_position_;
+                pending_index_host_current_ = false;
+                device_selection_current_ = true;
+                return output;
+            } catch (...) {
+                full_qsa_tp2_->synchronize();
+                throw;
+            }
+        }
+#endif
         const std::array weights{&query_, &key_, &value_, &gate_, &index_key_, &index_query_};
         const bool sparse = (position + 1) / block_size_ > block_budget_;
         try {
@@ -483,6 +571,12 @@ public:
 
     void finish_device(Qwen4DeviceActivation consumer) {
         try {
+#ifdef SM120_F024D_QSA_TP2
+            if (full_qsa_tp2_) {
+                full_qsa_tp2_->wait_for_consumer(consumer);
+                return;
+            }
+#endif
             output_.wait_device_consumer(consumer);
         } catch (...) {
             device_selection_current_ = false;
@@ -605,7 +699,13 @@ public:
             query_.synchronize_device(); cuda_cache_->synchronize(); throw;
         }
     }
-    void finish_tree_device(Qwen4DeviceActivation consumer) { output_.wait_device_consumer(consumer); }
+    void finish_tree_device(Qwen4DeviceActivation consumer) {
+#ifdef SM120_F024D_QSA_TP2
+        if (full_qsa_tp2_)
+            throw std::logic_error("F024D QSA TP2 does not support tree execution");
+#endif
+        output_.wait_device_consumer(consumer);
+    }
 
     Qwen4QsaTreePrefixView tree_prefix_view() {
         if (!resident_ || !cuda_cache_) throw std::logic_error("QSA tree prefix requires a resident cache");
@@ -652,11 +752,21 @@ public:
         if (!device_selection_current_)
             throw std::logic_error("resident Qwen4 QSA has no selection to trace");
         trace.position = cuda_position_ - 1;
+#ifdef SM120_F024D_QSA_TP2
+        if (full_qsa_tp2_) {
+            full_qsa_tp2_->read_selection(trace.position, trace.selected, trace.block_scores);
+            return;
+        }
+#endif
         cuda_cache_->read_selection(trace.position, trace.selected, trace.block_scores);
     }
 
 #ifdef SM120_F007_QSA_TRACE
     Qwen4QsaTrace trace_device_tensors() {
+#ifdef SM120_F024D_QSA_TP2
+        if (full_qsa_tp2_)
+            throw std::logic_error("QSA trace tensors are not supported with F024D QSA TP2");
+#endif
         Qwen4QsaTrace trace;
         trace_device_selection(trace);
         cuda_cache_->read_trace(trace);
@@ -665,12 +775,24 @@ public:
 #endif
 
     void synchronize_transaction_checked() {
+#ifdef SM120_F024D_QSA_TP2
+        if (full_qsa_tp2_) {
+            full_qsa_tp2_->synchronize_checked();
+            return;
+        }
+#endif
         if (!resident_ || !cuda_cache_) throw std::logic_error("QSA transaction requires resident cache");
         cuda_cache_->synchronize_checked();
     }
 
     void synchronize_device() noexcept {
         if (resident_) {
+#ifdef SM120_F024D_QSA_TP2
+            if (full_qsa_tp2_) {
+                full_qsa_tp2_->synchronize();
+                return;
+            }
+#endif
             if (projections_tp2_)
                 projections_tp2_->synchronize();
             else
@@ -683,7 +805,11 @@ public:
 
     size_t size() const noexcept {
 #ifdef SM120_QWEN4_CUDA
-        if (cuda_cache_)
+        if (cuda_cache_
+#ifdef SM120_F024D_QSA_TP2
+            || full_qsa_tp2_
+#endif
+        )
             return cuda_position_;
 #endif
         return cache_.size();
@@ -694,9 +820,14 @@ public:
         if (prefix > size())
             throw std::out_of_range("Qwen4 QSA cannot extend cache by truncation");
 #ifdef SM120_QWEN4_CUDA
-        if (cuda_cache_) {
+        if (cuda_cache_
+#ifdef SM120_F024D_QSA_TP2
+            || full_qsa_tp2_
+#endif
+        ) {
             device_selection_current_ = false;
-            cuda_cache_->invalidate_tree_views();
+            if (cuda_cache_)
+                cuda_cache_->invalidate_tree_views();
             cuda_position_ = prefix;
             if (resident_)
                 pending_index_host_current_ = false;
@@ -716,6 +847,10 @@ public:
 
 #if defined(SM120_QWEN4_CUDA) && defined(SM120_F019_CACHE_TRACE)
     std::vector<unsigned char> read_valid_cache() const {
+#ifdef SM120_F024D_QSA_TP2
+        if (full_qsa_tp2_)
+            return full_qsa_tp2_->read_valid_cache(size());
+#endif
         if (!cuda_cache_) throw std::logic_error("QSA cache snapshot requires a device cache");
         return cuda_cache_->read_valid_cache(size());
     }
@@ -724,6 +859,10 @@ public:
     bool uses_grouped_q8() const noexcept { return grouped_q8_; }
 
     std::vector<std::vector<float>> forward_chunk(std::span<const std::vector<float>> input) {
+#if defined(SM120_QWEN4_CUDA) && defined(SM120_F024D_QSA_TP2)
+        if (full_qsa_tp2_)
+            throw std::logic_error("F024D QSA TP2 does not support grouped chunk execution");
+#endif
 #ifdef SM120_QWEN4_CUDA
         device_selection_current_ = false;
 #endif

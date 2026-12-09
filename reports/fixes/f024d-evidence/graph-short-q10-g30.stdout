@@ -1,0 +1,5 @@
+F024D injected mid-conversion stage failure rollback (layer 7): PASS
+F024D injected P2P failure and shared-workspace recovery across 2 layer(s) x 3 stage(s): PASS
+F024D resident QSA TP2 qsa_layers=10/10 gdn_layers=30/30 prefix=0 positions=4 logits_changed=0 top1_changed=0 relative_l2=0 max_abs=0 rollback=exact bitwise=PASS
+F024D injected mid-commit failure fail-closed invalidation (no UAF): PASS
+F024D simultaneous GDN+QSA TP2 failure and single-restore recovery: PASS
